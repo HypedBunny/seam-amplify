@@ -1,0 +1,15 @@
+$ aws agent-toolkit list-installed-skills
+{
+    "skills": [
+        {
+            "agent": "Claude Code",
+            "name": "aws-amplify",
+            "path": "C:\\Users\\beuke/.claude/skills\\aws-amplify\\SKILL.md"
+        }
+    ]
+}
+
+exit=0
+$ aws agent-toolkit get-skill-metadata --skill-name aws-amplify
+
+aws: [ERROR]: An error occurred (NoRegion): You must specify a region. You can also configure your region by running "aws configure".
