@@ -1,0 +1,9 @@
+{
+  "name": "seam-control-plane-edge",
+  "private": true,
+  "description": "The control plane in JavaScript: plain ES modules with no dependency at run time and no build step. hosting/amplify/server.mjs runs them on AWS Amplify Gen 3, under Node 22 or later.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

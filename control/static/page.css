@@ -1,0 +1,17 @@
+/* The page around the frame, and the few controls that the drawn screens do not have. */
+html { background: #e9e7e1; }
+body { margin: 0; padding: 0 12px; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@media (prefers-color-scheme: dark) { html { background: #060913; } }
+.seam-ui a.sx-btn { text-decoration: none; }
+.seam-ui .sx-out { margin: 0; }
+.seam-ui .sx-actions form { margin: 0; display: contents; }
+.seam-ui .sx-form { display: grid; gap: 8px; max-width: 560px; }
+.seam-ui .sx-form label { font-size: 13px; font-weight: 600; color: var(--sx-head); margin-top: 8px; }
+.seam-ui .sx-form input[type="text"] { min-height: 40px; padding: 8px 12px; border: 1px solid var(--sx-line); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); font: inherit; }
+.seam-ui .sx-form input[type="text"]:focus-visible { outline: 2px solid var(--sx-focus); outline-offset: 1px; }
+.seam-ui a.sx-st-name { text-decoration: none; }
+.seam-ui a.sx-st-name:hover { text-decoration: underline; }
+.seam-ui pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.seam-ui details > summary.sx-btn { list-style: none; cursor: pointer; }
+.seam-ui details > summary.sx-btn::-webkit-details-marker { display: none; }
+@media print { .seam-ui .sx-nav, .seam-ui .sx-actions, .seam-ui .sx-top-end { display: none; } .seam-ui details > div { display: block; } }

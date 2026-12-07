@@ -1,0 +1,148 @@
+// The public demo (SEAM-AMPLIFY-1, edge/src/demo.js): a visitor with no sign-in reads one made-up
+// system on Seam's real pages; nothing in the demo writes, reaches the Git host or calls a model.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEMO_DATA } from "../src/demo-data.js";
+import { DEMO_HOST_ID, DEMO_WORDS, ensureDemo as ensure } from "../src/demo.js";
+import { nextDue } from "../src/scan.js";
+import { browser, plane, SETTINGS, signedIn } from "./plane.mjs";
+import { tableNames } from "./storage.mjs";
+
+const ON = { ...SETTINGS, SEAM_DEMO: "1" };
+const ensureDemo = (storage, now) => storage.transaction(() => ensure(storage, now));
+const everyRow = (storage) => JSON.stringify(tableNames(storage).map(({ name }) => [name, storage.all(`SELECT * FROM "${name}" ORDER BY 1`)]));
+
+async function inDemo(settings = ON) {
+  const p = await plane({ settings });
+  let outbound = 0;
+  const fetch = p.context.fetch;
+  p.context.fetch = (...args) => {
+    outbound++;
+    return fetch(...args);
+  };
+  const visitor = browser(p);
+  const opened = await visitor.get("/demo");
+  return { p, visitor, opened, outbound: () => outbound };
+}
+
+test("without SEAM_DEMO there is no demo: the address is not found and nothing is made", async () => {
+  const { p, opened } = await inDemo(SETTINGS);
+  assert.equal(opened.status, 404);
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM person").n, 0);
+});
+
+test("a visitor with no sign-in opens the demo system: Seam's own findings, critical first, and a note that the data is made up", async () => {
+  const { p, visitor, opened, outbound } = await inDemo();
+  assert.equal(opened.status, 302);
+  const where = opened.headers.get("location");
+  assert.match(where, /^\/systems\/\d+\/$/);
+  const home = await visitor.get(where);
+  assert.equal(home.status, 200);
+  assert.ok(home.text.includes(DEMO_WORDS));
+  assert.ok(home.text.includes('<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>')); // the way home from every demo page
+  assert.ok(home.text.includes("Prototype Pollution in lodash"));
+  assert.ok(home.text.includes(DEMO_DATA.system.name));
+  assert.ok(!home.text.includes("{HOST}") && !(await visitor.get(`${where}history`)).text.includes("{HOST}")); // the host's name is put in
+  for (const page of ["history", "settings", "change"]) {
+    const one = await visitor.get(`${where}${page}`);
+    assert.equal(one.status, 200, page);
+    assert.ok(one.text.includes(DEMO_WORDS), page);
+  }
+  const history = await visitor.get(`${where}history`);
+  assert.ok(history.text.includes("Opened pull request #102"), "the change asked and made is in the history");
+  const change = await visitor.get(`${where}change`);
+  assert.ok(change.text.includes("#102"));
+  assert.ok(!(home.text + history.text + change.text).includes('href=""')); // no link to nowhere
+  assert.ok(!/href="https:\/\/[^"]*(mila-bakes|bakery-orders)/.test(home.text + history.text + change.text)); // no link to the demo's made-up names on the real host
+  const list = await visitor.get("/systems/");
+  assert.equal(list.status, 200);
+  assert.equal(outbound(), 0);
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM finding").n, DEMO_DATA.findings.length);
+});
+
+test("every press and every page outside the demo's list says so and changes nothing; break: the same press as the owner would act", async () => {
+  const { p, visitor, opened, outbound } = await inDemo();
+  const base = opened.headers.get("location");
+  await visitor.get(base); // the form token
+  const finding = p.storage.one("SELECT id FROM finding ORDER BY rank DESC, id LIMIT 1").id;
+  const before = everyRow(p.storage);
+  const presses = [
+    `${base}look-again`, `${base}findings/${finding}/issue`, `${base}findings/critical/issues`, `${base}findings/${finding}/fix`,
+    `${base}change`, `${base}settings/name`, `${base}settings/invite`, `${base}settings/remove`, "/systems/add", "/tour", "/operator/legal",
+  ];
+  for (const path of presses) {
+    const answer = await visitor.post(path, { name: "x", request: "Add a page", consent: "on", role: "reviewer" });
+    assert.equal(answer.status, 403, path);
+    assert.ok(answer.text.includes(DEMO_WORDS), path);
+  }
+  for (const path of ["/systems/connected?installation_id=1&setup_action=install", "/systems/add/choose", "/systems/elsewhere", "/operator/repository-app", "/operator/people", `${base}setup`, "/invite/abc"]) {
+    const answer = await visitor.get(path);
+    assert.equal(answer.status, 403, path);
+    assert.ok(answer.text.includes(DEMO_WORDS), path);
+  }
+  assert.equal(everyRow(p.storage), before);
+  assert.equal(outbound(), 0);
+  // break: with the demo's rule lifted (the same rows, a person on the list), a press acts
+  const owner = await plane({ settings: ON, storage: p.storage });
+  p.storage.run("UPDATE person SET host_id = '101' WHERE host_id = ?", DEMO_HOST_ID);
+  const ada = browser(owner);
+  const start = await ada.get("/sign-in/start");
+  await ada.get(`/sign-in/back?code=code-of-ada&state=${start.headers.get("location").split("state=")[1]}`);
+  await ada.get(base);
+  assert.notEqual((await ada.post(`${base}settings/name`, { name: "Renamed" })).status, 403);
+});
+
+test("from the demo, Try it yourself now is the sign-in page, not the demo; break: a real person signed in goes on", async () => {
+  const p = await plane({ settings: { ...ON, SEAM_LANDING: "1" } });
+  const visitor = browser(p);
+  await visitor.get("/demo");
+  const tryIt = await visitor.get("/try");
+  assert.equal(tryIt.status, 200);
+  assert.match(tryIt.text, /Start with/);
+  const ada = await signedIn(p);
+  assert.equal((await ada.get("/try")).status, 302);
+});
+
+test("the demo visitor can still sign in with the Git host, and sign out", async () => {
+  const { visitor, opened } = await inDemo();
+  await visitor.get(opened.headers.get("location")); // a page with a form: the form token
+  const start = await visitor.get("/sign-in/start");
+  assert.equal(start.status, 302);
+  assert.match(start.headers.get("location"), /^https:\/\/signin\.example\.com\//);
+  const out = await visitor.post("/sign-out");
+  assert.equal(out.status, 302);
+  assert.equal((await visitor.get("/systems/")).status, 302); // signed out
+});
+
+test("the demo is made once, reads as recent, and its look is never due", async () => {
+  const p = await plane({ settings: ON });
+  await browser(p).get("/terms"); // the first request makes the tables
+  const day = 24 * 60 * 60 * 1000;
+  const first = ensureDemo(p.storage, 1_000 * day);
+  assert.deepEqual(ensureDemo(p.storage, 1_000 * day + 5), first);
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM system").n, 1);
+  const finished = () => p.storage.one("SELECT finished FROM scan").finished;
+  assert.equal(finished(), 1_000 * day - 60 * 60 * 1000);
+  ensureDemo(p.storage, 1_005 * day);
+  assert.equal(finished(), 1_005 * day - 60 * 60 * 1000); // moved forward
+  assert.equal(nextDue(p.storage), null); // no look ever starts on it
+  p.storage.run("DELETE FROM job"); // a demo made from older data
+  p.storage.run("DELETE FROM event WHERE id > (SELECT min(id) FROM event)");
+  ensureDemo(p.storage, 1_005 * day + 10);
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM job").n, DEMO_DATA.jobs.length);
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM event").n, DEMO_DATA.events.length);
+  assert.equal(p.storage.one("SELECT next_at FROM scan").next_at, 1_005 * day - 60 * 60 * 1000 + day); // the page says a real next look
+  const { runDue } = await import("../src/scan.js");
+  const { readSettings } = await import("../src/settings.js");
+  const ran = await runDue({ storage: p.storage, settings: readSettings(ON), fetch: () => { throw new Error("no call"); }, memory: {}, now: 2_000 * day, random: p.context.random });
+  assert.equal(ran.steps, 0); // break check: even long past its next look, no step runs on it
+});
+
+test("a demo session ends when the demo is switched off", async () => {
+  const { p, visitor, opened } = await inDemo();
+  p.context.settings = SETTINGS;
+  const answer = await visitor.get(opened.headers.get("location"));
+  assert.equal(answer.status, 403); // not on the list: the session is ended
+  assert.equal((await visitor.get("/systems/")).status, 302);
+});

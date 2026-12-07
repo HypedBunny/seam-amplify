@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.tools/
+control/db.sqlite3
+node_modules/
+.wrangler/
+hosting/front/.wrangler/
+
+.secrets/
+/amplify.local.json
+/.amplify/

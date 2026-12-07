@@ -1,0 +1,13 @@
+{
+  "name": "seam",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci --omit=dev",
+    "build": "npx @aws-amplifygen3/adapter-nodejs@1.0.0 build --entrypoint hosting/amplify/server.mjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {}
+}

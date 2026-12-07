@@ -1,0 +1,606 @@
+/* Seam UI screens. Fragment for embedding. Every selector starts with .seam-ui.
+   Fonts: "Inter" for text, "Space Grotesk" for headings (host page loads them). */
+.seam-ui {
+  --sx-canvas: #e9e7e1;
+  --sx-bg: #f7f6f2;
+  --sx-panel: #ffffff;
+  --sx-sunken: #f0eee8;
+  --sx-rule: #e3e0d8;
+  --sx-line: #c4c0b4;
+  --sx-text: #1a2138;
+  --sx-head: #0e1530;
+  --sx-muted: #555c70;
+  --sx-accent: #0a6c90;
+  --sx-accent-soft: #e4f3f9;
+  --sx-accent-line: #9fd3e6;
+  --sx-primary: #13204a;
+  --sx-on-primary: #ffffff;
+  --sx-primary-hover: #22346b;
+  --sx-focus: #0a84b4;
+  --sx-good: #1b6e3f;
+  --sx-good-soft: #e3f2e8;
+  --sx-warn: #865300;
+  --sx-warn-soft: #fbefd6;
+  --sx-bad: #a8311a;
+  --sx-bad-soft: #fbe6df;
+  --sx-wait: #46557f;
+  --sx-wait-soft: #e8ebf4;
+  --sx-top: #0f1730;
+  --sx-top-text: #eef1f8;
+  --sx-top-muted: #a9b1c7;
+  --sx-top-line: #26325a;
+  --sx-top-chip: #18234a;
+  --sx-shadow: rgba(20, 28, 50, 0.07);
+  --sx-meter: #0a7aa3;
+  --sx-needs: #fdf7ea;
+  --sx-needs-line: #e6cd95;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .seam-ui {
+    --sx-canvas: #060a15;
+    --sx-bg: #0b1020;
+    --sx-panel: #111a33;
+    --sx-sunken: #0d1429;
+    --sx-rule: #1f2b52;
+    --sx-line: #3b4a78;
+    --sx-text: #e3e8f3;
+    --sx-head: #f3ecdc;
+    --sx-muted: #a1aac0;
+    --sx-accent: #5ad3fa;
+    --sx-accent-soft: #0f2a40;
+    --sx-accent-line: #1f5a78;
+    --sx-primary: #26c6f9;
+    --sx-on-primary: #061022;
+    --sx-primary-hover: #5ad3fa;
+    --sx-focus: #8fe0ff;
+    --sx-good: #5ad99a;
+    --sx-good-soft: #0f2c22;
+    --sx-warn: #f5bd4f;
+    --sx-warn-soft: #2f240c;
+    --sx-bad: #ff8f75;
+    --sx-bad-soft: #36180f;
+    --sx-wait: #aebbe6;
+    --sx-wait-soft: #1a2447;
+    --sx-top: #080c19;
+    --sx-top-text: #e8ecf6;
+    --sx-top-muted: #9aa3b9;
+    --sx-top-line: #1f2b52;
+    --sx-top-chip: #131d3b;
+    --sx-shadow: rgba(0, 0, 0, 0.35);
+    --sx-meter: #26c6f9;
+    --sx-needs: #1d1910;
+    --sx-needs-line: #5c4a1e;
+  }
+}
+:root[data-theme="dark"] .seam-ui {
+  --sx-canvas: #060a15;
+  --sx-bg: #0b1020;
+  --sx-panel: #111a33;
+  --sx-sunken: #0d1429;
+  --sx-rule: #1f2b52;
+  --sx-line: #3b4a78;
+  --sx-text: #e3e8f3;
+  --sx-head: #f3ecdc;
+  --sx-muted: #a1aac0;
+  --sx-accent: #5ad3fa;
+  --sx-accent-soft: #0f2a40;
+  --sx-accent-line: #1f5a78;
+  --sx-primary: #26c6f9;
+  --sx-on-primary: #061022;
+  --sx-primary-hover: #5ad3fa;
+  --sx-focus: #8fe0ff;
+  --sx-good: #5ad99a;
+  --sx-good-soft: #0f2c22;
+  --sx-warn: #f5bd4f;
+  --sx-warn-soft: #2f240c;
+  --sx-bad: #ff8f75;
+  --sx-bad-soft: #36180f;
+  --sx-wait: #aebbe6;
+  --sx-wait-soft: #1a2447;
+  --sx-top: #080c19;
+  --sx-top-text: #e8ecf6;
+  --sx-top-muted: #9aa3b9;
+  --sx-top-line: #1f2b52;
+  --sx-top-chip: #131d3b;
+  --sx-shadow: rgba(0, 0, 0, 0.35);
+  --sx-meter: #26c6f9;
+  --sx-needs: #1d1910;
+  --sx-needs-line: #5c4a1e;
+}
+
+/* base */
+.seam-ui { color: var(--sx-text); font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.seam-ui *, .seam-ui *::before, .seam-ui *::after { box-sizing: border-box; }
+.seam-ui h1, .seam-ui h2, .seam-ui h3, .seam-ui p, .seam-ui ul, .seam-ui ol, .seam-ui dl, .seam-ui dd, .seam-ui figure { margin: 0; }
+.seam-ui ul, .seam-ui ol { padding: 0; list-style: none; }
+.seam-ui h1, .seam-ui h2, .seam-ui h3 { color: var(--sx-head); font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+.seam-ui h1 { font-size: 28px; line-height: 1.2; text-wrap: balance; }
+.seam-ui h2 { font-size: 19px; line-height: 1.3; }
+.seam-ui h3 { font-size: 16px; line-height: 1.35; }
+.seam-ui p, .seam-ui li, .seam-ui dd, .seam-ui dt, .seam-ui span, .seam-ui a, .seam-ui button { min-width: 0; overflow-wrap: break-word; }
+.seam-ui a { color: var(--sx-accent); text-underline-offset: 2px; }
+.seam-ui b, .seam-ui strong { font-weight: 600; }
+.seam-ui :focus-visible { outline: 3px solid var(--sx-focus); outline-offset: 2px; border-radius: 6px; }
+.seam-ui .sx-i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.seam-ui .sx-muted { color: var(--sx-muted); }
+.seam-ui .sx-small { font-size: 13px; }
+.seam-ui .sx-eyebrow { color: var(--sx-muted); font-size: 13px; font-weight: 500; letter-spacing: 0.01em; }
+.seam-ui .sx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* screen and frame */
+.seam-ui .sx-screen { container-type: inline-size; max-width: 1180px; margin: 0 auto; padding: 20px 0; }
+.seam-ui .sx-frame { overflow: hidden; border: 1px solid var(--sx-rule); border-radius: 14px; background: var(--sx-bg); box-shadow: 0 1px 2px var(--sx-shadow), 0 14px 36px var(--sx-shadow); }
+
+/* top bar */
+.seam-ui .sx-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 28px; background: var(--sx-top); color: var(--sx-top-text); }
+.seam-ui .sx-brand { display: inline-flex; align-items: center; gap: 10px; }
+.seam-ui .sx-logo { width: 34px; height: 34px; flex: none; }
+.seam-ui .sx-word { font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: var(--sx-top-text); }
+.seam-ui .sx-switch { display: inline-flex; align-items: center; gap: 10px; padding: 5px 12px 5px 14px; border-left: 1px solid var(--sx-top-line); color: var(--sx-top-text); text-decoration: none; }
+.seam-ui .sx-switch-txt { display: flex; flex-direction: column; line-height: 1.25; }
+.seam-ui .sx-switch-org { color: var(--sx-top-muted); font-size: 12.5px; }
+.seam-ui .sx-switch-sys { font-weight: 600; font-size: 15px; }
+.seam-ui .sx-top-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-left: auto; }
+.seam-ui .sx-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; padding: 6px 12px; border: 1px solid var(--sx-top-line); border-radius: 8px; background: var(--sx-top-chip); color: var(--sx-top-text); font-size: 13.5px; }
+.seam-ui .sx-chip-lbl { color: var(--sx-top-muted); }
+.seam-ui .sx-chip b { font-size: 15px; }
+.seam-ui .sx-avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--sx-top-line); border-radius: 50%; color: var(--sx-top-muted); }
+
+/* places */
+.seam-ui .sx-nav { display: flex; flex-wrap: wrap; gap: 0 26px; padding: 0 28px; border-bottom: 1px solid var(--sx-rule); background: var(--sx-panel); }
+.seam-ui .sx-nav a { display: inline-block; padding: 12px 0 10px; border-bottom: 2px solid transparent; color: var(--sx-muted); font-weight: 500; text-decoration: none; }
+.seam-ui .sx-nav a[aria-current="page"] { border-bottom-color: var(--sx-accent); color: var(--sx-head); font-weight: 600; }
+
+/* stage line */
+.seam-ui .sx-stageband { padding: 16px 28px 18px; border-bottom: 1px solid var(--sx-rule); background: var(--sx-panel); }
+.seam-ui .sx-stageband-in { padding: 14px 0 0; border-bottom: 0; background: transparent; }
+.seam-ui .sx-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 10px; }
+.seam-ui .sx-stages li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; padding-top: 10px; border-top: 3px solid var(--sx-rule); }
+.seam-ui .sx-stages li.is-done, .seam-ui .sx-stages li.is-now { border-top-color: var(--sx-accent); }
+.seam-ui .sx-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seam-ui .sx-st-dot { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1.5px solid var(--sx-line); border-radius: 50%; color: var(--sx-muted); font-size: 12px; font-weight: 600; }
+.seam-ui .is-done .sx-st-dot { border-color: var(--sx-accent); color: var(--sx-accent); }
+.seam-ui .is-now .sx-st-dot { border-color: var(--sx-primary); background: var(--sx-primary); color: var(--sx-on-primary); }
+.seam-ui .sx-st-name { font-weight: 600; font-size: 14px; color: var(--sx-text); }
+.seam-ui .is-future .sx-st-name { color: var(--sx-muted); font-weight: 500; }
+.seam-ui .sx-st-sub { font-size: 12.5px; color: var(--sx-muted); }
+.seam-ui .is-now .sx-st-sub { color: var(--sx-head); font-weight: 600; }
+
+/* body and grid */
+.seam-ui .sx-body { display: grid; gap: 24px; padding: 28px 28px 32px; }
+.seam-ui .sx-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.seam-ui .sx-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.seam-ui .sx-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.seam-ui .sx-stack { display: grid; gap: 16px; align-content: start; }
+.seam-ui .sx-stack-s { display: grid; gap: 8px; align-content: start; }
+.seam-ui .sx-head { display: grid; gap: 6px; max-width: 760px; }
+.seam-ui .sx-lead { font-size: 17px; line-height: 1.5; color: var(--sx-text); }
+
+/* surfaces: panels are flat; only the needs-you panel and quote are raised */
+.seam-ui .sx-panel { padding: 20px 22px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
+.seam-ui .sx-section { display: grid; gap: 12px; align-content: start; }
+.seam-ui .sx-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.seam-ui .sx-plain { padding-top: 18px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-aside { padding: 18px 20px; border-radius: 12px; background: var(--sx-sunken); display: grid; gap: 12px; }
+
+/* needs you */
+.seam-ui .sx-needs { display: grid; gap: 14px; padding: 20px 22px; border: 1px solid var(--sx-needs-line); border-radius: 12px; background: var(--sx-needs); box-shadow: 0 1px 2px var(--sx-shadow); }
+.seam-ui .sx-needs-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--sx-warn); font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.seam-ui .sx-needs-tag::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--sx-warn); transform: rotate(45deg); }
+.seam-ui .sx-calm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
+
+/* buttons */
+.seam-ui .sx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.seam-ui .sx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 16px; border: 1px solid var(--sx-line); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); font: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease; }
+.seam-ui .sx-btn:hover { border-color: var(--sx-accent); }
+.seam-ui .sx-btn-primary { border-color: var(--sx-primary); background: var(--sx-primary); color: var(--sx-on-primary); }
+.seam-ui .sx-btn-primary:hover { border-color: var(--sx-primary-hover); background: var(--sx-primary-hover); }
+.seam-ui .sx-btn-quiet { min-height: 36px; padding: 6px 4px; border-color: transparent; background: transparent; color: var(--sx-accent); font-weight: 500; }
+.seam-ui .sx-btn-quiet:hover { border-color: transparent; text-decoration: underline; }
+.seam-ui .sx-btn-small { min-height: 34px; padding: 5px 12px; font-size: 13.5px; }
+.seam-ui .sx-btn-danger { color: var(--sx-bad); }
+.seam-ui .sx-btn[aria-pressed="true"] { border-color: var(--sx-accent); background: var(--sx-accent-soft); color: var(--sx-head); }
+.seam-ui .sx-btn[disabled] { color: var(--sx-muted); cursor: default; }
+
+/* status: colour plus a shape plus a word */
+.seam-ui .sx-status { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.seam-ui .sx-good { background: var(--sx-good-soft); color: var(--sx-good); }
+.seam-ui .sx-warn { background: var(--sx-warn-soft); color: var(--sx-warn); }
+.seam-ui .sx-bad { background: var(--sx-bad-soft); color: var(--sx-bad); }
+.seam-ui .sx-wait { background: var(--sx-wait-soft); color: var(--sx-wait); }
+.seam-ui .sx-info { background: var(--sx-accent-soft); color: var(--sx-accent); }
+.seam-ui .sx-idle { background: var(--sx-sunken); color: var(--sx-muted); }
+
+/* evidence marks */
+.seam-ui .sx-ev { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border: 1px solid var(--sx-rule); border-radius: 6px; color: var(--sx-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.seam-ui .sx-ev-guess { border-style: dashed; border-color: var(--sx-warn); color: var(--sx-warn); }
+.seam-ui .sx-ev .sx-i { width: 14px; height: 14px; }
+
+/* rows */
+.seam-ui .sx-rows > li { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-rows > li:first-child { border-top: 0; padding-top: 4px; }
+.seam-ui .sx-row-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.seam-ui .sx-row-split { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.seam-ui .sx-rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sx-sunken); color: var(--sx-muted); font-size: 12.5px; font-weight: 700; flex: none; }
+.seam-ui .sx-risk { font-weight: 600; color: var(--sx-head); }
+
+/* key facts */
+.seam-ui .sx-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border: 1px solid var(--sx-rule); border-radius: 10px; overflow: hidden; background: var(--sx-panel); }
+.seam-ui .sx-facts > div { display: grid; gap: 2px; padding: 12px 14px; border-right: 1px solid var(--sx-rule); border-bottom: 1px solid var(--sx-rule); margin: 0 -1px -1px 0; }
+.seam-ui .sx-facts dt { color: var(--sx-muted); font-size: 12.5px; }
+.seam-ui .sx-facts dd { color: var(--sx-head); font-weight: 600; font-size: 16px; }
+.seam-ui .sx-kv { display: grid; grid-template-columns: minmax(110px, 0.6fr) minmax(0, 1.4fr); gap: 8px 16px; }
+.seam-ui .sx-kv dt { color: var(--sx-muted); font-size: 14px; }
+.seam-ui .sx-kv dd { font-size: 14.5px; }
+
+/* money */
+.seam-ui .sx-money-big { font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 30px; font-weight: 600; color: var(--sx-head); line-height: 1.1; }
+.seam-ui .sx-money-big span { font-size: 16px; color: var(--sx-muted); font-weight: 500; }
+.seam-ui .sx-meter { position: relative; height: 10px; border-radius: 999px; background: var(--sx-sunken); border: 1px solid var(--sx-rule); overflow: hidden; }
+.seam-ui .sx-meter > span { display: block; height: 100%; border-radius: 999px; background: var(--sx-meter); }
+.seam-ui .sx-meter > .sx-w14 { width: 14%; }
+.seam-ui .sx-meter > .sx-w22 { width: 22%; }
+.seam-ui .sx-aside .sx-meter { background: var(--sx-panel); }
+.seam-ui .sx-payee { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; color: var(--sx-muted); }
+.seam-ui .sx-payee .sx-i { margin-top: 3px; }
+
+/* step track */
+.seam-ui .sx-track { display: grid; grid-template-columns: repeat(23, minmax(0, 1fr)); gap: 3px; }
+.seam-ui .sx-track span { height: 12px; border-radius: 3px; background: var(--sx-sunken); border: 1px solid var(--sx-rule); }
+.seam-ui .sx-track .d { background: var(--sx-meter); border-color: var(--sx-meter); }
+.seam-ui .sx-track .n { background: var(--sx-panel); border: 2px solid var(--sx-meter); }
+
+/* technical detail */
+.seam-ui .sx-detail summary { display: inline-flex; align-items: center; gap: 4px; color: var(--sx-accent); font-size: 13px; cursor: pointer; list-style: none; border-radius: 4px; }
+.seam-ui .sx-detail summary::-webkit-details-marker { display: none; }
+.seam-ui .sx-detail summary .sx-i { width: 14px; height: 14px; transition: transform 120ms ease; }
+.seam-ui .sx-detail[open] summary .sx-i { transform: rotate(90deg); }
+.seam-ui .sx-detail-body { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: var(--sx-sunken); color: var(--sx-muted); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+
+/* promise */
+.seam-ui .sx-progress { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--sx-top-muted); font-size: 13px; }
+.seam-ui .sx-progress span { display: inline-flex; align-items: center; gap: 6px; }
+.seam-ui .sx-progress .on { color: var(--sx-top-text); font-weight: 600; }
+.seam-ui .sx-promise { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); overflow: hidden; }
+.seam-ui .sx-promise > div { display: grid; gap: 14px; align-content: start; padding: 22px 24px; }
+.seam-ui .sx-promise > div + div { border-left: 1px solid var(--sx-rule); background: var(--sx-sunken); }
+.seam-ui .sx-promise li { display: flex; gap: 10px; align-items: flex-start; }
+.seam-ui .sx-promise li .sx-i { margin-top: 3px; }
+.seam-ui .sx-yes { color: var(--sx-good); }
+.seam-ui .sx-no { color: var(--sx-bad); }
+.seam-ui .sx-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.seam-ui .sx-price b { font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 22px; color: var(--sx-head); }
+
+/* parts */
+.seam-ui .sx-part { display: grid; gap: 8px; align-content: start; padding: 16px 18px; border: 1px solid var(--sx-rule); border-radius: 10px; background: var(--sx-panel); }
+.seam-ui .sx-part-name { font-weight: 600; color: var(--sx-head); }
+
+/* quote card */
+.seam-ui .sx-quote { display: grid; gap: 16px; padding: 24px; border: 1px solid var(--sx-line); border-radius: 14px; background: var(--sx-panel); box-shadow: 0 1px 2px var(--sx-shadow), 0 8px 24px var(--sx-shadow); }
+.seam-ui .sx-quote-lines { display: grid; gap: 0; }
+.seam-ui .sx-quote-lines > div { display: grid; grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr); gap: 4px 16px; padding: 11px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-quote-lines dt { color: var(--sx-muted); }
+.seam-ui .sx-quote-lines dd { color: var(--sx-head); font-weight: 600; }
+.seam-ui .sx-quote-lines dd span { color: var(--sx-muted); font-weight: 400; }
+.seam-ui .sx-note { padding: 10px 12px; border-radius: 8px; background: var(--sx-sunken); color: var(--sx-muted); font-size: 13.5px; }
+.seam-ui .sx-checks li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; }
+.seam-ui .sx-checks li .sx-i { margin-top: 3px; color: var(--sx-good); }
+
+/* questions */
+.seam-ui .sx-q { display: grid; gap: 8px; padding: 12px 0; border-top: 1px solid var(--sx-needs-line); }
+.seam-ui .sx-q:first-of-type { border-top: 0; }
+.seam-ui .sx-q p { font-weight: 500; color: var(--sx-head); }
+
+/* options (upgrade / rebuild) */
+.seam-ui .sx-parts-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.seam-ui .sx-pick { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 8px 14px; border: 1px solid var(--sx-rule); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); text-decoration: none; font-size: 14px; }
+.seam-ui .sx-pick b { color: var(--sx-head); }
+.seam-ui .sx-pick[aria-current="true"] { border: 2px solid var(--sx-accent); padding: 7px 13px; }
+.seam-ui .sx-option { display: grid; gap: 14px; align-content: start; padding: 22px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
+.seam-ui .sx-option.is-rec { border: 2px solid var(--sx-accent); padding: 21px; }
+.seam-ui .sx-option-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.seam-ui .sx-option dl.sx-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seam-ui .sx-option > .sx-status { justify-self: start; }
+.seam-ui .sx-option h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--sx-muted); }
+.seam-ui .sx-why { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--sx-accent-soft); color: var(--sx-head); }
+.seam-ui .sx-why .sx-i { margin-top: 3px; color: var(--sx-accent); }
+.seam-ui .sx-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; padding: 20px 22px; border: 1px solid var(--sx-needs-line); border-radius: 12px; background: var(--sx-needs); }
+.seam-ui .sx-tests { display: grid; gap: 6px; margin-top: 10px; font-family: "Inter", system-ui, sans-serif; font-size: 13.5px; color: var(--sx-text); }
+.seam-ui .sx-tests li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 6px 0; border-top: 1px solid var(--sx-rule); }
+
+/* go live: three lines */
+.seam-ui .sx-three-lines { display: grid; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); overflow: hidden; }
+.seam-ui .sx-three-lines > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 18px; padding: 16px 20px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-three-lines > div:first-child { border-top: 0; }
+.seam-ui .sx-three-lines dt { display: flex; gap: 8px; align-items: center; color: var(--sx-muted); font-weight: 600; font-size: 14px; }
+.seam-ui .sx-three-lines dd { color: var(--sx-head); font-size: 16px; }
+.seam-ui .sx-moves li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-moves li > .sx-status { justify-self: start; }
+.seam-ui .sx-moves li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+.seam-ui .sx-moves li > :nth-child(3) { grid-column: 2; grid-row: 1; }
+.seam-ui .sx-moves li:first-child { border-top: 0; }
+.seam-ui .sx-moves .is-this { font-weight: 600; color: var(--sx-head); }
+
+/* upkeep */
+.seam-ui .sx-health { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.seam-ui .sx-health-big { display: inline-flex; align-items: center; gap: 10px; color: var(--sx-good); font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 24px; font-weight: 600; }
+.seam-ui .sx-health-big .sx-i { width: 28px; height: 28px; stroke-width: 1.8; }
+.seam-ui .sx-alarms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-alarms li:first-child { border-top: 0; }
+.seam-ui .sx-alarms .sx-status { justify-self: end; }
+.seam-ui .sx-message { padding: 14px 16px; border: 1px dashed var(--sx-line); border-radius: 10px; color: var(--sx-text); font-size: 14px; }
+
+/* systems list */
+.seam-ui .sx-sys { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 18px 22px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-sys-list { border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); overflow: hidden; }
+.seam-ui .sx-sys-list > li:first-child { border-top: 0; }
+.seam-ui .sx-sys-head { padding-top: 12px; padding-bottom: 12px; background: var(--sx-sunken); color: var(--sx-muted); font-size: 12.5px; font-weight: 600; }
+.seam-ui .sx-sys-name { display: grid; gap: 2px; }
+.seam-ui .sx-sys-name a { color: var(--sx-head); font-weight: 600; font-size: 16px; text-decoration: none; }
+.seam-ui .sx-sys-cell { display: grid; gap: 4px; justify-items: start; font-size: 14px; }
+.seam-ui .sx-sys-lbl { display: none; color: var(--sx-muted); font-size: 12px; }
+.seam-ui .sx-summary { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: baseline; }
+
+/* settings */
+.seam-ui .sx-setlist { padding: 0; }
+.seam-ui .sx-set { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: 8px 24px; align-items: start; padding: 18px 22px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-set:first-child { border-top: 0; }
+.seam-ui .sx-set-name { display: flex; gap: 10px; align-items: baseline; font-weight: 600; color: var(--sx-head); }
+.seam-ui .sx-set-num { color: var(--sx-muted); font-weight: 500; font-size: 13px; }
+.seam-ui .sx-set-val { display: grid; gap: 4px; }
+.seam-ui .sx-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 2px 0; }
+
+/* phone and narrow containers */
+@container (max-width: 860px) {
+  .seam-ui .sx-cols { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-three { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-sys { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .seam-ui .sx-sys-head { display: none; }
+  .seam-ui .sx-sys-name { grid-column: 1 / -1; }
+  .seam-ui .sx-sys-lbl { display: block; }
+  .seam-ui .sx-sys > .sx-sys-go { grid-column: 1 / -1; justify-self: start; }
+  .seam-ui .sx-set { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 700px) {
+  .seam-ui .sx-top { padding: 10px 16px; }
+  .seam-ui .sx-nav { padding: 0 16px; gap: 0 20px; }
+  .seam-ui .sx-stageband { padding: 14px 16px; }
+  .seam-ui .sx-body { padding: 20px 16px 24px; gap: 20px; }
+  .seam-ui .sx-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .seam-ui .sx-two { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-promise { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-promise > div + div { border-left: 0; border-top: 1px solid var(--sx-rule); }
+  .seam-ui .sx-promise > div { padding: 18px; }
+  .seam-ui .sx-panel, .seam-ui .sx-needs, .seam-ui .sx-option, .seam-ui .sx-quote, .seam-ui .sx-total { padding: 16px; }
+  .seam-ui .sx-option.is-rec { padding: 15px; }
+  .seam-ui .sx-three-lines > div { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+  .seam-ui .sx-quote-lines > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .seam-ui .sx-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .seam-ui .sx-kv dd { margin-bottom: 8px; }
+  .seam-ui .sx-sys, .seam-ui .sx-set { padding: 16px; }
+  .seam-ui h1 { font-size: 23px; }
+  .seam-ui .sx-lead { font-size: 16px; }
+  .seam-ui .sx-switch { border-left: 0; padding-left: 0; }
+  .seam-ui .sx-top-end { margin-left: 0; }
+  .seam-ui .sx-btn, .seam-ui .sx-btn-small, .seam-ui .sx-btn-quiet, .seam-ui .sx-nav a, .seam-ui .sx-detail summary { min-height: 44px; }
+}
+@container (max-width: 440px) {
+  .seam-ui .sx-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .seam-ui .sx-steps { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-sys { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-option dl.sx-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .seam-ui .sx-actions > .sx-btn:not(.sx-btn-quiet) { width: 100%; justify-content: center; text-align: center; }
+}
+
+/* v2 additions */
+.seam-ui .sx-done-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sx-good); font-weight: 600; font-size: 14px; }
+.seam-ui .sx-fee { display: flex; gap: 8px; align-items: flex-start; padding: 12px 14px; border: 1px dashed var(--sx-line); border-radius: 10px; font-size: 14px; color: var(--sx-text); }
+.seam-ui .sx-fee .sx-i { margin-top: 3px; color: var(--sx-muted); }
+.seam-ui .sx-example { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--sx-sunken); color: var(--sx-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.seam-ui .sx-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.seam-ui .sx-guide { display: grid; gap: 0; counter-reset: sxg; }
+.seam-ui .sx-guide > li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 4px 12px; padding: 14px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-guide > li:first-child { border-top: 0; }
+.seam-ui .sx-gnum { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1.5px solid var(--sx-line); border-radius: 50%; color: var(--sx-muted); font-size: 13px; font-weight: 700; }
+.seam-ui .is-done > .sx-gnum { border-color: var(--sx-good); color: var(--sx-good); }
+.seam-ui .is-now > .sx-gnum { border-color: var(--sx-primary); background: var(--sx-primary); color: var(--sx-on-primary); }
+.seam-ui .sx-gbody { display: grid; gap: 8px; align-content: start; }
+.seam-ui .sx-gbody b { color: var(--sx-head); }
+.seam-ui .is-done .sx-gbody b { color: var(--sx-text); font-weight: 500; }
+.seam-ui .sx-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 8px 8px 12px; border: 1px solid var(--sx-line); border-radius: 8px; background: var(--sx-sunken); }
+.seam-ui .sx-copy code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 14px; color: var(--sx-head); overflow-wrap: anywhere; }
+.seam-ui .sx-ctf { display: grid; border-top: 1px solid var(--sx-needs-line); }
+.seam-ui .sx-ctf > div { display: grid; grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--sx-needs-line); align-items: baseline; }
+.seam-ui .sx-ctf dt { color: var(--sx-muted); font-size: 14px; }
+.seam-ui .sx-ctf dd { color: var(--sx-head); font-weight: 600; }
+.seam-ui .sx-ctf dd + dd { color: var(--sx-muted); font-weight: 400; font-size: 13.5px; }
+.seam-ui .sx-ctf .is-big dd:first-of-type { font-size: 17px; }
+.seam-ui .sx-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.seam-ui .sx-chips span { padding: 3px 10px; border: 1px solid var(--sx-needs-line); border-radius: 999px; background: var(--sx-panel); font-size: 13.5px; }
+.seam-ui .sx-chips b { color: var(--sx-head); }
+.seam-ui .sx-subneed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 14px; border-top: 1px solid var(--sx-needs-line); }
+.seam-ui .sx-pack { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--sx-sunken); font-size: 14px; }
+.seam-ui .sx-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); overflow: hidden; }
+.seam-ui .sx-band > div { display: grid; gap: 8px; align-content: start; padding: 18px 22px; }
+.seam-ui .sx-band > div + div { border-left: 1px solid var(--sx-rule); }
+.seam-ui .sx-band h3 { display: flex; align-items: center; gap: 8px; }
+.seam-ui .sx-band h3 .sx-i { color: var(--sx-accent); }
+.seam-ui .sx-steps-n { display: grid; gap: 6px; counter-reset: sxn; }
+.seam-ui .sx-steps-n li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 14px; }
+.seam-ui .sx-steps-n li::before { counter-increment: sxn; content: counter(sxn); display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--sx-sunken); color: var(--sx-muted); font-size: 12px; font-weight: 700; }
+.seam-ui .sx-total-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid var(--sx-rule); font-weight: 600; color: var(--sx-head); }
+.seam-ui .sx-fail { border-color: var(--sx-bad); background: var(--sx-bad-soft); }
+.seam-ui .sx-fail .sx-needs-tag { color: var(--sx-bad); }
+.seam-ui .sx-fail .sx-needs-tag::before { background: var(--sx-bad); }
+.seam-ui .sx-email { display: grid; gap: 0; border: 1px solid var(--sx-line); border-radius: 12px; background: var(--sx-panel); overflow: hidden; box-shadow: 0 1px 2px var(--sx-shadow), 0 8px 24px var(--sx-shadow); }
+.seam-ui .sx-email-head { display: grid; gap: 4px; padding: 14px 18px; border-bottom: 1px solid var(--sx-rule); background: var(--sx-sunken); font-size: 13px; color: var(--sx-muted); }
+.seam-ui .sx-email-head b { color: var(--sx-head); font-size: 15px; }
+.seam-ui .sx-email-body { display: grid; gap: 12px; padding: 18px; font-size: 14.5px; }
+.seam-ui .sx-email-links { display: grid; gap: 8px; }
+.seam-ui .sx-email-links a { display: block; padding: 9px 12px; border: 1px solid var(--sx-line); border-radius: 8px; color: var(--sx-accent); font-weight: 600; text-decoration: none; }
+.seam-ui .sx-email-links a:first-child { border-color: var(--sx-accent); }
+.seam-ui .sx-st-dot.is-stop { border-color: var(--sx-bad); background: var(--sx-bad); color: var(--sx-on-primary); }
+.seam-ui .is-now .sx-st-sub.is-stop { color: var(--sx-bad); }
+@container (max-width: 860px) {
+  .seam-ui .sx-ctf > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .seam-ui .sx-ctf dd + dd { grid-column: 1 / -1; }
+}
+@container (max-width: 700px) {
+  .seam-ui .sx-band { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-band > div + div { border-left: 0; border-top: 1px solid var(--sx-rule); }
+  .seam-ui .sx-band > div { padding: 16px; }
+  .seam-ui .sx-ctf > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seam-ui .sx-btn, .seam-ui .sx-detail summary .sx-i { transition: none; }
+}
+
+/* SEAM-UX-3: the founder's pages of the application. A system is a worklist: a verdict, then the
+   things to do, most urgent first, each ending in one action in a column of its own. */
+.seam-ui .sx-ver { padding: 0 5px; border: 1px solid var(--sx-rule); border-radius: 5px; background: var(--sx-sunken); color: var(--sx-head); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; font-weight: 600; white-space: nowrap; }
+.seam-ui .sx-tag { color: var(--sx-accent); font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.seam-ui .sx-foot-folds { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-top: 16px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-foot-folds > details { flex: 1 1 280px; }
+.seam-ui .sx-wi-more { display: grid; gap: 10px; margin-top: 10px; font-size: 14px; }
+
+/* The verdict: the one number first, set large; then what it means and when Seam looked. */
+.seam-ui .sx-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 28px; padding: 22px 0; border-top: 2px solid var(--sx-line); border-bottom: 1px solid var(--sx-rule); }
+.seam-ui .sx-verdict.is-looking { grid-template-columns: minmax(0, 1fr); }
+.seam-ui .sx-verdict-num { display: grid; justify-items: center; min-width: 92px; line-height: 1; }
+.seam-ui .sx-big { font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 64px; font-weight: 600; letter-spacing: -0.03em; color: var(--sx-head); }
+.seam-ui .is-bad .sx-big { color: var(--sx-bad); }
+.seam-ui .is-warn .sx-big { color: var(--sx-warn); }
+.seam-ui .is-good .sx-big { color: var(--sx-good); }
+.seam-ui .sx-verdict-num > span:last-child { margin-top: 6px; color: var(--sx-muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.seam-ui .sx-verdict-text { display: grid; gap: 8px; }
+.seam-ui .sx-verdict-text h2 { font-size: 22px; }
+.seam-ui .sx-verdict-text p { color: var(--sx-muted); font-size: 14px; }
+.seam-ui .sx-verdict-text .sx-status { margin-right: 6px; }
+.seam-ui .sx-changeline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; }
+.seam-ui .sx-changeline a { font-weight: 600; }
+
+/* The worklist: a ledger with a rank, the entry, and the action column. */
+.seam-ui .sx-work { display: grid; gap: 14px; }
+.seam-ui .sx-work-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.seam-ui .sx-rules { display: grid; gap: 2px; order: 3; flex-basis: 100%; color: var(--sx-muted); font-size: 13.5px; }
+.seam-ui .sx-rules b { color: var(--sx-head); }
+.seam-ui .sx-worklist { border-top: 2px solid var(--sx-line); }
+.seam-ui .sx-wi { display: grid; grid-template-columns: 40px minmax(0, 1fr) 232px; gap: 0 24px; padding: 20px 0; border-bottom: 1px solid var(--sx-rule); }
+.seam-ui .sx-wi-rank { color: var(--sx-muted); font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 22px; font-weight: 600; line-height: 1.15; text-align: right; }
+.seam-ui .sx-wi-main { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.seam-ui .sx-wi-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.seam-ui .sx-wi-title h3 { font-size: 18px; }
+.seam-ui .sx-wi-move { font-size: 15px; }
+.seam-ui .sx-wi-line, .seam-ui .sx-wi-person { color: var(--sx-warn); font-size: 14px; }
+.seam-ui .sx-wi-failed { font-size: 14px; }
+.seam-ui .sx-wi-failed .sx-status { margin-right: 6px; }
+.seam-ui .sx-wi-act { display: grid; gap: 8px; align-content: start; }
+.seam-ui .sx-wi-act form { margin: 0; }
+.seam-ui .sx-wi-state { display: grid; gap: 6px; justify-items: start; font-size: 14px; }
+.seam-ui .sx-btn-act { width: 100%; justify-content: center; border-color: var(--sx-accent); background: transparent; color: var(--sx-accent); }
+.seam-ui .sx-btn-act:hover { background: var(--sx-accent-soft); }
+.seam-ui .sx-wp-list { display: grid; margin-right: -256px; } /* POLISH-1: under the entry's action column (232px and its 24px gap), so the two line up */
+.seam-ui .sx-wp { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 6px 24px; align-items: center; padding: 10px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .sx-wp-main { display: grid; gap: 2px; min-width: 0; }
+.seam-ui .sx-wp-title { color: var(--sx-text); font-weight: 500; }
+.seam-ui .sx-wp-act form { margin: 0; }
+.seam-ui .sx-read { display: grid; gap: 10px; font-size: 14px; }
+
+/* Ask for a change: the request is the main thing; the consent and the cost sit at the button. */
+.seam-ui .sx-ask { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 32px 48px; align-items: start; }
+.seam-ui .sx-ask-main { display: grid; gap: 24px; }
+.seam-ui .sx-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: how; }
+.seam-ui .sx-how li { padding-top: 10px; border-top: 2px solid var(--sx-rule); color: var(--sx-muted); font-size: 13.5px; counter-increment: how; }
+.seam-ui .sx-how li::before { content: counter(how); display: block; margin-bottom: 4px; color: var(--sx-accent); font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 20px; font-weight: 600; line-height: 1; }
+.seam-ui .sx-how b { color: var(--sx-head); }
+.seam-ui .sx-ask-form { display: grid; gap: 10px; }
+.seam-ui .sx-ask-label { color: var(--sx-head); font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 20px; font-weight: 600; }
+.seam-ui .sx-ask-form textarea { display: block; width: 100%; min-height: 176px; padding: 14px 16px; border: 1px solid var(--sx-line); border-radius: 10px; background: var(--sx-panel); color: var(--sx-text); font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
+.seam-ui .sx-commit { display: grid; gap: 12px; margin-top: 6px; padding: 16px 18px; border: 1px solid var(--sx-rule); border-radius: 10px; background: var(--sx-sunken); }
+.seam-ui .sx-consent { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; color: var(--sx-text); font-size: 14px; cursor: pointer; }
+.seam-ui .sx-consent input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--sx-primary); }
+.seam-ui .sx-commit .sx-btn-primary { justify-self: start; min-height: 46px; padding: 11px 22px; font-size: 15.5px; }
+.seam-ui .sx-ask-busy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 16px 18px; border: 1px solid var(--sx-rule); border-radius: 10px; background: var(--sx-panel); }
+.seam-ui .sx-ask-log { display: grid; gap: 12px; }
+.seam-ui .sx-ask-log h2 { font-size: 16px; }
+.seam-ui .sx-log { border-top: 2px solid var(--sx-line); }
+.seam-ui .sx-log-item { display: grid; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--sx-rule); font-size: 14px; }
+.seam-ui .sx-log-when { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.seam-ui .sx-log-when time { color: var(--sx-head); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; font-weight: 600; }
+.seam-ui .sx-log-what { color: var(--sx-head); }
+.seam-ui .sx-log-what::before { content: "\201C"; }
+.seam-ui .sx-log-what::after { content: "\201D"; }
+
+/* Your systems: one table of aligned columns. */
+.seam-ui .sx-fleet-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; }
+.seam-ui .sx-fleet { border-top: 2px solid var(--sx-line); }
+.seam-ui .sx-fleet-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px 24px; align-items: center; padding: 18px 4px; border-bottom: 1px solid var(--sx-rule); }
+.seam-ui .sx-fleet-cols { padding-top: 10px; padding-bottom: 10px; color: var(--sx-muted); font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.seam-ui .sx-fleet-row > div { display: grid; gap: 4px; justify-items: start; font-size: 14px; }
+.seam-ui .sx-fleet-name a { color: var(--sx-head); font-size: 16px; font-weight: 600; text-decoration: none; }
+.seam-ui .sx-fleet-name a:hover { text-decoration: underline; }
+
+@container (max-width: 860px) {
+  .seam-ui .sx-ask { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-fleet-cols { display: none; }
+  .seam-ui .sx-fleet-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .seam-ui .sx-fleet-row .sx-sys-lbl { display: block; }
+  .seam-ui .sx-fleet-name { grid-column: 1 / -1; }
+}
+@container (max-width: 700px) {
+  .seam-ui .sx-verdict { grid-template-columns: auto minmax(0, 1fr); gap: 12px 18px; }
+  .seam-ui .sx-verdict > form { grid-column: 1 / -1; }
+  .seam-ui .sx-verdict-num { min-width: 64px; }
+  .seam-ui .sx-big { font-size: 48px; }
+  .seam-ui .sx-verdict-text h2 { font-size: 18px; }
+  .seam-ui .sx-how { grid-template-columns: minmax(0, 1fr); order: 2; } /* on a phone the box comes first */
+  .seam-ui .sx-wi { grid-template-columns: 26px minmax(0, 1fr); gap: 12px 12px; }
+  .seam-ui .sx-wi-rank { font-size: 18px; }
+  .seam-ui .sx-wi-act { grid-column: 2; }
+  .seam-ui .sx-wp-list { margin-right: 0; }
+  .seam-ui .sx-wp { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .sx-commit .sx-btn-primary { justify-self: stretch; }
+}
+@container (max-width: 440px) {
+  .seam-ui .sx-fleet-row { grid-template-columns: minmax(0, 1fr); }
+}
+/* SEAM-UX-3: what Seam can and cannot do, as two lists with a tick and a cross */
+.seam-ui .sx-can li { display: flex; gap: 10px; align-items: flex-start; }
+.seam-ui .sx-can li .sx-i { flex: none; margin-top: 3px; }
+/* SEAM-ONBOARD-1: the first-time tour, one card at the foot of the screen (outside the size container,
+   so that it is fixed to the screen) and a ring on the element it is about; the operator's People. */
+.seam-ui .sx-tour { position: fixed; z-index: 20; left: 50%; bottom: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 14px 18px 12px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); box-shadow: 0 10px 30px rgb(0 0 0 / 0.28); }
+.seam-ui .sx-tour[hidden], .seam-ui .sx-tour-step[hidden], .seam-ui .sx-tour [hidden] { display: none; }
+.seam-ui .sx-tour h2 { margin: 2px 0 6px; font-size: 17px; }
+.seam-ui .sx-tour p { margin: 0; }
+.seam-ui .sx-tour-count { color: var(--sx-muted); font-size: 12.5px; }
+.seam-ui .sx-tour .sx-actions { margin-top: 12px; }
+.seam-ui .sx-tour .sx-btn { min-height: 44px; }
+.seam-ui .sx-tour-next { border-color: var(--sx-primary); background: var(--sx-primary); color: var(--sx-on-primary); }
+.seam-ui .sx-tour-next:hover { border-color: var(--sx-primary-hover); background: var(--sx-primary-hover); }
+.seam-ui .sx-tour-ring { outline: 3px solid var(--sx-focus); outline-offset: 4px; border-radius: 6px; scroll-margin-top: 24px; }
+.seam-ui .sx-tour-again { margin: 0; }
+.seam-ui .sx-tour-note { margin: 0 16px 20px; }
+.seam-ui .sx-how-steps { padding: 0; list-style: none; }
+.seam-ui .sx-people-wrap { overflow-x: auto; padding: 8px 12px; }
+.seam-ui .sx-people-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.seam-ui .sx-people-table th, .seam-ui .sx-people-table td { padding: 8px 10px; border-bottom: 1px solid var(--sx-rule); text-align: left; white-space: nowrap; }
+.seam-ui .sx-people-table th { color: var(--sx-muted); font-weight: 600; }
+/* SEAM-AMPLIFY-1: how far a look is (pages-app.js progressBar): five stages of its real steps. The fill
+   always moves: stripes that run and a sweep; for a person who asks for less motion, a slow pulse in
+   place of both, so it still shows that Seam is working. */
+.seam-ui .sx-lookbar { position: relative; height: 10px; margin: 14px 0 6px; border-radius: 999px; background: var(--sx-sunken); border: 1px solid var(--sx-rule); overflow: hidden; }
+.seam-ui .sx-lookbar-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 20%; border-radius: 999px; background-color: var(--sx-meter); background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.28) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.28) 50%, rgba(255, 255, 255, 0.28) 75%, transparent 75%, transparent); background-size: 18px 18px; overflow: hidden; transition: width 600ms ease; animation: sx-lookbar-run 0.9s linear infinite; }
+.seam-ui .sx-lookbar.is-at-2 .sx-lookbar-fill { width: 40%; }
+.seam-ui .sx-lookbar.is-at-3 .sx-lookbar-fill { width: 60%; }
+.seam-ui .sx-lookbar.is-at-4 .sx-lookbar-fill { width: 80%; }
+.seam-ui .sx-lookbar.is-at-5 .sx-lookbar-fill { width: 95%; }
+.seam-ui .sx-lookbar-fill::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: translateX(-100%); animation: sx-lookbar-sweep 1.6s ease-in-out infinite; }
+@keyframes sx-lookbar-run { from { background-position: 0 0; } to { background-position: 18px 0; } }
+@keyframes sx-lookbar-sweep { to { transform: translateX(100%); } }
+@keyframes sx-lookbar-pulse { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) {
+  .seam-ui .sx-lookbar-fill { animation: sx-lookbar-pulse 1.8s ease-in-out infinite; transition: none; }
+  .seam-ui .sx-lookbar-fill::after { animation: none; display: none; }
+}

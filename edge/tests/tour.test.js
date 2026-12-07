@@ -1,0 +1,235 @@
+// The first-time tour (SEAM-ONBOARD-1): the steps that fit each state, on the real pages, only with
+// the repository application; its state kept for each person on the server through form posts;
+// started again from Settings; "How Seam works" for a page without scripts; and the page script
+// that shows one step, rings its element, moves the focus and skips on Esc. No network.
+//
+//     node --test edge/tests/
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import vm from "node:vm";
+import { HOST } from "../src/facts.js";
+import { TOUR } from "../src/pages.js";
+import { connect, makeApp, runScans, setUp, testRepository } from "./madeuphost.mjs";
+
+const SCRIPT = readFileSync(new URL("../../control/static/seam.js", import.meta.url), "utf8");
+const steps = (page) => [...page.matchAll(/data-step="([0-9])"/g)].map((m) => Number(m[1]));
+const at = (w, login = "ada") => w.p.storage.one("SELECT tour FROM person WHERE login = ?", login).tour;
+
+async function ready() {
+  const w = await setUp();
+  await makeApp(w);
+  await w.ada.post(`/systems/${w.system}/settings/remove`, { sure: "yes" }); // the setup's own system goes: the list is empty
+  w.host.repositories[11] = w.host.repositories[11].slice(0, 1);
+  testRepository(w);
+  w.advisories.advisories["GHSA-dj-1"] = { id: "GHSA-dj-1", summary: "A problem in django", aliases: [], database_specific: { severity: "CRITICAL" }, affected: [{ package: { name: "django", ecosystem: "PyPI" }, ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "5.2.17" }] }] }] };
+  return w;
+}
+
+test("the six steps each name a real element and say it in one or two plain sentences", () => {
+  assert.equal(TOUR.length, 6);
+  assert.deepEqual(TOUR.map((step) => step.title), ["Welcome to Seam", "Connect your repositories", "The look and its number", "What to do first", "Ask for a change", "History and Settings"]);
+  for (const step of TOUR) {
+    assert.ok(step.target && step.places.length, step.title);
+    const words = step.words(HOST);
+    const sentences = words.split(/(?<=\.) /);
+    assert.ok(sentences.length <= 2 && sentences.every((one) => one.split(" ").length <= 25), step.title);
+    assert.ok(!/!/.test(words), "no exclamation");
+  }
+});
+
+test("the old way has no tour: without the repository application no page holds it", async () => {
+  const w = await setUp();
+  for (const path of ["/systems/", `/systems/${w.system}/`, `/systems/${w.system}/settings`]) {
+    const page = (await w.ada.get(path)).text;
+    assert.ok(!page.includes("sx-tour") && !page.includes("how-seam-works"), path);
+  }
+});
+
+test("a person with no system gets the welcome and Connect; a system's steps wait for its first look, then come", async () => {
+  const w = await ready();
+  const empty = (await w.ada.get("/systems/")).text;
+  assert.deepEqual(steps(empty), [0, 1]);
+  assert.ok(empty.includes('<form method="post" action="/tour" id="sx-tour" class="sx-tour" role="dialog" aria-modal="false" aria-labelledby="tour-0" data-at="0" data-last="5" hidden>'));
+  assert.ok(empty.includes('<input type="hidden" name="back" value="/systems/">'));
+  assert.ok(empty.includes('<noscript><p class="sx-note sx-tour-note">New to Seam? <a href="/how-seam-works">Read how Seam works</a>.</p></noscript>'));
+  await connect(w);
+  const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
+  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0], "before the first look: only the welcome");
+  await runScans(w);
+  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+  // Next on Connect: the state is kept, the systems page has no step left, the system's page goes on there
+  const next = await w.ada.post("/tour", { to: "2", back: "/systems/" });
+  assert.deepEqual([next.status, next.headers.get("location")], [302, "/systems/"]);
+  assert.equal(at(w), "2");
+  assert.deepEqual(steps((await w.ada.get("/systems/")).text), [], "no step from the stored one on is here: no card");
+  const home = (await w.ada.get(`/systems/${system}/`)).text;
+  assert.deepEqual(steps(home), [0, 2, 3, 4, 5], "the earlier step of the page stays, for Back");
+  assert.ok(home.includes('aria-labelledby="tour-2" data-at="2"'));
+  // the reviewer has the tour of their own, from the start
+  await w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) SELECT ?, id, 'reviewer', '', 1 FROM person WHERE login = 'ben'", system);
+  assert.deepEqual(steps((await w.reviewer.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+});
+
+test("the state is kept on the server: done or skipped ends it in every browser; a value from outside is refused; Settings starts it again", async () => {
+  const w = await ready();
+  await connect(w);
+  await runScans(w);
+  const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
+  for (const bad of ["9", "6", "-1", "x", "", "done ", "again2"]) {
+    const sent = await w.ada.post("/tour", { to: bad, back: "/systems/" });
+    assert.equal(sent.status, 400, bad);
+  }
+  assert.equal(at(w), "");
+  assert.equal((await w.ada.post("/tour", { to: "skipped" }, { token: false })).status, 403); // the form token is checked before the view
+  const away = await w.ada.post("/tour", { to: "skipped", back: "https://elsewhere.example.com/" });
+  assert.equal(away.headers.get("location"), "/systems/", "back only to a page of this site");
+  assert.equal(at(w), "skipped");
+  for (const path of ["/systems/", `/systems/${system}/`]) assert.ok(!(await w.ada.get(path)).text.includes('id="sx-tour"'), path);
+  const settings = (await w.ada.get(`/systems/${system}/settings`)).text;
+  assert.ok(settings.includes(`<form method="post" action="/tour" class="sx-tour-again">`) && settings.includes('<button class="sx-btn sx-btn-small" type="submit" name="to" value="again">Show me around again</button>'));
+  assert.ok(settings.includes('<a href="/how-seam-works">How Seam works</a>'));
+  const again = await w.ada.post("/tour", { to: "again", back: `/systems/${system}/` });
+  assert.equal(again.headers.get("location"), `/systems/${system}/`);
+  assert.equal(at(w), "");
+  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+  await w.ada.post("/tour", { to: "done", back: "/systems/" });
+  assert.equal(at(w), "done");
+  assert.equal((await w.nobody.post("/tour", { to: "done" })).status, 403);
+});
+
+test("How Seam works says the same steps with links to the same places, for a signed-in person", async () => {
+  const w = await ready();
+  const none = (await w.ada.get("/how-seam-works")).text;
+  for (const step of TOUR) assert.ok(none.includes(`<h2>${step.title}</h2>`), step.title);
+  assert.ok(none.includes("<h1>How Seam works</h1>") && none.includes('href="/systems/"'));
+  await connect(w);
+  const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
+  const one = (await w.ada.get("/how-seam-works")).text;
+  for (const path of [`/systems/${system}/`, `/systems/${system}/change`, `/systems/${system}/history`, `/systems/${system}/settings`]) assert.ok(one.includes(`href="${path}"`), path);
+  assert.equal((await w.nobody.get("/how-seam-works")).status, 302);
+});
+
+// --- The page script, on a stand-in page.
+
+function page({ at = 0, last = 5, here = [], have = [] }) {
+  const seen = { focused: null, clicked: null, scrolled: 0, keys: [] };
+  const element = (attributes = {}) => {
+    const classes = new Set();
+    const one = {
+      hidden: true,
+      value: "",
+      textContent: "",
+      attributes: { ...attributes },
+      getAttribute: (name) => one.attributes[name] ?? null,
+      setAttribute: (name, value) => (one.attributes[name] = value),
+      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), has: (name) => classes.has(name) },
+      listeners: [],
+      addEventListener: (type, fn) => one.listeners.push([type, fn]),
+      scrollIntoView: () => seen.scrolled++,
+      focus: () => (seen.focused = one),
+      click: () => (seen.clicked = one),
+    };
+    return one;
+  };
+  const targets = Object.fromEntries(have.map((selector) => [selector, element()]));
+  const stepEls = here.map((n) => {
+    const step = element({ "data-step": String(n), "data-target": TOUR[n].target });
+    step.title = element();
+    step.querySelector = () => step.title;
+    return step;
+  });
+  const buttons = { back: element(), next: element(), skip: element() };
+  for (const button of Object.values(buttons)) button.hidden = false; // as on the page: only the card and its steps start hidden
+  const tour = element({ "data-at": String(at), "data-last": String(last) });
+  tour.action = "/tour";
+  tour.querySelectorAll = () => stepEls;
+  tour.querySelector = (selector) => buttons[/data-tour-(back|next|skip)/.exec(selector)[1]];
+  const document = {
+    body: { getAttribute: () => null },
+    getElementById: (id) => (id === "sx-tour" ? tour : null),
+    querySelectorAll: (selector) => (targets[selector] ? [targets[selector]] : []),
+    addEventListener: (type, fn) => seen.keys.push([type, fn]),
+    activeElement: null,
+  };
+  class FormData {
+    constructor() {
+      this.fields = new Map([["csrfmiddlewaretoken", "made-up-token"], ["back", "/systems/1/"]]);
+    }
+    set(name, value) {
+      this.fields.set(name, value);
+    }
+    [Symbol.iterator]() {
+      return this.fields[Symbol.iterator]();
+    }
+  }
+  seen.fetched = [];
+  const fetch = (to, options) => seen.fetched.push([to, options]) && Promise.resolve();
+  vm.runInNewContext(SCRIPT, { window: { location: { hash: "" }, setTimeout: () => {}, history: {}, fetch, FormData, URLSearchParams }, document, navigator: {}, FormData, URLSearchParams });
+  return { seen, tour, stepEls, buttons, targets };
+}
+
+test("the script shows the first step from the stored one whose element is on the page, rings it and moves the focus to it", () => {
+  const home = page({ at: 2, here: [2, 3, 4, 5], have: [TOUR[2].target, TOUR[4].target, TOUR[5].target] }); // a system with no problem: no list
+  assert.equal(home.tour.hidden, false);
+  assert.deepEqual(home.stepEls.map((one) => one.hidden), [false, true, true, true]);
+  assert.ok(home.targets[TOUR[2].target].classList.has("sx-tour-ring"));
+  assert.equal(home.seen.focused, home.stepEls[0].title);
+  assert.equal(home.tour.getAttribute("aria-labelledby"), "tour-2");
+  assert.equal(home.buttons.back.hidden, true, "no Back on the first step of the page");
+  assert.equal(home.buttons.next.value, "4", "Next passes over the step whose element is not here");
+  // the last step says Done
+  const last = page({ at: 5, here: [5], have: [TOUR[5].target] });
+  assert.deepEqual([last.buttons.next.value, last.buttons.next.textContent], ["done", "Done"]);
+  // Back goes to the step before on this page
+  const third = page({ at: 3, here: [2, 3, 4, 5], have: [TOUR[2].target, TOUR[3].target, TOUR[4].target] });
+  assert.deepEqual([third.buttons.back.hidden, third.buttons.back.value, third.buttons.next.value], [false, "2", "4"]);
+});
+
+test("Esc skips the tour; a page with none of its elements shows nothing; the script presses no button of the page", () => {
+  const shown = page({ at: 0, here: [0, 1], have: [TOUR[0].target, TOUR[1].target] });
+  const keydown = shown.seen.keys.find(([type]) => type === "keydown")[1];
+  keydown({ key: "Enter" });
+  assert.equal(shown.seen.clicked, null);
+  keydown({ key: "Escape" });
+  assert.equal(shown.seen.clicked, shown.buttons.skip);
+  const waiting = page({ at: 2, here: [2, 3], have: [] });
+  assert.equal(waiting.tour.hidden, true);
+  assert.equal(waiting.seen.focused, null);
+  assert.ok(!waiting.seen.keys.some(([type]) => type === "keydown"));
+  assert.ok(!/\.click\(\)/.test(SCRIPT.replace(/querySelector\("\[data-tour-skip\]"\)\.click\(\)/, "")), "the only press is the tour's own Skip");
+});
+
+test("SEAM-AMPLIFY-1: Next to a step on this page shows it at once and saves the place in the background; break: a step on another page posts the form", () => {
+  const home = page({ at: 2, here: [2, 3, 4, 5], have: [TOUR[2].target, TOUR[3].target, TOUR[4].target] });
+  const click = home.tour.listeners.find(([type]) => type === "click")[1];
+  let stopped = false;
+  click({ target: { closest: () => home.buttons.next }, preventDefault: () => (stopped = true) });
+  assert.equal(stopped, true, "no form post, no reload");
+  assert.deepEqual(home.stepEls.map((one) => one.hidden), [true, false, true, true]);
+  assert.ok(home.targets[TOUR[3].target].classList.has("sx-tour-ring"));
+  assert.ok(!home.targets[TOUR[2].target].classList.has("sx-tour-ring"));
+  assert.deepEqual([home.buttons.back.hidden, home.buttons.back.value, home.buttons.next.value], [false, "2", "4"]);
+  assert.equal(home.seen.fetched.length, 1);
+  const [to, options] = home.seen.fetched[0];
+  assert.equal(to, "/tour");
+  assert.equal(options.method, "POST");
+  assert.equal(options.redirect, "manual");
+  const sent = new URLSearchParams(options.body);
+  assert.deepEqual([sent.get("to"), sent.get("csrfmiddlewaretoken")], ["3", "made-up-token"]);
+  // break: the step after the last one here is on another page, so the form posts as before
+  const end = page({ at: 4, here: [2, 3, 4, 5], have: [TOUR[4].target] });
+  const endClick = end.tour.listeners.find(([type]) => type === "click")[1];
+  let endStopped = false;
+  endClick({ target: { closest: () => end.buttons.next }, preventDefault: () => (endStopped = true) });
+  assert.equal(endStopped, false);
+  assert.equal(end.seen.fetched.length, 0);
+});
+
+test("SEAM-AMPLIFY-1: only a page that holds the tour may call this site; every other page may not", async () => {
+  const { plane, SETTINGS } = await import("./plane.mjs");
+  const p = await plane({ settings: SETTINGS });
+  const terms = await (await import("./plane.mjs")).browser(p).get("/terms");
+  assert.match(terms.headers.get("content-security-policy"), /connect-src 'none'/);
+});

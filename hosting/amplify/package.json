@@ -1,0 +1,6 @@
+{
+  "name": "seam-on-amplify",
+  "private": true,
+  "description": "The Node.js server that runs Seam's control plane on AWS Amplify Gen 3. Its dependencies are at the top of the repository.",
+  "type": "module"
+}

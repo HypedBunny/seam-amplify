@@ -1,0 +1,9 @@
+# What Amplify's deploy does not upload: everything the server (hosting/amplify/server.mjs) does not
+# load at run time. It loads edge/src/, hosting/amplify/, runner/*/edge.mjs and media/.
+/control/
+/docs/
+/openspec/
+/hackathon/
+/.github/
+/edge/tests/
+/hosting/amplify/test/

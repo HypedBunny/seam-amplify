@@ -1,0 +1,17 @@
+{
+  "name": "seam",
+  "private": true,
+  "description": "Seam on AWS Amplify Gen 3: the server-rendered control plane (plain ES modules) on a Node.js server, with the platform's managed Postgres.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-amplifygen3/db-js": "1.0.0",
+    "pg": "8.23.1"
+  },
+  "scripts": {
+    "start": "node hosting/amplify/server.mjs",
+    "test": "node --no-warnings --test \"edge/tests/*.test.js\" \"hosting/amplify/test/*.test.js\""
+  }
+}
