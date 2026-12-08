@@ -63,7 +63,9 @@ export function strictHeaders(answer, secure, settings, { policy = true } = {}) 
   if (policy && answer.media === true) answer.set("Content-Security-Policy", CONTENT_POLICY.replace("img-src 'self';", "img-src 'self'; media-src 'self';"));
   if (policy && answer.tourSaves === true) answer.set("Content-Security-Policy", CONTENT_POLICY.replace("connect-src 'none';", "connect-src 'self';"));
   // SEAM-AMPLIFY-1: the sign-in page with Turnstile loads its script and its frame from Cloudflare, and nothing else does.
-  if (policy && answer.turnstile === true) answer.set("Content-Security-Policy", CONTENT_POLICY.replace("script-src 'self';", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com;"));
+  // Its form posts here, and the answer sends the browser on to the Git host's sign-in: Chrome checks form-action on
+  // that redirect too, so the host's web address is in it (without it Chrome stops the sign-in with no word).
+  if (policy && answer.turnstile === true) answer.set("Content-Security-Policy", formPolicy(HOST_WEB).replace("script-src 'self';", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com;"));
   if (secure && !answer.has("Strict-Transport-Security") && !settings.debug) answer.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   if (!answer.has("X-Content-Type-Options")) answer.set("X-Content-Type-Options", "nosniff");
   if (!answer.has("Referrer-Policy")) answer.set("Referrer-Policy", "same-origin");
@@ -256,6 +258,7 @@ export function makeHandle(parts = {}) {
       storage: context.storage,
       random: context.random,
       fetch: context.fetch,
+      converse: context.converse ?? null, // SEAM-AMPLIFY-1: Bedrock's Converse (explain.js), from the Amplify server
       memory: context.memory,
       signIn: context.signIn ?? realSignIn,
       allowedAtSignIn,

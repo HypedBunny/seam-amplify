@@ -38,6 +38,8 @@ export const PLANE_ENV = [
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET",
   "TURNSTILE_HOSTNAMES",
+  "BEDROCK_REGION",
+  "BEDROCK_MODEL_ID",
 ];
 
 export const TICK_PATH = "/internal/tick";
@@ -178,8 +180,20 @@ export function media(method, path, range, read = fromDisk) {
   return new Response(method === "HEAD" ? null : bytes.subarray(start, end + 1), { status, headers });
 }
 
+// Bedrock's Converse, for "Explain this finding" (edge/src/explain.js), through the Amplify Gen 3 Bedrock
+// integration: the deployment's role may call the one model the integration pins (aws-amplify skill,
+// integration-aws.md). The SDK finds that role's credentials itself. Loaded on the first press only.
+export function bedrockConverse(env = process.env) {
+  let client = null;
+  return async (input) => {
+    const sdk = await import("@aws-sdk/client-bedrock-runtime");
+    client ??= new sdk.BedrockRuntimeClient({ region: env.BEDROCK_REGION });
+    return client.send(new sdk.ConverseCommand(input), { abortSignal: AbortSignal.timeout(30_000) });
+  };
+}
+
 // `open` gives { storage, take, give }: the storage of storage.js's interface and the database lock.
-export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), alarm = alarmSteps }) {
+export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), converse = bedrockConverse(env), alarm = alarmSteps }) {
   const turn = new Turn(take, give);
   const memory = {};
   const settings = Object.freeze({ ...planeValues(env), SEAM_BEHIND_PROXY: "1" });
@@ -196,11 +210,11 @@ export function makeServer({ storage, take = () => {}, give = () => {}, env = pr
 
   // One request's turn, let go while it waits for an outbound call (as the Durable Object between
   // awaits) and taken again after. ponytail: two calls in flight at once share one let-go.
-  function turnFetch(state) {
+  function turnFetch(state, call = fetcher) {
     return async (...args) => {
       if (state.inflight++ === 0) state.leave();
       try {
-        return await fetcher(...args);
+        return await call(...args);
       } finally {
         if (--state.inflight === 0) state.leave = await turn.enter();
       }
@@ -243,7 +257,7 @@ export function makeServer({ storage, take = () => {}, give = () => {}, env = pr
         return new Response("Done.", { status: 200, headers: PLAIN });
       }
       const request = new Request(withSlash(url), { method, headers: forwardedHeaders(incoming), body: method === "GET" || method === "HEAD" ? undefined : body });
-      const answer = await handle(request, { storage, settings, clock, random: randomBytes, fetch: turnFetch(state), memory, wake: () => {} });
+      const answer = await handle(request, { storage, settings, clock, random: randomBytes, fetch: turnFetch(state), converse: turnFetch(state, converse), memory, wake: () => {} });
       if (jobDue()) await steps(state, REQUEST_STEPS); // the jobs' due steps, on this request's turn
       return answer;
     } finally {

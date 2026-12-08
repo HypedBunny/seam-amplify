@@ -40,6 +40,7 @@ export const ROUTES = [
   route("file-issue", "systems/<int:system>/findings/<int:finding>/issue", views.fileIssue),
   route("file-critical", "systems/<int:system>/findings/critical/issues", views.fileCritical),
   route("fix-package", "systems/<int:system>/findings/<int:finding>/fix", views.fixPackage),
+  route("explain-finding", "systems/<int:system>/findings/<int:finding>/explain", views.explainFinding),
   route("ask-change", "systems/<int:system>/change", views.askChange),
   route("answer-item", "systems/<int:system>/needs/<int:item>", views.answerItem),
   route("mark-journeys", "systems/<int:system>/safety-net/journeys", views.markJourneys),
@@ -74,7 +75,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "look-again", "file-issue", "file-critical", "fix-package", "ask-change", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "look-again", "file-issue", "file-critical", "fix-package", "explain-finding", "ask-change", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {

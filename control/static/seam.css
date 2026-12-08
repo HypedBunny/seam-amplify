@@ -497,6 +497,11 @@
 .seam-ui .sx-wi-failed .sx-status { margin-right: 6px; }
 .seam-ui .sx-wi-act { display: grid; gap: 8px; align-content: start; }
 .seam-ui .sx-wi-act form { margin: 0; }
+/* SEAM-AMPLIFY-1: "Explain this finding": the model's words under the move, marked as the model's */
+.seam-ui .sx-explain { display: grid; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--sx-accent-line); background: var(--sx-accent-soft); font-size: 14px; }
+.seam-ui .sx-explain p { margin: 0; }
+.seam-ui .sx-explain .sx-explain-by { color: var(--sx-muted); font-size: 12.5px; }
+.seam-ui .sx-wi-act form.sx-explain-ask { display: grid; gap: 4px; justify-items: start; }
 .seam-ui .sx-wi-state { display: grid; gap: 6px; justify-items: start; font-size: 14px; }
 .seam-ui .sx-btn-act { width: 100%; justify-content: center; border-color: var(--sx-accent); background: transparent; color: var(--sx-accent); }
 .seam-ui .sx-btn-act:hover { background: var(--sx-accent-soft); }

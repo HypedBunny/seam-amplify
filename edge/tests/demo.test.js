@@ -23,7 +23,8 @@ async function inDemo(settings = ON) {
   };
   const visitor = browser(p);
   const opened = await visitor.get("/demo");
-  return { p, visitor, opened, outbound: () => outbound };
+  const system = p.storage.one("SELECT id FROM system ORDER BY id LIMIT 1");
+  return { p, visitor, opened, where: system && `/systems/${system.id}/`, outbound: () => outbound };
 }
 
 test("without SEAM_DEMO there is no demo: the address is not found and nothing is made", async () => {
@@ -33,10 +34,9 @@ test("without SEAM_DEMO there is no demo: the address is not found and nothing i
 });
 
 test("a visitor with no sign-in opens the demo system: Seam's own findings, critical first, and a note that the data is made up", async () => {
-  const { p, visitor, opened, outbound } = await inDemo();
-  assert.equal(opened.status, 302);
-  const where = opened.headers.get("location");
-  assert.match(where, /^\/systems\/\d+\/$/);
+  const { p, visitor, opened, where, outbound } = await inDemo();
+  assert.equal(opened.status, 200); // the demo system's page itself, at /demo
+  assert.ok(opened.text.includes("Prototype Pollution in lodash") && opened.text.includes(DEMO_WORDS));
   const home = await visitor.get(where);
   assert.equal(home.status, 200);
   assert.ok(home.text.includes(DEMO_WORDS));
@@ -62,8 +62,7 @@ test("a visitor with no sign-in opens the demo system: Seam's own findings, crit
 });
 
 test("every press and every page outside the demo's list says so and changes nothing; break: the same press as the owner would act", async () => {
-  const { p, visitor, opened, outbound } = await inDemo();
-  const base = opened.headers.get("location");
+  const { p, visitor, where: base, outbound } = await inDemo();
   await visitor.get(base); // the form token
   const finding = p.storage.one("SELECT id FROM finding ORDER BY rank DESC, id LIMIT 1").id;
   const before = everyRow(p.storage);
@@ -105,8 +104,8 @@ test("from the demo, Try it yourself now is the sign-in page, not the demo; brea
 });
 
 test("the demo visitor can still sign in with the Git host, and sign out", async () => {
-  const { visitor, opened } = await inDemo();
-  await visitor.get(opened.headers.get("location")); // a page with a form: the form token
+  const { visitor, where } = await inDemo();
+  await visitor.get(where); // a page with a form: the form token
   const start = await visitor.get("/sign-in/start");
   assert.equal(start.status, 302);
   assert.match(start.headers.get("location"), /^https:\/\/signin\.example\.com\//);
@@ -140,9 +139,20 @@ test("the demo is made once, reads as recent, and its look is never due", async 
 });
 
 test("a demo session ends when the demo is switched off", async () => {
-  const { p, visitor, opened } = await inDemo();
+  const { p, visitor, where } = await inDemo();
   p.context.settings = SETTINGS;
-  const answer = await visitor.get(opened.headers.get("location"));
+  const answer = await visitor.get(where);
   assert.equal(answer.status, 403); // not on the list: the session is ended
   assert.equal((await visitor.get("/systems/")).status, 302);
+});
+
+test("a client that keeps no cookie (a crawler, an AI scorer) reads the demo system at /demo, every time", async () => {
+  const { p } = await inDemo();
+  for (let i = 0; i < 2; i++) {
+    const once = await browser(p).get("/demo"); // a new client each time: no cookie is sent
+    assert.equal(once.status, 200);
+    assert.ok(once.text.includes("Prototype Pollution in lodash"), "the findings are on the page");
+    assert.ok(once.text.includes(DEMO_DATA.system.name) && once.text.includes(DEMO_WORDS));
+  }
+  assert.equal(p.storage.one("SELECT count(*) AS n FROM system").n, 1); // one demo system, made once
 });

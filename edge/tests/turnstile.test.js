@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SITEVERIFY, TOKEN_FIELD } from "../src/turnstile.js";
+import { HOST_WEB } from "../src/facts.js";
 import { browser, ORIGIN, plane, SETTINGS } from "./plane.mjs";
 
 const SECRET = ["made", "up", "turnstile", "secret"].join("-");
@@ -42,6 +43,7 @@ test("the sign-in page holds the widget and a form; only it may load Cloudflare'
   assert.match(page.text, /<script src="https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js" async defer><\/script>/);
   const policy = page.headers.get("content-security-policy");
   assert.match(policy, /script-src 'self' https:\/\/challenges\.cloudflare\.com; frame-src https:\/\/challenges\.cloudflare\.com;/);
+  assert.ok(policy.includes(`form-action 'self' ${HOST_WEB};`), policy); // the POST's redirect to the host's sign-in is allowed (Chrome checks it)
   assert.doesNotMatch((await visitor.get("/terms")).headers.get("content-security-policy"), /cloudflare/);
   assert.ok(!page.text.includes(SECRET));
 });

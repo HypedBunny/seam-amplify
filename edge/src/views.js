@@ -14,7 +14,7 @@ import { aiSpent, CHANGE_OFF, claimChange, claimPin, lockable, OFF, packageKey, 
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
 import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote } from "./later.js";
-import { digest, getSystem, INVITED, item as itemRow, newCode, note, OWNER, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
+import { digest, getSystem, INVITED, item as itemRow, newCode, note, OWNER, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
 import * as pages from "./pages.js";
 import * as laterPages from "./pages-later.js";
@@ -31,6 +31,7 @@ import { ensureDemo, isDemo } from "./demo.js";
 import * as landingPages from "./pages-landing.js";
 import { contactAddress } from "./pages-contact.js";
 import { passed as turnstilePassed } from "./turnstile.js";
+import { askExplain, claimExplain, explanationsOf, FAILED, finishExplain, LIMITS, usage } from "./explain.js";
 
 const QUICK = documents.QUICK;
 const QUOTE = documents.QUOTE;
@@ -868,7 +869,11 @@ export function appContext(req, system) {
   const jobs = new Map(req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind IN ('pin', 'lock') ORDER BY id", system.id).map((row) => [row.target.replace(/^failed:[0-9]+:/, "").replace(/[^:]*$/, ""), row]));
   // SEAM-JOBS-1, slice 3: "Ask for a change": the switch, its latest job, and what the changes cost
   const change = changeOf(req, system, 1);
-  return { app, scan, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
+  // SEAM-AMPLIFY-1: "Explain this finding": the switch, the kept explanations, and this month's use
+  const explain = req.settings.explain && !isDemo(req.person)
+    ? { on: true, name: req.settings.explain.name, kept: explanationsOf(req.storage, system.id), used: usage(req.storage, req.person.id, req.now), limits: LIMITS }
+    : { on: false, kept: new Map() };
+  return { explain, app, scan, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
 }
 
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.
@@ -1045,6 +1050,43 @@ function fileAfterwards(req, ids, at) {
 export const fileIssue = {
   rule: OWNER_ONLY,
   run: methods(POST, (req) => fileAfterwards(req, [Number(req.args.finding)], `entry-${Number(req.args.finding)}`)),
+};
+
+// SEAM-AMPLIFY-1: "Explain this finding", by the owner. The rule passes first; the limits are read and
+// the call claimed in that same stretch (explain.claimExplain); then, after the rule, Bedrock is asked,
+// with the request's turn let go. Off without the integration's values; never for the demo.
+const contactOf = (storage) => {
+  const legal = legalOf(storage);
+  return legal ? `${legal.name} at ${legal.contact}` : "";
+};
+export const explainFinding = {
+  rule: OWNER_ONLY,
+  run: methods(POST, (req) => {
+    const system = req.system;
+    const at = `entry-${Number(req.args.finding)}`;
+    const back = `/systems/${system.id}/#${at}`;
+    const explain = req.settings.explain;
+    if (!explain || typeof req.converse !== "function") return redirect(back);
+    const finding = req.storage.one("SELECT * FROM finding WHERE id = ? AND system_id = ? AND gone IS NULL", Number(req.args.finding), system.id);
+    if (finding === null) return redirect(back);
+    const claimed = claimExplain(req.storage, explain, finding, req.person.id, req.now, contactOf(req.storage));
+    if (claimed.said) tell(req.session, at, claimed.said);
+    if (!claimed.id) return redirect(back);
+    const { storage, session, now } = req;
+    const ctx = { converse: req.converse };
+    req.afterwards = async () => {
+      let result = null;
+      try {
+        result = await askExplain(ctx, explain, finding);
+      } catch {
+        result = null;
+      }
+      storage.transaction(() => finishExplain(storage, claimed.id, result, now));
+      if (result === null) tell(session, at, FAILED);
+      return redirect(back);
+    };
+    return redirect(back);
+  }),
 };
 
 // SEAM-JOBS-1 (slice 1): "Fix this" on a package's entry of requirements.txt, by its owner. The rule
@@ -1521,7 +1563,7 @@ export function readLegal(form) {
 }
 
 export const terms = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.terms, { place: "", legal: legalOf(req.storage) })) };
-export const privacy = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.privacy, { place: "", legal: legalOf(req.storage), contactOptIn: req.settings.contactOptIn, turnstile: Boolean(req.settings.turnstile) })) };
+export const privacy = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.privacy, { place: "", legal: legalOf(req.storage), contactOptIn: req.settings.contactOptIn, turnstile: Boolean(req.settings.turnstile), explain: req.settings.explain?.name ?? "" })) };
 
 export const operatorLegal = {
   rule: OPERATOR,
@@ -1574,7 +1616,12 @@ export const demo = {
     const { person, system } = ensureDemo(req.storage, req.now);
     req.session.cycle();
     req.session.set(SESSION_PERSON, person);
-    return redirect(`/systems/${system}/`);
+    // The demo system's page itself, at /demo, not a redirect to it: a client that keeps no cookie (a
+    // crawler, the hackathon's AI scoring) reads the demo too. A browser keeps the session for the next page.
+    req.person = personRow(req.storage.one("SELECT * FROM person WHERE id = ?", person));
+    req.system = getSystem(req.storage, system);
+    req.role = OWNER;
+    return home.run(req);
   }),
 };
 

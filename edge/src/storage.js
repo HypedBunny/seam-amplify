@@ -240,6 +240,24 @@ export const MIGRATIONS = [
       `ALTER TABLE person ADD COLUMN contact_asked INTEGER`,
     ],
   },
+  {
+    number: 9,
+    about: "the explanations of findings by Amazon Nova, and what each cost, for the monthly limits (SEAM-AMPLIFY-1, JavaScript only): the live Seam cannot go back past it",
+    statements: [
+      `CREATE TABLE explanation (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        finding_id INTEGER NOT NULL REFERENCES finding (id),
+        person_id INTEGER NOT NULL REFERENCES person (id),
+        asked INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        cost INTEGER NOT NULL,
+        words TEXT NOT NULL DEFAULT '',
+        done INTEGER)`,
+      `CREATE INDEX explanation_finding ON explanation (finding_id)`,
+      `CREATE INDEX explanation_person ON explanation (person_id, asked)`,
+      `CREATE INDEX explanation_asked ON explanation (asked)`,
+    ],
+  },
 ];
 
 // Apply the migrations that this database has not had, in order. Returns the numbers applied.

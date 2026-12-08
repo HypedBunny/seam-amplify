@@ -149,3 +149,28 @@ test("the film: whole, or a part for a player that seeks; kept by the CDN; nothi
   const real = media("GET", "/media/seam-ad.mp4", "bytes=4-11"); // the file in the repository is an MP4
   assert.equal(Buffer.from(await real.arrayBuffer()).toString("latin1").slice(0, 4), "ftyp"); // bytes 4 to 7 of an MP4
 });
+
+test("the control plane gets Bedrock's Converse, and the request's turn is let go while the call waits; the Bedrock values reach it", async () => {
+  const held = [];
+  let locked = 0;
+  let seen = null;
+  const serve = makeServer({
+    storage: openNode(),
+    env: { ...ENV, BEDROCK_REGION: "eu-west-1", BEDROCK_MODEL_ID: "eu.amazon.nova-2-lite-v1:0" },
+    take: () => void locked++,
+    give: () => void locked--,
+    converse: async (input) => {
+      held.push(locked);
+      return { asked: input.modelId };
+    },
+    handle: async (request, context) => {
+      seen = { settings: context.settings, answer: await context.converse({ modelId: "m" }) };
+      return new Response("ok");
+    },
+  });
+  assert.equal((await serve("GET", at("/"), {})).status, 200);
+  assert.deepEqual(seen.answer, { asked: "m" });
+  assert.deepEqual(held, [0]); // no lock held during the call
+  assert.equal(locked, 0);
+  assert.equal(seen.settings.BEDROCK_MODEL_ID, "eu.amazon.nova-2-lite-v1:0");
+});

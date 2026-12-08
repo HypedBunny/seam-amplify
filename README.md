@@ -35,6 +35,8 @@ Europe (Ireland).
 | Hosting | The Node.js adapter (`@aws-amplifygen3/adapter-nodejs`) runs `hosting/amplify/server.mjs`. See `amplify.jsonc`. |
 | Database | The managed Postgres of the Gen 3 backend, through `@aws-amplifygen3/db-js`. The schema is in `migrations/`, with row level security on. |
 | Environments | `production` (https://seam.amplify.app) and `preview`. A change goes to `preview` first. |
+| Releases | This repository is connected to Amplify. A push to `main` deploys `production`; every other branch and every pull request deploys `preview`. |
+| AI | Amazon Bedrock through the Amplify Bedrock integration (`integration connect bedrock --arn`): Amazon Nova Lite writes "Explain this" for a finding, only when the owner presses it. Each person: 14 explanations or $1 a month; the whole Seam: $4 a month. |
 | Secrets | The GitHub sign-in, the GitHub App key and the Turnstile key are Amplify secrets (`var set --secret`). None is in the code. |
 | Scheduled work | An Amazon EventBridge rule calls `POST /internal/tick` every 15 minutes, because Gen 3 has no cron. See `hosting/amplify/schedule.sh`. |
 | Security | The managed firewall (AWS WAF managed rule groups), a content security policy on every page, and HTTPS on every URL. |
@@ -96,13 +98,15 @@ backend if it is not at `http://localhost:3001`.
 
 Use the AWS CLI with `aws amplifygen3`, from the top of the repository.
 
+A push deploys by itself (see Releases above). To deploy from your machine instead:
+
 1. Run `aws amplifygen3 deploy -e preview`.
 2. Open the URL that the command prints.
 
 The server reads its settings from Amplify variables and secrets, and from nothing else. The list
 is `PLANE_ENV` in `hosting/amplify/serve.js`: the GitHub sign-in, the feature switches
-(`SEAM_LANDING`, `SEAM_DEMO`, `SEAM_OPEN_SIGN_IN`, `SEAM_CONTACT_OPT_IN`) and the three Turnstile
-values. Set a secret with `aws amplifygen3 var set <NAME> --secret -e preview`, and give the value
+(`SEAM_LANDING`, `SEAM_DEMO`, `SEAM_OPEN_SIGN_IN`, `SEAM_CONTACT_OPT_IN`), the three Turnstile
+values, and `BEDROCK_REGION` and `BEDROCK_MODEL_ID`, which the Bedrock integration sets. Set a secret with `aws amplifygen3 var set <NAME> --secret -e preview`, and give the value
 on standard input, never as an argument.
 
 ## Licence
