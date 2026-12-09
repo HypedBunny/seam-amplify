@@ -60,9 +60,9 @@ const findingRow = (f, c, one, at, group = null, top = false, lead = false) =>
     ? html`<li id="entry-${one.id}" class="sx-wi"><span class="sx-wi-rank" aria-hidden="true">${at + 1}</span><div class="sx-wi-main"><div class="sx-wi-title"><h3>${one.title}</h3>${SEVERITY[one.severity] ?? SEVERITY.moderate}${one.isNew && html`<span class="sx-tag">New</span>`}</div>
 <p>${one.what}</p>
 <p class="sx-wi-move"><b>What to do:</b> ${one.fix}</p>
-${noteAt(c, `entry-${one.id}`)}${failedOf(c, group)}${group?.person && html`<p class="sx-wi-person">${group.person}</p>`}
+${noteAt(c, `entry-${one.id}`)}${failedOf(c, group)}${group?.person && html`<p class="sx-wi-person">${group.person}</p>`}${explainWords(c, one.id)}
 <details class="sx-detail"><summary>${icon("open")}Why it matters</summary><div class="sx-wi-more"><p>${one.why}</p><p class="sx-muted">${one.place && html`In ${one.place} · `}From ${one.source}</p></div></details></div>
-<div class="sx-wi-act">${fixCell(f, c, group)}${issueCell(f, one)}</div></li>
+<div class="sx-wi-act">${fixCell(f, c, group)}${issueCell(f, one)}${explainCell(f, c, one)}</div></li>
 `
     : html`<li${lead ? "" : html` id="entry-${one.id}"`} class="sx-wp"><div class="sx-wp-main"><div class="sx-wi-title">${SEVERITY[one.severity] ?? SEVERITY.moderate}<span class="sx-wp-title">${one.title}</span>${one.isNew && html`<span class="sx-tag">New</span>`}</div><p class="sx-muted">${one.fix}</p>${lead ? "" : noteAt(c, `entry-${one.id}`)}</div><div class="sx-wp-act">${lead ? html`<span class="sx-small sx-muted">Its issue: beside the entry</span>` : issueCell(f, one)}</div></li>
 `;
@@ -101,10 +101,24 @@ const packageRow = (f, c, group, at) => html`<li id="entry-${group.items[0].id}"
 <p>${group.items.length} known security problems${group.critical ? html`, <b>${group.critical} of them critical</b>` : ""}${group.place && html` <span class="sx-muted">in ${group.place}</span>`}</p>
 <p class="sx-wi-move">${group.fixVersion ? html`<b>Move to</b> ${ver(group.fixVersion)} <span class="sx-muted">or later</span>${group.unfixed ? html`<span class="sx-muted">. ${group.unfixed} of them ${group.unfixed === 1 ? "has" : "have"} no fixed version yet.</span>` : ""}` : html`<b>No fixed version yet:</b> watch it, or replace it.`}</p>
 ${group.support && html`<p class="sx-wi-line">${group.support.title.includes("no longer") ? `Its line ${group.line} no longer gets security fixes.` : `Its line ${group.line} stops getting security fixes soon.`}</p>`}
-${noteAt(c, ...group.items.map((one) => `entry-${one.id}`))}${failedOf(c, group)}${group.person && html`<p class="sx-wi-person">${group.person}</p>`}
+${noteAt(c, ...group.items.map((one) => `entry-${one.id}`))}${failedOf(c, group)}${group.person && html`<p class="sx-wi-person">${group.person}</p>`}${explainWords(c, group.items[0].id)}
 <details class="sx-detail"${group.items.slice(1).some((one) => c.saidAt === `entry-${one.id}`) && html` open`}><summary>${icon("open")}The ${group.items.length} problems, one by one</summary><div class="sx-wi-more"><p>${group.why} <span class="sx-muted">From ${group.source}.</span> <span class="sx-ev">${icon("checked")}Checked</span></p><ol class="sx-wp-list">${group.items.map((one, inner) => findingRow(f, c, one, inner, null, false, inner === 0))}</ol></div></details></div>
-<div class="sx-wi-act">${fixCell(f, c, group)}${issueCell(f, group.items[0])}</div></li>
+<div class="sx-wi-act">${fixCell(f, c, group)}${issueCell(f, group.items[0])}${explainCell(f, c, group.items[0])}</div></li>
 `;
+
+// SEAM-AMPLIFY-1: "Explain this finding" (explain.js). The kept explanation, under the entry's move,
+// marked as the model's; and the owner's button while there is none. Nothing when the feature is off.
+function explainWords(c, id) {
+  const row = c.explain?.kept?.get(id);
+  if (!row) return "";
+  const paragraphs = row.words.split(/\n\s*\n/).map((one) => one.trim()).filter(Boolean);
+  return html`<div class="sx-explain"><p class="sx-explain-by">Explained by ${c.explain.name}. It can be wrong, so check it before you act.</p>${paragraphs.map((one) => html`<p>${one}</p>`)}</div>`;
+}
+function explainCell(f, c, one) {
+  if (!c.explain?.on || f.role !== "owner" || c.explain.kept.has(one.id)) return "";
+  const { used, limits } = c.explain;
+  return html`<form class="sx-explain-ask" method="post" action="/systems/${f.system.id}/findings/${one.id}/explain">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" aria-label="Explain this finding: ${one.title}">Explain this</button><span class="sx-small sx-muted">${used.count} of ${limits.personCount} this month</span></form>`;
+}
 
 // Its issue: the link once filed (an address Seam makes itself); the owner's button before.
 function issueCell(f, one) {

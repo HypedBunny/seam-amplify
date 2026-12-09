@@ -7,6 +7,7 @@
 // sessions table keeps each session key only as its HMAC under this key (session.js).
 
 import { readTurnstile } from "./turnstile.js";
+import { readExplain } from "./explain.js";
 import { ISSUER, KEYS } from "./facts.js";
 import { pyStrip } from "./py.js";
 
@@ -93,6 +94,8 @@ export function readSettings(values, tuning = undefined) {
     contactOptIn: text("SEAM_CONTACT_OPT_IN") === "1",
     // SEAM-AMPLIFY-1: Cloudflare Turnstile before the sign-in (turnstile.js), or null.
     turnstile: readTurnstile(text),
+    // SEAM-AMPLIFY-1: "Explain this finding" by Amazon Nova through the Bedrock integration (explain.js), or null.
+    explain: readExplain(text),
     behindProxy: text("SEAM_BEHIND_PROXY") === "1",
     values,
   };
