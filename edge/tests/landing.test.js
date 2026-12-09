@@ -49,6 +49,9 @@ test("the landing page says what Seam is, who it is for, how it works, what it d
   assert.match(text, /Seam never writes to your main branch\./);
   assert.match(text, /Amazon Nova Lite/);
   assert.match(text, /<footer class="ln-foot"><a href="\/terms">Terms<\/a><a href="\/privacy">Privacy<\/a>/);
+  // keyboard users can skip the header
+  assert.match(text, /<a class="ln-skip" href="#main">/);
+  assert.match(text, /<main id="main">/);
   // headings in order, one h1
   assert.equal(text.match(/<h1[ >]/g).length, 1);
   const levels = [...text.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
