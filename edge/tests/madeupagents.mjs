@@ -25,7 +25,7 @@ export const AI_KEY = ["made", "up", "ai", "key", "0123456789"].join("-"); // a 
 // The test repository connected and scanned, on a Seam with the AI key (or without it: `key: ""`),
 // the made-up provider beside the made-up host. `press` asks for a change as the owner; `alarm`
 // runs what the alarm runs for change jobs, a minute later each time.
-export async function changeReady({ key = AI_KEY } = {}) {
+export async function changeReady({ key = AI_KEY, check = true } = {}) {
   const w = await setUp();
   await makeApp(w);
   w.host.repositories[11] = w.host.repositories[11].slice(0, 1);
@@ -33,7 +33,9 @@ export async function changeReady({ key = AI_KEY } = {}) {
   await connect(w);
   await runScans(w);
   const agents = madeUpAgents();
-  w.p.context.settings = { ...w.p.context.settings, ...(key ? { SEAM_AI_KEY: key } : {}) };
+  w.p.context.settings = { ...w.p.context.settings, ...(key ? { SEAM_AI_KEY: key } : {}), ...(check ? CHECK_ON : {}) };
+  const nova = madeUpNova();
+  w.p.context.converse = nova.converse; // SEAM-GUARD-1: the safety check of a request (guard.js), by the made-up Nova
   const other = w.p.context.fetch;
   w.p.context.fetch = (address, init) => (address.startsWith(AI.address) ? agents.fetch(address, init) : other(address, init));
   const system = w.p.storage.one("SELECT * FROM system WHERE via = 'app'");
@@ -42,6 +44,7 @@ export async function changeReady({ key = AI_KEY } = {}) {
   return {
     w,
     agents,
+    nova,
     system,
     press: (request = "Add a SECURITY.md that says how to report a problem", consent = "yes", who = w.ada) => who.post(`/systems/${system.id}/change`, consent ? { request, consent } : { request }),
     home: async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text,
@@ -53,6 +56,23 @@ export async function changeReady({ key = AI_KEY } = {}) {
       await forgetChange(ctx());
     },
   };
+}
+
+// SEAM-GUARD-1: the made-up Nova that checks a request. By default it allows. `words` is what it says; `fail` makes the call throw.
+export const CHECK_ON = { BEDROCK_REGION: "eu-west-1", BEDROCK_MODEL_ID: "eu.amazon.nova-lite-v1:0" };
+export const ALLOW = JSON.stringify({ verdict: "allow", category: "none", reason: "An ordinary change." });
+export function madeUpNova() {
+  const nova = {
+    calls: [],
+    words: ALLOW,
+    fail: false,
+    async converse(input) {
+      nova.calls.push(input);
+      if (nova.fail) throw new Error("made-up failure");
+      return { output: { message: { role: "assistant", content: [{ text: nova.words }] } }, usage: { inputTokens: 400, outputTokens: 40 }, stopReason: "end_turn" };
+    },
+  };
+  return nova;
 }
 
 export function madeUpAgents(key = AI_KEY) {

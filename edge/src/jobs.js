@@ -25,6 +25,7 @@ import { compareVersions, LOCK_MOST, readComposerLock, readNpmLock, textOf } fro
 import { checkToken, KeysUnavailable, TokenRefused } from "./tokens.js";
 import { counted, json } from "./web.js";
 import { plain, titleText } from "./issues.js";
+import { addedHook, badFile, HOOK_WORDS, looksSecret } from "./guard.js";
 import { note, PERSON_CHANGES } from "./model.js";
 import { modelFile, usedByLine } from "./model-use.js";
 import { monthStart } from "./explain.js";
@@ -698,6 +699,14 @@ export async function endLate(ctx, most = 5) {
 
 const AI = MODEL.agents;
 export const REQUEST_MOST = 2000;
+// The request in the Markdown of an issue or a pull request (SEAM-GUARD-1): one fenced block, with a fence longer than any run of backticks
+// in the text, so the text cannot close it. The host shows a fenced block as it is: no @mention, no HTML, no image, no link, no entity, no
+// reference to an issue, and (as people report) no closing keyword. A title is plain text and keeps titleText.
+export function asked(request) {
+  const text = String(request ?? "").replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").trim().slice(0, REQUEST_MOST);
+  const fence = "`".repeat(Math.max(2, ...(text.match(/`+/g) ?? []).map((one) => one.length)) + 1);
+  return `${fence}text\n${text}\n${fence}`;
+}
 export const CHANGE_OFF = "This Seam has not switched on changes yet: its operator has not put in the AI key.";
 // F8 (the owner's decision of 2026-12-09): every owner may ask for PERSON_CHANGES changes in a calendar month (UTC), counted for the
 // person across all their systems. This replaces the rule that only the operator may ask on a Seam that anyone may sign in to.
@@ -906,7 +915,7 @@ export async function startChange(ctx, system, job) {
 async function fileChangeIssue(ctx, system, request) {
   try {
     const token = await jobToken(ctx, { installation: system.installationId ?? system.installation_id, repository: system.repository, permissions: REPOSITORY_APP.fileIssue });
-    const body = ["**The owner of this system asked Seam for a change:**", "", plain(request, REQUEST_MOST), "", "Seam is making it with an AI agent. If the change succeeds, Seam opens a pull request that closes this issue. If it does not, Seam says so in a comment here. A person reviews it. "+MERGE_WORDS].join("\n");
+    const body = ["**The owner of this system asked Seam for a change:**", "", asked(request), "", "Seam is making it with an AI agent. If the change succeeds, Seam opens a pull request that closes this issue. If it does not, Seam says so in a comment here. A person reviews it. "+MERGE_WORDS].join("\n");
     const answer = await askHost(ctx.fetch, REPOSITORY_APP.issues(system.repository), { method: "POST", headers: headersOf(token), body: JSON.stringify({ title: `Seam: a change asked: ${titleText(request, 80)}`, body }) }, { timeout: ctx.settings.SEAM_HOST_TIMEOUT_MS });
     return Number.isSafeInteger(answer?.number) && answer.number > 0 ? answer.number : null;
   } catch (error) {
@@ -924,6 +933,7 @@ export function checkResult(text) {
     return { why: "its result is not JSON" };
   }
   if (value === null || typeof value !== "object" || typeof value.summary !== "string" || !Array.isArray(value.files)) return { why: "its result is not in Seam's form" };
+  if (looksSecret(value.summary)) return { why: "its summary holds something that looks like a secret" };
   if (value.files.length > FILES_MOST) return { why: `it changed more than ${FILES_MOST} files` };
   const seen = new Set();
   let bytes = 0;
@@ -936,10 +946,39 @@ export function checkResult(text) {
     if (seen.has(path)) return { why: "its result names one file twice" };
     seen.add(path);
     if (/[\u0000-\u0008\u000e-\u001f]/.test(one.content)) return { why: `${flat(path, 100)} is not a text file` };
+    const bad = badFile(path, one.content); // SEAM-GUARD-1: secret files, install hooks, secrets, code from outside
+    if (bad) return { why: bad };
     bytes += new TextEncoder().encode(one.content).length;
   }
   if (bytes > BYTES_MOST) return { why: "its files come to more than 1 MiB" };
   return { files: value.files.map((one) => ({ path: one.path, content: one.content })), summary: value.summary.slice(0, SUMMARY_MOST) };
+}
+
+// SEAM-GUARD-1: an install hook that the result adds or changes in a package.json or a composer.json. A repository may have hooks of its own, so
+// each such file is read at the job's start (d.head), with a token that only reads; a file that did not exist holds none. A host that cannot be
+// asked throws, and the alarm tries the step again (stepChange): nothing is written meanwhile.
+async function newHook(ctx, system, d, files) {
+  const hooked = files.filter((one) => addedHook(one.path, one.content, null));
+  if (!hooked.length) return null;
+  const token = await jobToken(ctx, { installation: system.installationId, repository: system.repository, permissions: REPOSITORY_APP.changeRead });
+  for (const one of hooked) {
+    let reply;
+    try {
+      reply = await ctx.fetch(`${REPOSITORY_APP.contents(system.repository, one.path)}?ref=${encodeURIComponent(d.head)}`, { headers: { ...headersOf(token), Accept: REPOSITORY_APP.raw }, redirect: "manual", signal: AbortSignal.timeout(ctx.settings.SEAM_HOST_TIMEOUT_MS) });
+    } catch {
+      throw new HostError("the host could not be reached");
+    }
+    let before = null;
+    if (reply.status === 200) {
+      before = await textOf(reply, FILE_MOST);
+      if (before === null) return HOOK_WORDS; // larger than Seam reads: it cannot show that the hook was already there
+    } else {
+      await reply.body?.cancel().catch(() => {});
+      if (reply.status !== 404) throw new HostError(`the host refused (status ${reply.status})`, reply.status);
+    }
+    if (addedHook(one.path, one.content, before)) return HOOK_WORDS;
+  }
+  return null;
 }
 
 export const changeBranch = (job) => `${REPOSITORY_APP.branchPrefix}change/${job.id}`;
@@ -950,7 +989,7 @@ export function changeBody(d, files, summary, moved) {
     "",
     "## What was asked",
     "",
-    `"${plain(d.request, REQUEST_MOST)}"`,
+    asked(d.request),
     "",
     ...(d.issue ? [`Closes #${d.issue}`, ""] : []),
     "## What changed",
@@ -1037,6 +1076,8 @@ async function stepJob(ctx, job, { branchOf = changeBranch, rule = mayPush }) {
     const text = await askAi(ctx, `/v1/files/${encodeURIComponent(result.id)}/content`, {}, RESULT_MOST);
     const checked = checkResult(typeof text === "string" ? text : JSON.stringify(text));
     if (checked.why) return end(`Seam's check of the AI agent's result failed (${checked.why}), so it wrote nothing and opened no pull request.`);
+    const hook = await newHook(ctx, system, d, checked.files); // SEAM-GUARD-1
+    if (hook) return end(`Seam's check of the AI agent's result failed (${hook}), so it wrote nothing and opened no pull request.`);
     if (!checked.files.length) return end(`The AI agent changed nothing, so there is no pull request. It said: "${flat(checked.summary, SUMMARY_MOST)}"`);
     ctx.storage.run("UPDATE job SET step = 'publishing', cost = ? WHERE id = ?", cost, job.id);
     await publishChange(ctx, system, { ...job, cost }, d, checked, { branchOf, rule });

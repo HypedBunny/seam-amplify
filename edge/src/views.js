@@ -11,6 +11,7 @@ import { convert, credentials, current as currentApp, exchange, HostError, insta
 import { compareVersions, VIA_APP, scheduleScan, supportOfPackage } from "./scan.js";
 import { claimFindings, FILE_ALL_MOST, fileIssues } from "./issues.js";
 import { aiSpent, CHANGE_OFF, changesUsed, claimChange, PERSON_CHANGES, personUsed, claimPin, keysOf, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
+import { CHECK_FAILED, CHECK_OFF, checkRequest, refusal, screenRequest, stoppedWords } from "./guard.js";
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
 import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote } from "./later.js";
@@ -1214,15 +1215,40 @@ export const askChange = {
       tell(req.session, at, `Seam sent nothing: write what you need, in at most ${REQUEST_MOST} characters.`);
       return redirect(back);
     }
-    const claimed = claimChange(req.storage, system.id, req.person.id, request, req.now, contactOf(req.storage));
-    if (claimed.said) {
-      tell(req.session, at, claimed.said);
+    // SEAM-GUARD-1: before the claim and any spend, the free screen, then one check by Nova (guard.js). A refusal or a failed check
+    // claims nothing, so it counts for nothing: no change of the month, no cap. With no check to run, nothing starts (it fails closed).
+    const screened = screenRequest(request);
+    if (screened !== null) {
+      note(req.storage, system.id, "Seam", stoppedWords(screened), req.now);
+      tell(req.session, at, refusal(screened));
       return redirect(back);
     }
-    if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
-    const ctx = { storage: req.storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now: req.now, who: req.person.login };
-    const session = req.session;
+    const explain = req.settings.explain;
+    if (!explain || typeof req.converse !== "function") {
+      tell(req.session, at, CHECK_OFF);
+      return redirect(back);
+    }
+    const { storage, session, now } = req;
+    const ctx = { storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now, who: req.person.login };
     req.afterwards = async () => {
+      let category = null;
+      try {
+        ({ category } = await checkRequest({ converse: req.converse }, explain, request));
+      } catch {
+        tell(session, at, CHECK_FAILED);
+        return redirect(back);
+      }
+      if (category !== null) {
+        storage.transaction(() => note(storage, system.id, "Seam", stoppedWords(category), now));
+        tell(session, at, refusal(category));
+        return redirect(back);
+      }
+      const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage)));
+      if (claimed.said) {
+        tell(session, at, claimed.said);
+        return redirect(back);
+      }
+      if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
       const { said } = await startChange(ctx, system, claimed.job);
       tell(session, at, said);
       return redirect(back);

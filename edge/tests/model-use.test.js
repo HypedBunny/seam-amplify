@@ -13,7 +13,7 @@ import { explainContext, modelFile, usedByLine } from "../src/model-use.js";
 import { prBody, taskText } from "../src/jobs.js";
 import { readSettings } from "../src/settings.js";
 import { goodAnswer, LEARN, API_README } from "./learnworld.mjs";
-import { AI_KEY, madeUpAgents } from "./madeupagents.mjs";
+import { AI_KEY, ALLOW, madeUpAgents } from "./madeupagents.mjs";
 import { API_FILES, CANARY, WEB_FILES } from "./madeuprepo.mjs";
 import { connect, makeApp, repository, runScans, setUp } from "./madeuphost.mjs";
 
@@ -43,7 +43,7 @@ async function world({ confirm = true, requirements = "requests==2.19.0\nfastapi
   const converse = async (input) => {
     prompts.push(input);
     const text = input.messages[0].content[0].text;
-    const made = input.system[0].text.includes("write a model") ? JSON.stringify(goodAnswer(text)) : "It means the package has a known hole.";
+    const made = input.system[0].text.includes("check one request") ? ALLOW : input.system[0].text.includes("write a model") ? JSON.stringify(goodAnswer(text)) : "It means the package has a known hole.";
     return { output: { message: { role: "assistant", content: [{ text: made }] } }, usage: { inputTokens: 900, outputTokens: 300 }, stopReason: "end_turn" };
   };
   w.p.context.converseLearn = converse; // a correction's call
