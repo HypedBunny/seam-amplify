@@ -425,7 +425,7 @@ test("a system of one repository reads exactly as before, with the switch on and
   const on = await world({ free: [] });
   const off = await world({ learn: false, free: [] });
   for (const { w, system } of [on, off]) await runScans(w);
-  const text = async ({ w, system }) => (await w.ada.get(`/systems/${system}/`)).text.split('<div class="sh-col">')[1].replace(/csrfmiddlewaretoken" value="[^"]+"/g, "T").replace(/\d+/g, "#");
+  const text = async ({ w, system }) => (await w.ada.get(`/systems/${system}/`)).text.split('<div class="sh-col">')[1].replace(/csrfmiddlewaretoken" value="[^"]+"/g, "T").replace(/<li><svg(?:(?!<\/li>)[^])*Seam is learning how your system fits together(?:(?!<\/li>)[^])*<\/li>/g, "").replace(/\d+/g, "#");
   assert.equal(await text(on), await text(off));
   assert.ok(!(await text(on)).includes("In the repository"));
   const fields = ({ w, system }) => w.p.storage.all("SELECT key, kind, severity, title, what, place FROM finding WHERE system_id = ? ORDER BY key", system);

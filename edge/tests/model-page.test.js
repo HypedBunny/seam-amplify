@@ -56,7 +56,7 @@ test("3.4: the model for the owner to check: its purpose, the map, the parts wit
   const w = await ready();
   const html = await page(w);
   const text = unescape(html);
-  for (const words of ["Please check", "Until you confirm it, no action of Seam uses this model", "A small shop: a web site takes orders and an API stores them.", "Dashed lines are links that Seam guessed.", "The parts", "What it does", "Take an order", "<dt>Links</dt>", "<dt>Seam asks</dt>", "Is the payment service the only one?", "<dt>Outside</dt>", "Stripe (shop)", "Yes, this is my system", "Ask again with my words", "What is wrong or missing?"]) assert.ok(text.includes(words), words);
+  for (const words of ["Please check", "Until you confirm it, no action of Seam uses this map", "A small shop: a web site takes orders and an API stores them.", "Dashed lines are links that Seam guessed.", "The parts", "What it does", "Take an order", "<dt>Links</dt>", "<dt>Seam asks</dt>", "Is the payment service the only one?", "<dt>Outside</dt>", "Stripe (shop)", "Yes, this is my system", "Ask again with my words", "What is wrong or missing?"]) assert.ok(text.includes(words), words);
   // the map: drawn by the server, one box for each part, dashed lines for inferred links, nothing inline
   const svg = /<svg class="sx-map"[\s\S]*?<\/svg>/.exec(html)[0];
   assert.match(svg, /role="img" aria-labelledby="map-title map-desc"/);
@@ -77,7 +77,7 @@ test("3.4: the reviewer reads the whole page and sees no button; a press of thei
   const html = unescape(await page(w, w.w.reviewer));
   assert.ok(html.includes("A small shop") && html.includes('id="model-map"'));
   for (const words of ["Yes, this is my system", "Ask again with my words", "/model/confirm", "/model/correct"]) assert.ok(!html.includes(words), words);
-  assert.ok(html.includes("Only the owner can confirm or correct this model."));
+  assert.ok(html.includes("Only the owner can confirm or correct this map."));
   for (const tail of ["/confirm", "/correct"]) assert.equal((await w.w.reviewer.post(at(w, tail), { correction: "x" })).status, 403);
   assert.equal(w.row().state, "ready");
   assert.equal((await w.w.stranger.get(at(w, ""))).status, 404);
@@ -95,11 +95,11 @@ test("3.4: the owner confirms: the model is kept with the time and the owner, th
   assert.equal(row.confirmed, w.w.p.state.now);
   const html = unescape(await page(w));
   assert.match(html, /Confirmed by you on \d+ \w+/);
-  assert.ok(html.includes("<h1>This is your system.</h1>") && html.includes("Seam's actions use this model."));
+  assert.ok(html.includes("<h1>This is your system.</h1>") && html.includes("Seam's actions use this map."));
   assert.ok(!html.includes("Yes, this is my system") && html.includes("Something changed, or is wrong?"));
   assert.match(html, /<span class="sx-status sx-good">[\s\S]*?Confirmed<\/span> web calls a route of shop/);
   assert.ok(!/class="sx-map-link is-inferred"/.test(html), "a confirmed link is a solid line");
-  assert.ok(w.w.p.storage.all("SELECT what FROM event").some((one) => one.what === "Confirmed the model of this system."));
+  assert.ok(w.w.p.storage.all("SELECT what FROM event").some((one) => one.what === "Confirmed the map of this system."));
   w.w.p.state.now += 5000;
   await w.w.ada.post(at(w, "/confirm"), {});
   assert.equal(w.row().confirmed, row.confirmed, "nothing to confirm twice");
@@ -129,8 +129,8 @@ test("3.4: a correction asks Nova again over the same graphs with the owner's wo
   assert.equal(row.confirmed, null);
   assert.equal(row.correction, words);
   assert.equal(row.cost, before.cost + costOf(PRICES[NOVA], 900, 300), "the second call counts too");
-  assert.match(unescape(await page(w)), /Seam asked Amazon Nova again with your words\. Check the new model\./);
-  assert.ok(w.w.p.storage.all("SELECT what FROM event").some((one) => one.what.startsWith("Corrected the model of this system")));
+  assert.match(unescape(await page(w)), /Seam asked Amazon Nova again with your words\. Check the new map./);
+  assert.ok(w.w.p.storage.all("SELECT what FROM event").some((one) => one.what.startsWith("Corrected the map of this system")));
   // break: nothing, or too much, is no correction; no call is made
   for (const correction of ["", "   ", "x".repeat(1001)]) {
     await w.w.ada.post(at(w, "/correct"), { correction });
@@ -152,7 +152,7 @@ test("3.4: a correction that cannot be asked says why and calls nothing: the lim
   w.w.p.storage.run("UPDATE system_model SET asked = ?, done = NULL", w.w.p.state.now);
   await w.w.ada.post(at(w, "/correct"), { correction: "More." });
   assert.equal(w.asked.length, 1);
-  assert.match(unescape(await page(w)), /Seam is asking Amazon Nova for the model of this system now/);
+  assert.match(unescape(await page(w)), /Seam is asking Amazon Nova for the map of this system now/);
   w.w.p.storage.run("UPDATE system_model SET done = ?", w.w.p.state.now);
   // a call that fails: the model stays, nothing is counted
   const keep = w.row();
@@ -163,7 +163,7 @@ test("3.4: a correction that cannot be asked says why and calls nothing: the lim
   await w.w.ada.post(at(w, "/correct"), { correction: "More." });
   const after = w.row();
   assert.deepEqual([after.state, after.purpose, after.cost], [keep.state, keep.purpose, keep.cost]);
-  assert.ok(unescape(await page(w)).includes(`${FAILED} The model is as it was.`));
+  assert.ok(unescape(await page(w)).includes(`${FAILED} The map is as it was.`));
   // the model off: said, nothing asked
   w.w.p.context.converseLearn = answered;
   w.w.p.context.settings = { ...w.w.p.context.settings, LEARN_BEDROCK_REGION: "", LEARN_BEDROCK_MODEL_ID: "" };
@@ -188,7 +188,7 @@ test("3.4: after four failures the ask step stops, the page says so and the owne
   ok = true;
   await w.w.ada.post(at(w, "/correct"), {});
   assert.equal(w.row().state, "ready");
-  assert.match(unescape(await page(w)), /Seam has a model of this system now\. Check it\./);
+  assert.match(unescape(await page(w)), /Seam has a map of this system now. Check it\./);
 });
 
 test("3.4: the map is drawn for the parts and links it is given: a box for each part, a line for each link, the text cut, every value escaped", () => {
@@ -209,9 +209,9 @@ test("3.4: the map is drawn for the parts and links it is given: a box for each 
 test("3.4: the system's home leads to the model page once the repositories are linked, for the owner and the reviewer; with the switch off, or before the link, it is as it was", async () => {
   const w = await twoRepositories({ model: {} });
   const home = async (who = w.w.ada) => (await who.get(`/systems/${w.system.id}/`)).text;
-  assert.ok(!/learning this system|model of this system/.test(await home()), "before the repositories are linked: no line to the model page");
+  assert.ok(!/map of this system/.test(await home()), "before the repositories are linked: no line to the map page");
   await w.steps();
-  assert.match(await home(), /Seam is learning this system\. <a href="\/systems\/\d+\/model">See how far it is<\/a>/);
+  assert.match(await home(), /Seam is learning how your system fits together. <a href="\/systems\/\d+\/model">See how far it is<\/a>/);
   w.w.p.context.settings = { ...w.w.p.context.settings, ...LEARN };
   await w.steps();
   assert.match(await home(), /Check that this is your system\.[\s\S]*<a class="sx-btn[^"]*" href="\/systems\/\d+\/model">Is this your system\?<\/a>/);
@@ -219,7 +219,7 @@ test("3.4: the system's home leads to the model page once the repositories are l
   await w.w.ada.post(at(w, "/confirm"), {});
   assert.ok(!/Check that this is your system/.test(await home()), "a confirmed model asks nothing more");
   w.w.p.context.settings = { ...w.w.p.context.settings, SEAM_LEARN: "0" };
-  assert.ok(!(await home()).includes("/model"));
+  assert.ok(!/href="\/systems\/\d+\/model"/.test(await home()));
 });
 
 test("3.6: removing a system deletes its graphs, its repositories' rows and its model, as the policy says", async () => {

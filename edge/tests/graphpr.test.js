@@ -124,7 +124,7 @@ test("4.5: Save graph to repository, after Sync, is the owner's press, and opens
   const row = l.graph(SHOP);
   assert.notEqual(savedOf(row).sha, row.sha, "Seam's copy is newer than the repository's");
   const page = (await l.w.ada.get(`/systems/${l.system.id}/model`)).text;
-  assert.match(page, /Save graph to repository/);
+  assert.match(page, /Save the map to your repository/);
   assert.match(page, /<form method="post" action="\/systems\/\d+\/model\/save">/);
   assert.ok(!(await l.w.reviewer.get(`/systems/${l.system.id}/model`)).text.includes("/model/save"), "a reviewer has no button");
   assert.ok([302, 403].includes((await l.w.reviewer.post(`/systems/${l.system.id}/model/save`, {})).status));

@@ -6,10 +6,10 @@
 import { html } from "./html.js";
 import { needsYou } from "./fixes.js";
 import { mergeState } from "./merge.js";
-import { base, csrf, firstSteps, icon, more, plural } from "./pages.js";
+import { base, csrf, firstSteps, icon, more, plural, where } from "./pages.js";
 import { dateFormat } from "./py.js";
 import { outsideWords } from "./update.js";
-import { approveLink, changeTitle, fixCards } from "./pages-fixes.js";
+import { approveLink, changeTitle, fixCards, kindLine } from "./pages-fixes.js";
 
 const when = (ms) => dateFormat(new Date(ms), "j M Y, H:i");
 
@@ -90,6 +90,7 @@ export function appChange(f, c) {
   return base(f, c, {
     title: html`Ask for a change · ${system.name} · Seam`,
     body: html`<main class="sx-body ls">
+  ${where(f, "Ask for a change")}
   <h1>Ask for a change</h1>
   <p class="ls-lead">Say what you need, in your own words. Seam prepares it, and you approve it.</p>
   ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
@@ -112,7 +113,25 @@ export const syncLine = (f, c) =>
 
 
 // The home of a system of the application (the lighter screens): what needs a person, as cards; the rest is watched or behind Details.
-const today = (a, b) => dateFormat(new Date(a), "Y-m-d") === dateFormat(new Date(b), "Y-m-d");
+const today = (a, b) => dateFormat(new Date(a), "j M Y") === dateFormat(new Date(b), "j M Y"); // ("Y-m-d" is not a format of dateFormat: it compared the year only)
+
+// When the next daily look runs, in one short line: "Seam checks again tomorrow at 05:38."
+export const nextWords = (scan, now) => {
+  if (!scan?.next_at) return "";
+  const when = today(scan.next_at, now) ? "today" : today(scan.next_at, now + 24 * 60 * 60 * 1000) ? "tomorrow" : `on ${short(scan.next_at)}`;
+  return `Seam checks again ${when} at ${dateFormat(new Date(scan.next_at), "H:i")}.`;
+};
+
+// The new security problems, first: those first seen in the latest look (never in the first look, which has nothing to compare with), worst first, each with the day Seam found it.
+const NEW_MOST = 5;
+function newProblems(c, scan) {
+  const found = (c.findings ?? []).filter((one) => one.isNew && one.kind === "vulnerability");
+  if (found.length === 0) {
+    return html`<p class="ls-newline">${scan.runs > 1 ? `No new security problems in Seam's look of ${short(scan.started)}. Seam checks every day.` : "Seam checks every day for new security problems."}</p>`;
+  }
+  const name = (one) => /^vuln:[^:]+:(.+):[^:]+$/.exec(one.key)?.[1] ?? one.title;
+  return html`<section class="ls-new" aria-labelledby="new-title"><h2 id="new-title">${found.length} new security problem${plural(found.length)} ${found.length === 1 ? "was" : "were"} published since your last look.</h2><ul class="ls-items">${found.slice(0, NEW_MOST).map((one) => html`<li>${one.severity === "critical" || one.severity === "high" ? icon("bad") : icon("warn")}<b>${name(one)}</b><span class="note">${one.title}. Found ${short(one.first_seen)}.</span></li>`)}</ul>${found.length > NEW_MOST ? html`<p class="sx-small sx-muted">And ${found.length - NEW_MOST} more, below.</p>` : ""}</section>`;
+}
 
 export function appHome(f, c) {
   const system = f.system;
@@ -135,24 +154,27 @@ export function appHome(f, c) {
   if (system.accessLost !== null) {
     head = html`<h1>${system.name}</h1><p class="sx-note" role="alert">This repository is no longer given to Seam on ${host}, so Seam stopped looking at it. To start again, <a href="${c.connect}" rel="noopener noreferrer">pick it again on ${host}'s own page</a>.</p>`;
   } else if (looking) {
-    head = html`<h1>${system.name}</h1><section class="sx-verdict is-looking" aria-labelledby="verdict"><div class="sx-verdict-text"><h2 id="verdict">Seam is looking at this system</h2><p role="status"><span class="sx-status sx-wait">${icon("wait")}Looking now</span> ${progressWords(host, scan)} What Seam finds appears here in a few minutes.${scan.error ? html` One step did not work this time; Seam tries it again at ${dateFormat(new Date(scan.next_at), "H:i")}.` : ""}</p>${progressBar(scan)}</div></section>`;
+    head = html`<h1>${system.name}</h1><section class="sx-verdict is-looking" aria-labelledby="verdict"><div class="sx-verdict-text"><h2 id="verdict">Seam is looking at this system</h2><p role="status"><span class="sx-status sx-wait">${icon("wait")}Looking now</span> ${progressWords(host, scan)} What Seam finds appears here in a few minutes.${c.repositories?.length ? ` Seam is looking at: ${c.repositories.map((one) => one.repository).join(", ")}.` : ""}${c.learning ? " Next Seam learns how your system fits together." : ""}${scan.error ? html` One step did not work this time; Seam tries it again at ${dateFormat(new Date(scan.next_at), "H:i")}.` : ""}</p>${progressBar(scan)}</div></section>`;
   } else if (looked) {
-    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : preparing ? `Seam is preparing ${preparing === 1 ? "a fix" : `${preparing} fixes`}.` : making ? "Seam is making your change." : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}.</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
+    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : preparing ? `Seam is preparing ${preparing === 1 ? "a fix" : `${preparing} fixes`}.` : making ? "Seam is making your change." : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}. ${nextWords(scan, c.now ?? Date.now())}</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
   } else {
     head = html`<h1>${system.name}</h1><p class="ls-sub"><span class="sx-status sx-idle">${icon("idle")}Not looked yet</span> Seam looks at it soon.</p>`;
   }
   return base(f, c, {
     title: html`${system.name} · Seam`,
     body: html`<main class="sx-body ls">
+  ${where(f, "Security check")}
   ${c.said && !placedHere && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${c.picked && html`<p class="sx-note ls-note" role="status">These are the problems of ${c.picked} only. <a href="/systems/${system.id}/">Show every repository</a></p>`}
   ${system.accessLost === null && !looked && firstSteps(3)}
   ${head}
   ${scan?.error && system.accessLost === null && !looking && html`<p class="sx-note ls-note" role="status">${scan.error}</p>`}
   ${ready && html`<section class="ls-card" aria-labelledby="card-change"><h2 id="card-change">${changeTitle(requestOf(ready), JSON.parse(ready.detail || "{}").issue)}</h2><p class="ls-line">The change is ready in pull request #${ready.pr_number}.</p><div class="ls-acts">${approveLink(f, ready)}</div></section>`}
+  ${looked && system.accessLost === null && newProblems(c, scan)}
+  ${kindLine(cards.filter(needsYou)) && html`<p class="ls-kinds">${kindLine(cards.filter(needsYou))} Worst first.</p>`}
   ${cardsHtml}
-  ${modelAsk ? html`<section class="ls-card" aria-labelledby="model-card"><h2 id="model-card">Check that this is your system.</h2><p class="ls-line">Seam has a model of this system. No action of Seam uses it until ${f.role === "owner" ? "you confirm it" : "its owner confirms it"}.</p><p class="ls-chips"><span class="sx-status sx-warn">${icon("warn")}Please check</span></p><div class="ls-acts">${f.role === "owner" ? html`<a class="sx-btn${needing === 1 ? " sx-btn-primary" : ""}" href="${c.modelHref}">Is this your system?</a>` : ""}</div></section>` : ""}
-  <ul class="ls-calm">${merged ? html`<li>${icon("wait")}<span>Last fix merged on ${short(merged)}. <a href="/systems/${system.id}/history">History</a></span></li>` : ""}${c.model === "learning" ? html`<li>${icon("wait")}<span>Seam is learning this system. <a href="${c.modelHref}">See how far it is</a></span></li>` : ""}${c.outside ? html`<li>${icon("wait")}<span>${syncLine(f, c)}</span></li>` : ""}</ul>
+  ${modelAsk ? html`<section class="ls-card" aria-labelledby="model-card"><h2 id="model-card">Check that this is your system.</h2><p class="ls-line">Seam drew a map of how this system fits together. No action of Seam uses it until ${f.role === "owner" ? "you confirm it" : "its owner confirms it"}.</p><p class="ls-chips"><span class="sx-status sx-warn">${icon("warn")}Please check</span></p><div class="ls-acts">${f.role === "owner" ? html`<a class="sx-btn${needing === 1 ? " sx-btn-primary" : ""}" href="${c.modelHref}">Is this your system?</a>` : ""}</div></section>` : ""}
+  <ul class="ls-calm">${merged ? html`<li>${icon("wait")}<span>Last fix merged on ${short(merged)}. <a href="/systems/${system.id}/history">History</a></span></li>` : ""}${c.learning && looked && (c.model === "learning" || c.model === null) ? html`<li>${icon("wait")}<span>Seam is learning how your system fits together. <a href="${c.modelHref}">See how far it is</a></span></li>` : ""}${c.outside ? html`<li>${icon("wait")}<span>${syncLine(f, c)}</span></li>` : ""}${looked ? html`<li>${icon("idle")}<span>Hosting providers and threats: <b>Coming next</b>, in Look after it.</span></li>` : ""}</ul>
   ${watch.length ? more(`Seam is watching ${watch.length} more`, html`<ul class="ls-items">${watch.map((entry) => (entry.single ? html`<li>${entry.single.severity === "low" ? icon("idle") : icon("warn")}<b>${entry.single.title}</b>${entry.single.isNew && html`<span class="sx-tag">New</span>`}<span class="note">${entry.single.fix}</span></li>` : html`<li><b>${entry.name} ${entry.version}</b>${entry.isNew && html`<span class="sx-tag">New</span>`}<span class="note">${entry.items.length} known problem${plural(entry.items.length)}. ${entry.fixVersion ? html`Move to ${entry.fixVersion} or later.` : "No fixed version yet."}</span></li>`))}</ul>`, true) : ""}
   ${scan === null ? "" : more("What Seam checked", html`<dl class="ls-facts">${(c.repositories?.length ?? 0) > 1 ? c.repositories.map((one) => html`<dt>Repository</dt><dd><code>${one.repository}</code>, branch ${one.branch}. <a href="/systems/${system.id}/?repository=${one.id}">Show its problems only</a></dd>`) : html`<dt>Repository</dt><dd><code>${system.repository}</code>${system.branch && html`, branch ${system.branch}`}</dd>`}${looked && scan.next_at ? html`<dt>Looks next</dt><dd>${when(scan.next_at)}, and every day after.</dd>` : ""}${said.length ? html`<dt>Read</dt><dd><ul>${said.map((line) => html`<li>${line}</li>`)}</ul></dd>` : ""}</dl>${owner && c.unfiledCritical > 0 ? html`<div><h3>Other ways</h3><form method="post" action="/systems/${system.id}/findings/critical/issues">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">File every critical problem as an issue (${Math.min(c.unfiledCritical, c.fileAllMost)})</button></form><p class="sx-small sx-muted">An issue can be read by everyone who can read this repository's issues on ${host}.</p></div>` : ""}`, true)}
 </main>`,

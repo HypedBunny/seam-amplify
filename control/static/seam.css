@@ -968,3 +968,19 @@
   .seam-ui .ls-correct { flex: 1 1 100%; }
   .seam-ui .ls-correct > summary { width: 100%; }
 }
+
+/* Founder UX (improve-founder-ux): the line above a title, the kind of a card, the new problems, the demo's three things, the sign-in steps. */
+.seam-ui .ls-where { margin: 0 0 6px; color: var(--sx-muted); font-size: 15px; font-weight: 600; }
+.seam-ui .ls-kind { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border: 1.5px solid var(--sx-line); border-radius: 999px; color: var(--sx-text); font-size: 13px; font-weight: 700; }
+.seam-ui .ls-kinds { margin-top: 20px; color: var(--sx-muted); font-size: 16px; font-weight: 600; }
+.seam-ui .ls-newline { margin-top: 18px; color: var(--sx-muted); }
+.seam-ui .ls-new { display: grid; gap: 12px; margin-top: 24px; padding: 18px 22px; border: 1.5px solid var(--sx-needs-line); border-radius: 12px; background: var(--sx-needs); }
+.seam-ui .ls-new h2 { font-size: 20px; line-height: 1.25; }
+.seam-ui .ls-try { display: grid; justify-items: start; gap: 12px; margin: 0 0 20px; padding: 18px 22px; border: 1.5px solid var(--sx-accent-line); border-radius: 12px; background: var(--sx-accent-soft); }
+.seam-ui .ls-try h2 { font-size: 20px; }
+.seam-ui .ls-try ol { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; }
+.seam-ui .sh-next h2 { margin: 0 0 14px; color: var(--sx-rail-text); font-size: 20px; }
+.seam-ui .sh-next ol { display: grid; gap: 14px; padding-left: 26px; list-style: decimal; color: var(--sx-rail-text); font-size: 18px; font-weight: 600; line-height: 1.35; }
+.seam-ui .sh-next { padding-bottom: 26px; }
+.seam-ui .ls .sx-steps { margin-bottom: 22px; }
+.seam-ui .sh-content > .ls-try { margin: 20px 28px 0; }

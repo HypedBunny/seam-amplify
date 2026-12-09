@@ -27,9 +27,9 @@ async function ready() {
   return w;
 }
 
-test("the six steps each name a real element and say it in one or two plain sentences", () => {
-  assert.equal(TOUR.length, 6);
-  assert.deepEqual(TOUR.map((step) => step.title), ["Welcome to Seam", "Connect your repositories", "What needs you", "What to do first", "Ask for a change", "History and Settings"]);
+test("the seven steps each name a real element and say it in one or two plain sentences", () => {
+  assert.equal(TOUR.length, 7);
+  assert.deepEqual(TOUR.map((step) => step.title), ["Start here", "Connect your repositories", "Read the headline", "Do the first card", "Ask for a change", "See how your system fits together", "History and Settings"]);
   for (const step of TOUR) {
     assert.ok(step.target && step.places.length, step.title);
     const words = step.words(HOST);
@@ -51,25 +51,25 @@ test("a person with no system gets the welcome and Connect; a system's steps wai
   const w = await ready();
   const empty = (await w.ada.get("/systems/")).text;
   assert.deepEqual(steps(empty), [0, 1]);
-  assert.ok(empty.includes('<form method="post" action="/tour" id="sx-tour" class="sx-tour" role="dialog" aria-modal="false" aria-labelledby="tour-0" data-at="0" data-last="5" hidden>'));
+  assert.ok(empty.includes('<form method="post" action="/tour" id="sx-tour" class="sx-tour" role="dialog" aria-modal="false" aria-labelledby="tour-0" data-at="0" data-last="6" hidden>'));
   assert.ok(empty.includes('<input type="hidden" name="back" value="/systems/">'));
   assert.ok(empty.includes('<noscript><p class="sx-note sx-tour-note">New to Seam? <a href="/how-seam-works">Read how Seam works</a>.</p></noscript>'));
   await connect(w);
   const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
   assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0], "before the first look: only the welcome");
   await runScans(w);
-  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5, 6]);
   // Next on Connect: the state is kept, the systems page has no step left, the system's page goes on there
   const next = await w.ada.post("/tour", { to: "2", back: "/systems/" });
   assert.deepEqual([next.status, next.headers.get("location")], [302, "/systems/"]);
   assert.equal(at(w), "2");
   assert.deepEqual(steps((await w.ada.get("/systems/")).text), [], "no step from the stored one on is here: no card");
   const home = (await w.ada.get(`/systems/${system}/`)).text;
-  assert.deepEqual(steps(home), [0, 2, 3, 4, 5], "the earlier step of the page stays, for Back");
+  assert.deepEqual(steps(home), [0, 2, 3, 4, 5, 6], "the earlier step of the page stays, for Back");
   assert.ok(home.includes('aria-labelledby="tour-2" data-at="2"'));
   // the reviewer has the tour of their own, from the start
   await w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) SELECT ?, id, 'reviewer', '', 1 FROM person WHERE login = 'ben'", system);
-  assert.deepEqual(steps((await w.reviewer.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+  assert.deepEqual(steps((await w.reviewer.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5, 6]);
 });
 
 test("the state is kept on the server: done or skipped ends it in every browser; a value from outside is refused; Settings starts it again", async () => {
@@ -77,7 +77,7 @@ test("the state is kept on the server: done or skipped ends it in every browser;
   await connect(w);
   await runScans(w);
   const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
-  for (const bad of ["9", "6", "-1", "x", "", "done ", "again2"]) {
+  for (const bad of ["9", "7", "-1", "x", "", "done ", "again2"]) {
     const sent = await w.ada.post("/tour", { to: bad, back: "/systems/" });
     assert.equal(sent.status, 400, bad);
   }
@@ -93,7 +93,7 @@ test("the state is kept on the server: done or skipped ends it in every browser;
   const again = await w.ada.post("/tour", { to: "again", back: `/systems/${system}/` });
   assert.equal(again.headers.get("location"), `/systems/${system}/`);
   assert.equal(at(w), "");
-  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5]);
+  assert.deepEqual(steps((await w.ada.get(`/systems/${system}/`)).text), [0, 2, 3, 4, 5, 6]);
   await w.ada.post("/tour", { to: "done", back: "/systems/" });
   assert.equal(at(w), "done");
   assert.equal((await w.nobody.post("/tour", { to: "done" })).status, 403);
