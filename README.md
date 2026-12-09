@@ -111,4 +111,12 @@ on standard input, never as an argument.
 
 ## Licence
 
-Copyright (c) 2026 Alex-Jay Beukes (Sud0ops). All rights reserved. See `LICENSE`.
+Copyright (c) 2026 Alex-Jay Beukes (Sud0ops).
+
+Seam is free software under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`). The full text is in `LICENSE`. You may use, study, change and share it. If you
+run a changed copy of Seam for other people over a network, you must offer them the source code of
+your changed version under the same licence.
+
+For a licence on other terms (for example, to run a changed copy without publishing your changes),
+contact Sud0ops at https://sud0ops.com.
