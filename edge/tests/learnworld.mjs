@@ -25,19 +25,19 @@ export function goodAnswer(prompt) {
   };
 }
 
-export async function twoRepositories({ learn = true, model = LEARN, tuning = {}, answer = (prompt) => goodAnswer(prompt), usage = { inputTokens: 900, outputTokens: 300 } } = {}) {
+export async function twoRepositories({ learn = true, model = LEARN, tuning = {}, answer = (prompt) => goodAnswer(prompt), usage = { inputTokens: 900, outputTokens: 300 }, shopFiles = API_FILES, webFiles = WEB_FILES } = {}) {
   const w = await setUp({ tuning });
   await makeApp(w);
   w.host.repositories[11] = [repository("ada/shop")];
   w.p.context.settings = { ...w.p.context.settings, ...(learn ? { SEAM_LEARN: "1" } : {}), ...model };
   const shop = w.host.repo("ada/shop");
   shop.sbom = null;
-  Object.assign(shop.files, API_FILES, { "README.md": API_README });
+  Object.assign(shop.files, shopFiles, { "README.md": API_README });
   await connect(w);
   w.host.repositories[11].push(repository("ada/web"));
   const web = w.host.repo("ada/web");
   web.sbom = null;
-  Object.assign(web.files, WEB_FILES, { "README.md": WEB_README });
+  Object.assign(web.files, webFiles, { "README.md": WEB_README });
   const system = w.p.storage.one("SELECT * FROM system WHERE repository = 'ada/shop' AND via = 'app'");
   w.p.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, 'ada/web', 'main', 1)", system.id);
   w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, 'reviewer', '', 1)", system.id, w.p.storage.one("SELECT id FROM person WHERE login = 'ben'").id);

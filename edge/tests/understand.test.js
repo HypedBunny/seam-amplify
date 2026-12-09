@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { costOf, LIMITS, PRICES, usage } from "../src/explain.js";
 import { readSettings } from "../src/settings.js";
-import { BadAnswer, buildPrompt, FAILED, MODEL_INPUT_TOKENS, OFF, PROMPT_CHARS, reserveOf, STOPPED, SYSTEM, validate } from "../src/understand.js";
+import { BadAnswer, buildPrompt, FAILED, MODEL_INPUT_TOKENS, NO_CODE, OFF, PROMPT_CHARS, reserveOf, STOPPED, SYSTEM, validate } from "../src/understand.js";
 import { PLANE_ENV } from "../../hosting/amplify/serve.js";
 import { graphOf } from "./graphs.mjs";
 import { API_FILES, WEB_FILES } from "./madeuprepo.mjs";
@@ -129,6 +129,18 @@ test("3.3: a system with one part: Nova names the part and cites nothing for it,
   assert.equal(kept.dropped, 0);
   // break: a part that cites only invented ids is still dropped, and with no part left the learn fails
   assert.throws(() => validate(JSON.stringify({ ...answer, parts: [{ ...answer.parts[0], sources: ["invented_source"] }] }), b), /no part of the answer has a source/);
+});
+
+test("3.3: a system with no code that Seam reads (only pages): Seam asks Nova nothing, says why, retries nothing, and offers Try again", async () => {
+  const pages = { "index.html": "<!doctype html><title>Home</title><p>Welcome.</p>", "about/index.html": "<!doctype html><title>About</title>" };
+  const w = await twoRepositories({ shopFiles: pages, webFiles: pages });
+  await w.steps();
+  assert.equal(w.asked.length, 0, "no call to Nova");
+  const row = w.row();
+  assert.deepEqual([row.state, row.said, row.cost], ["learning", NO_CODE, 0]);
+  assert.equal(JSON.parse(row.model).stopped, true, "no retry on the tick");
+  const page = await w.w.ada.get(`/systems/${w.system.id}/model`);
+  assert.ok(page.text.includes(">Try again</button>"), "the owner can try again when the code changes");
 });
 
 test("3.3: text that tries to give instructions is data: dropped when it has no source, shown as text when it has one, and no part of it is read as markup", async () => {

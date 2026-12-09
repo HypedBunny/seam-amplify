@@ -37,6 +37,7 @@ export const SYSTEM = [
 ].join(" ");
 
 export const FAILED = "Seam could not get a model of this system from Amazon Nova just now, and nothing was counted.";
+export const NO_CODE = "Seam found no code that it reads in this system yet (it reads JavaScript, TypeScript, Python and PHP), so it asked Amazon Nova nothing and nothing was counted. When the code changes, press Try again.";
 export const STOPPED = `Seam could not get a model of this system from Amazon Nova after ${TRIES} tries, and nothing was counted. Seam stopped asking. The owner can press Try again.`;
 export const OFF = "The step that writes the model is off on this Seam: its operator has not connected the model for Learn yet. Seam has read the repositories and linked them.";
 export const allUsed = (contact) => `This Seam has used its ${dollars(LIMITS.allCost)} of AI for this month (Explain this and Learn together). They start again on the 1st.${contact ? ` To ask about it, contact ${contact}.` : ""}`;
@@ -226,6 +227,7 @@ export function finishModel(storage, claimed, result, now, { correction = "", wo
 // Ask, check, and price the answer. Returns { answer, cost }; throws on any failure (nothing is counted then).
 export async function askNova(ctx, learn, graphs, correction = "") {
   const built = buildPrompt(graphs, correction);
+  if (built.partIds.size === 0) throw new BadAnswer("the graphs hold no part"); // no call: Nova could describe nothing
   const reply = await ctx.converse({
     modelId: learn.model,
     system: [{ text: SYSTEM }],
@@ -311,6 +313,11 @@ export const askDue = (settings, row, now) => Boolean(settings.learnModel) && ro
 
 export async function stepAsk(ctx, system, row, contact = "") {
   const learn = ctx.settings.learnModel;
+  if (!graphsOf(ctx.storage, system.id).some((one) => one.graph.nodes.some((node) => node.kind === "part"))) {
+    // only pages, styles or files that Seam does not read: no call, no retry, and the page says why (Try again shows)
+    ctx.storage.run("UPDATE system_model SET said = ?, model = ? WHERE id = ?", NO_CODE, JSON.stringify({ ...metaOf(row), stopped: true }), row.id);
+    return;
+  }
   const claimed = claimModel(ctx.storage, learn, system.id, ctx.now, contact);
   if (claimed.said) {
     ctx.storage.run("UPDATE system_model SET said = ?, model = ? WHERE id = ?", claimed.said, JSON.stringify({ ...metaOf(row), retryAt: ctx.now + 60 * 60 * 1000 }), row.id); // looked at again in an hour

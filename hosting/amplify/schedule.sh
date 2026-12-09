@@ -5,7 +5,7 @@
 # for each environment, by the owner, with the AWS CLI signed in to Seam's account:
 #
 #   sh hosting/amplify/schedule.sh <environment> <https address of that environment> [rate]
-#   sh hosting/amplify/schedule.sh preview https://preview-xxxx--seam.amplify.app "rate(15 minutes)"
+#   sh hosting/amplify/schedule.sh preview https://preview-xxxx--seam.amplify.app "rate(5 minutes)"
 #
 # It makes a new secret each time, sets it in Amplify (SEAM_TICK_SECRET, a secret) and in the
 # connection, so a deploy must follow for the app to know it (Amplify reads variables at deploy).
@@ -14,7 +14,7 @@ set -eu
 
 env_name=${1:?the Amplify environment, for example preview}
 address=${2:?the https address of that environment}
-rate=${3:-rate(15 minutes)}
+rate=${3:-rate(5 minutes)}
 case "$address" in https://*) ;; *) echo "the address must start with https://" >&2; exit 2 ;; esac
 case "$env_name" in *[!a-z0-9-]*|"") echo "the environment name is lowercase letters, digits and -" >&2; exit 2 ;; esac
 address=${address%/}
