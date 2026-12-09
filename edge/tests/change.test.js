@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alarmSteps, ALARM_STEPS } from "../src/durable.js";
 import { HOST, MODEL, REPOSITORY_APP } from "../src/facts.js";
-import { ALL_USED, AGENT_BUSY, CAP_WORDS, changeDue, endBrief, STEP_WORDS, CHANGE_OFF, CHANGE_ON_IT, checkResult, CLONE_WORDS, DAY_MS, DAY_USED, DECLINED_WORDS, KEY_WORDS, LATE_WORDS, BUSY_WORDS } from "../src/jobs.js";
+import { ALL_USED, AGENT_BUSY, OPERATOR_ONLY, CAP_WORDS, changeDue, endBrief, STEP_WORDS, CHANGE_OFF, CHANGE_ON_IT, checkResult, CLONE_WORDS, DAY_MS, DAY_USED, DECLINED_WORDS, KEY_WORDS, LATE_WORDS, BUSY_WORDS } from "../src/jobs.js";
 import { AI_KEY, changeReady } from "./madeupagents.mjs";
 import { WORKFLOWS } from "./madeuphost.mjs";
 
@@ -401,4 +401,25 @@ test("fix 1: no comment without an issue or for a removed system; a failed comme
   assert.equal(v.job().state, "failed");
   assert.equal(v.w.host.commented.length, 0);
   assert.equal(v.w.p.storage.all("SELECT what FROM event WHERE what LIKE 'The change asked%was not made%'").length, 0);
+});
+
+test("on a Seam anyone may sign in to, only the operator may ask for a change; break: the operator still can", async () => {
+  const r = await changeReady();
+  const ada = r.w.p.storage.one("SELECT host_id FROM person WHERE login = 'ada'").host_id;
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada owns the system but is not the operator
+  const page = unescape(await r.page());
+  assert.ok(page.includes(OPERATOR_ONLY));
+  assert.ok(!page.includes(">Ask for a change</button>"));
+  const [host, agents] = [r.w.host.calls.length, r.agents.calls.length];
+  await r.press();
+  await r.alarm();
+  assert.equal(r.w.host.calls.length, host, "nothing reaches the Git host");
+  assert.equal(r.agents.calls.length, agents, "nothing reaches the AI provider");
+  assert.equal(r.job(), null);
+  await sees(r, OPERATOR_ONLY);
+  // the operator: the first account on the list
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_ALLOWED_ACCOUNTS: `${ada},999999999` };
+  assert.ok(unescape(await r.page()).includes(">Ask for a change</button>"));
+  await r.press();
+  assert.notEqual(r.job(), null);
 });
