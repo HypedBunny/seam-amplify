@@ -9,7 +9,7 @@ import { mergeState } from "./merge.js";
 import { base, csrf, firstSteps, icon, more, plural } from "./pages.js";
 import { dateFormat } from "./py.js";
 import { outsideWords } from "./update.js";
-import { approveLink, fixCards } from "./pages-fixes.js";
+import { approveLink, changeTitle, fixCards } from "./pages-fixes.js";
 
 const when = (ms) => dateFormat(new Date(ms), "j M Y, H:i");
 
@@ -69,7 +69,7 @@ function changeItem(f, job) {
     : job.state === "done"
       ? html`<p class="sx-small">${pullRequest(job, f.host)}</p><div class="ls-acts">${approveLink(f, job)}</div>`
       : html`<p class="sx-small sx-muted">${said[0] || "Seam made no pull request."}</p>${said.length > 1 ? html`<details class="sx-detail"><summary>${icon("open")}What the AI agent said</summary><div class="sx-wi-more"><p>${said.slice(1).join(" It said: ")}</p></div></details>` : ""}`;
-  return html`<li class="ls-hrow"><b>${asked ? (asked.length > 160 ? `${asked.slice(0, 159)}…` : asked) : "A change"}</b>${status}<time class="when" datetime="${new Date(job.asked).toISOString()}">${short(job.asked)}</time><div>${end}</div></li>`;
+  return html`<li class="ls-hrow"><b>${asked ? (asked.length > 160 ? `${asked.slice(0, 159)}…` : asked) : changeTitle("", JSON.parse(job.detail || "{}").issue)}</b>${status}<time class="when" datetime="${new Date(job.asked).toISOString()}">${short(job.asked)}</time><div>${end}</div></li>`;
 }
 
 export function appChange(f, c) {
@@ -125,8 +125,10 @@ export function appHome(f, c) {
   const { cards, watch, placed, html: cardsHtml } = fixCards(f, c);
   const placedHere = Boolean(c.saidAt) && placed.includes(c.saidAt);
   const modelAsk = c.model === "ready";
-  const needing = cards.filter(needsYou).length + (modelAsk && f.role === "owner" ? 1 : 0);
+  const ready = c.change?.job && c.change.job.state === "done" && mergeState(c.change.job) === "ready" ? c.change.job : null; // a change waiting for Approve and merge
+  const needing = cards.filter(needsYou).length + (modelAsk && f.role === "owner" ? 1 : 0) + (ready ? 1 : 0);
   const preparing = cards.filter((card) => card.kind === "job" && card.job.state === "running").length; // not "Nothing needs you" while Seam makes a fix
+  const making = Boolean(c.change?.job && ACTIVE.includes(c.change.job.state)); // nor while it makes a change
   const merged = [...(c.jobs?.values() ?? [])].map((job) => JSON.parse(job.detail || "{}").merged?.at ?? 0).reduce((a, b) => Math.max(a, b), 0);
   const said = scan === null ? [] : JSON.parse(scan.said || "[]");
   let head;
@@ -135,7 +137,7 @@ export function appHome(f, c) {
   } else if (looking) {
     head = html`<h1>${system.name}</h1><section class="sx-verdict is-looking" aria-labelledby="verdict"><div class="sx-verdict-text"><h2 id="verdict">Seam is looking at this system</h2><p role="status"><span class="sx-status sx-wait">${icon("wait")}Looking now</span> ${progressWords(host, scan)} What Seam finds appears here in a few minutes.${scan.error ? html` One step did not work this time; Seam tries it again at ${dateFormat(new Date(scan.next_at), "H:i")}.` : ""}</p>${progressBar(scan)}</div></section>`;
   } else if (looked) {
-    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : preparing ? `Seam is preparing ${preparing === 1 ? "a fix" : `${preparing} fixes`}.` : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}.</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
+    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : preparing ? `Seam is preparing ${preparing === 1 ? "a fix" : `${preparing} fixes`}.` : making ? "Seam is making your change." : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}.</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
   } else {
     head = html`<h1>${system.name}</h1><p class="ls-sub"><span class="sx-status sx-idle">${icon("idle")}Not looked yet</span> Seam looks at it soon.</p>`;
   }
@@ -147,6 +149,7 @@ export function appHome(f, c) {
   ${system.accessLost === null && !looked && firstSteps(3)}
   ${head}
   ${scan?.error && system.accessLost === null && !looking && html`<p class="sx-note ls-note" role="status">${scan.error}</p>`}
+  ${ready && html`<section class="ls-card" aria-labelledby="card-change"><h2 id="card-change">${changeTitle(requestOf(ready), JSON.parse(ready.detail || "{}").issue)}</h2><p class="ls-line">The change is ready in pull request #${ready.pr_number}.</p><div class="ls-acts">${approveLink(f, ready)}</div></section>`}
   ${cardsHtml}
   ${modelAsk ? html`<section class="ls-card" aria-labelledby="model-card"><h2 id="model-card">Check that this is your system.</h2><p class="ls-line">Seam has a model of this system. No action of Seam uses it until ${f.role === "owner" ? "you confirm it" : "its owner confirms it"}.</p><p class="ls-chips"><span class="sx-status sx-warn">${icon("warn")}Please check</span></p><div class="ls-acts">${f.role === "owner" ? html`<a class="sx-btn${needing === 1 ? " sx-btn-primary" : ""}" href="${c.modelHref}">Is this your system?</a>` : ""}</div></section>` : ""}
   <ul class="ls-calm">${merged ? html`<li>${icon("wait")}<span>Last fix merged on ${short(merged)}. <a href="/systems/${system.id}/history">History</a></span></li>` : ""}${c.model === "learning" ? html`<li>${icon("wait")}<span>Seam is learning this system. <a href="${c.modelHref}">See how far it is</a></span></li>` : ""}${c.outside ? html`<li>${icon("wait")}<span>${syncLine(f, c)}</span></li>` : ""}</ul>

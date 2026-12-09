@@ -268,6 +268,32 @@ test("a failed update keeps the last good graph and the model, says why in words
   assert.match(l.w.p.storage.all("SELECT what FROM event").map((one) => one.what).join("|"), /Seam updated its graph of ada\/shop after the owner pressed Sync/);
 });
 
+test("the carry moves the head that Approve and merge checks, only when the branch was still at it; break: a commit of someone else first keeps the old head", async () => {
+  const l = await twoRepositories();
+  const run = async () => {
+    for (let at = 0; at < 200 && (await learnStep(l.ctx())); at++);
+  };
+  await run();
+  await l.w.ada.post(`/systems/${l.system.id}/model/confirm`, {});
+  await run();
+  const first = l.w.host.pulls.find((one) => one.repository === SHOP && one.title.startsWith("Seam:"));
+  l.w.host.merge(SHOP, first.number, { ".seam/graph.json": l.w.host.writes.findLast((one) => one.repository === SHOP).text });
+  const one = l.w.host.repo(SHOP);
+  const opened = (number, branch, recorded, sha) => {
+    l.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, pr_number, pr_url, branch, finished) VALUES (?, 'pin', ?, 1, 1, 'done', ?, ?, 'x', ?, 2)", l.system.id, `PyPI:x${number}:1:2`, JSON.stringify({ head: recorded, base: "main" }), number, branch);
+    l.w.host.pulls.push({ repository: SHOP, number, title: "t", body: "b", head: branch, base: "main" });
+    one.branches[branch] = { sha, files: { ...one.files, "app/services/pricing.py": INSIDE["app/services/pricing.py"] } };
+  };
+  opened(401, "seam/fix/401-x", `${one.head}-c`, `${one.head}-c`); // the branch is where Seam left it
+  opened(402, "seam/fix/402-x", `${one.head}-d`, `${one.head}-d-someone`); // someone pushed first
+  l.w.p.state.now += 30 * 60 * 1000;
+  await run();
+  const headOf = (number) => JSON.parse(l.w.p.storage.one("SELECT detail FROM job WHERE pr_number = ?", number).detail).head;
+  assert.ok(l.w.host.writes.some((write) => write.branch === "seam/fix/401-x"), "the carry ran");
+  assert.equal(headOf(401), one.branches["seam/fix/401-x"].sha, "Seam's own commit is the new head");
+  assert.equal(headOf(402), `${one.head}-d`, "break: the head stays, so the merge still refuses");
+});
+
 test("F5: the host's answers of the watch, of the graph's pull requests and of the carry are asked with the request's turn let go; only the token is asked inside it", async () => {
   const l = await twoRepositories();
   let inside = 0;
