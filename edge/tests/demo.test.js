@@ -68,7 +68,7 @@ test("every press and every page outside the demo's list says so and changes not
   const before = everyRow(p.storage);
   const presses = [
     `${base}look-again`, `${base}findings/${finding}/issue`, `${base}findings/critical/issues`, `${base}findings/${finding}/fix`,
-    `${base}change`, `${base}settings/name`, `${base}settings/invite`, `${base}settings/remove`, "/systems/add", "/tour", "/operator/legal",
+    `${base}change`, `${base}model/confirm`, `${base}model/correct`, `${base}model/sync`, `${base}model/save`, `${base}settings/name`, `${base}settings/invite`, `${base}settings/remove`, "/systems/add", "/tour", "/operator/legal",
   ];
   for (const path of presses) {
     const answer = await visitor.post(path, { name: "x", request: "Add a page", consent: "on", role: "reviewer" });

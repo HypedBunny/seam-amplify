@@ -57,8 +57,8 @@ export default {
   },
   "caps": {
    "job": 300,
-   "day": 1200,
-   "all": 4500,
+   "day": 500,
+   "all": 1000,
    "minutes": 30,
    "keepDays": 7
   },

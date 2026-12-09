@@ -75,7 +75,7 @@ const rows = (w) => w.p.storage.all("SELECT * FROM job ORDER BY id");
 test("Fix this on lodash: the dispatch carries only the job and its code; begin gives a token of one repository; Seam checks the branch and opens one pull request of the two files", async () => {
   const { w, system, repo, press, home } = await ready();
   const page = await home();
-  assert.ok(page.includes(">Fix this</button>"), "a button on the lock file's entry");
+  assert.ok(page.includes(">Prepare fix</button>"), "a button on the lock file's fix");
   assert.ok(!page.includes(OFF));
   const before = w.host.calls.length;
   await press("lodash");
@@ -112,7 +112,7 @@ test("Fix this on lodash: the dispatch carries only the job and its code; begin 
   assert.equal(repo.files["package-lock.json"].includes("4.17.15"), true); // main is unchanged
   [row] = rows(w);
   assert.deepEqual([row.state, row.pr_number, row.code_digest], ["done", pull.number, ""]);
-  assert.ok((await home()).includes(`Pull request #${pull.number} on`));
+  assert.ok((await home()).includes(`Pull request ${pull.number} on`)); // behind Details on the card
   // no token of the job's in any row, event or page
   const all = JSON.stringify(w.p.storage.all("SELECT * FROM job")) + JSON.stringify(w.p.storage.all("SELECT * FROM event")) + (await home());
   for (const one of w.host.minted) assert.ok(!all.includes(one.token));
@@ -260,13 +260,12 @@ test("a job that does not end within 20 minutes ends in words at the alarm, and 
 test("a Seam without SEAM_JOBS_REPOSITORY says it has not switched on fixes of lock files, and starts nothing; the value is optional", async () => {
   const { w, press, home } = await ready({ jobs: "" });
   const page = await home();
-  assert.ok(page.includes(OFF));
-  assert.ok(!/package-lock\.json[^<]*<\/p>\s*<form[^>]*\/fix"/.test(page));
+  assert.ok(page.includes("Needs a person") && !page.includes(">Prepare fix</button>")); // the lock file has no fix to prepare here: its card asks for a person, as for any problem Seam cannot fix alone
   const before = w.host.calls.length;
   await press("lodash");
   assert.equal(w.host.calls.length, before);
   assert.equal(rows(w).length, 0);
-  assert.ok((await home()).includes(OFF));
+  assert.ok(!(await home()).includes(">Prepare fix</button>"));
   // the Amplify server passes the value when it is set (the old Cloudflare front: front.test.js)
   assert.ok(PLANE_ENV.includes("SEAM_JOBS_REPOSITORY"));
 });

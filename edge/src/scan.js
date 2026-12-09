@@ -20,7 +20,7 @@ import { DEMO_DIGEST } from "./demo.js";
 import { HOST, REPOSITORY_APP } from "./facts.js";
 import { AccessGone, jobToken } from "./appauth.js";
 import { askHost, HostError, noAnswer } from "./hostapp.js";
-import { note } from "./model.js";
+import { note, systemRepositories } from "./model.js";
 import SUPPORT from "./support.js";
 
 export const VIA_APP = "app"; // system.via of a system that came in through Seam's application
@@ -447,7 +447,7 @@ const hostHeaders = (token, accept = REPOSITORY_APP.accept) => ({ Accept: accept
 
 // One call to the host or the advisory service: the reply itself (for 202, 302, 404), bounded by the caller.
 // `call` names it in the log when it fails.
-async function reach(fetcher, address, init, timeout, call) {
+export async function reach(fetcher, address, init, timeout, call) {
   try {
     return await fetcher(address, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeout) });
   } catch (error) {
@@ -455,14 +455,15 @@ async function reach(fetcher, address, init, timeout, call) {
   }
 }
 
-export async function textOf(reply, most) {
+// The reply's bytes, or null when it holds more than `most` (the declared length is checked first, then the bytes as they come).
+export async function bytesOf(reply, most) {
   const declared = Number(reply.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > most) {
     await reply.body?.cancel().catch(() => {});
     return null;
   }
   const reader = reply.body?.getReader();
-  if (!reader) return "";
+  if (!reader) return new Uint8Array(0);
   const chunks = [];
   let length = 0;
   for (;;) {
@@ -481,6 +482,12 @@ export async function textOf(reply, most) {
     bytes.set(chunk, at);
     at += chunk.length;
   }
+  return bytes;
+}
+
+export async function textOf(reply, most) {
+  const bytes = await bytesOf(reply, most);
+  if (bytes === null) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
@@ -490,31 +497,101 @@ export async function textOf(reply, most) {
 
 const COST = { start: 2, sbom: 3, locks: 1 + LOCK_FILES.length, pages: 1 + CDN_PAGES.length, advisories: 1, details: DETAILS_CHUNK, support: 0, alerts: 3, finish: 0 };
 
+// F6: the look ends: what was not seen in it is gone (a finding of a repository that could not be read is kept, see `unreadable`).
+function endLook(ctx, system, said) {
+  const started = rowOf(ctx.storage, system.id).started;
+  ctx.storage.run("UPDATE finding SET gone = ? WHERE system_id = ? AND gone IS NULL AND last_seen < ?", ctx.now, system.id, started);
+  ctx.storage.run("UPDATE scan SET state = 'done', step = 'start', cursor = '{}', finished = ?, next_at = ?, error = '', said = ? WHERE system_id = ?", ctx.now, nextDaily(ctx.now, system.id), JSON.stringify(said), system.id);
+}
+
+// F6: Seam could not get a pass for one repository of a system of several (the host answers 404, 403 or 422: the repository is no
+// longer given to Seam). The look says which repository, keeps that repository's findings as they were, and goes on with the others.
+export class Unreadable extends Error {
+  constructor(repository, cause) {
+    super(`${repository} could not be read`);
+    this.repository = repository;
+    this.cause = cause;
+  }
+}
+const GONE_STATUS = [403, 404, 422];
+
+// Returns true when the look went on; false when every repository of the system is unreadable (the caller then stops the look as before).
+function unreadable(ctx, system, scan, error) {
+  const repos = systemRepositories(ctx.storage, system);
+  const cursor = JSON.parse(scan.cursor);
+  const at = repos.find((one) => one.repository === error.repository);
+  if (at === undefined) return false;
+  const lost = (cursor.lost ?? 0) + 1;
+  if (lost >= repos.length) return false;
+  let said = JSON.parse(scan.said);
+  if (scan.step === "start" && at.id === repos[0].id) {
+    ctx.storage.run("UPDATE scan SET started = ?, runs = runs + 1, said = '[]' WHERE system_id = ?", ctx.now, system.id);
+    said = [];
+  }
+  said.push(`${at.repository}: Seam could not read this repository, because ${HOST} no longer gives Seam access to it. Its earlier findings stay as they were. Seam tries again at the next look.`);
+  ctx.storage.run("UPDATE finding SET last_seen = ? WHERE system_id = ? AND repository_id = ? AND gone IS NULL AND last_seen < ?", rowOf(ctx.storage, system.id).started, system.id, at.id, rowOf(ctx.storage, system.id).started);
+  note(ctx.storage, system.id, "Seam", `Seam could not read ${at.repository}: ${HOST} no longer gives Seam access to it. The look went on with the other repositories.`, ctx.now);
+  const next = repos.find((one) => one.id > at.id);
+  if (next === undefined) {
+    endLook(ctx, system, said);
+    return true;
+  }
+  ctx.storage.run("UPDATE scan SET step = 'start', cursor = ?, said = ?, error = '', next_at = ?, state = 'running' WHERE system_id = ?", JSON.stringify({ r: next.id, lost }), JSON.stringify(said), ctx.now, system.id);
+  return true;
+}
+
 // One step of one system's scan, when the calls left allow it. Returns false when it must wait.
 async function step(ctx, system, scan, calls) {
   if (!calls.take(COST[scan.step] ?? 0)) return false;
   const cursor = JSON.parse(scan.cursor);
   delete cursor.tries; // saved only when the step succeeds: the count of failures starts again
   const said = JSON.parse(scan.said);
+  // SEAM-LEARN-1: with Learn on, one look reads every repository of the system, one after the other. `cursor.r`
+  // is the id of the one it is on (absent for the first). With Learn off, or with one repository, nothing differs.
+  const all = systemRepositories(ctx.storage, system);
+  const repos = ctx.settings.learn ? all : all.slice(0, 1);
+  const repo = cursor.r === undefined ? repos[0] : (repos.find((one) => one.id === cursor.r) ?? null); // null: removed during the look
+  const say = (words) => said.push(repos.length > 1 ? `${repo.repository}: ${words}` : words);
   const save = (fields) => {
     const merged = { cursor: JSON.stringify(cursor), said: JSON.stringify(said), error: "", ...fields };
     ctx.storage.run("UPDATE scan SET step = ?, cursor = ?, said = ?, error = ?, next_at = ?, state = ? WHERE system_id = ?", merged.step, merged.cursor, merged.said, merged.error, merged.next_at ?? ctx.now, merged.state ?? "running", system.id);
   };
   const timeout = ctx.settings.SEAM_HOST_TIMEOUT_MS;
+  // The look goes on to the repository after `from`, with a cursor of its own; false when there is none.
+  const onward = (from) => {
+    const next = repos.find((one) => one.id > from);
+    if (next === undefined) return false;
+    const lost = cursor.lost;
+    for (const name of Object.keys(cursor)) delete cursor[name];
+    cursor.r = next.id;
+    if (lost) cursor.lost = lost; // F6: the count of repositories that could not be read stays for the look
+    save({ step: "start" });
+    return true;
+  };
+  const end = () => {
+    endLook(ctx, system, said);
+  };
+  if (repo === null) {
+    if (!onward(cursor.r)) end();
+    return true;
+  }
   const token = async (permissions) => {
     try {
-      return await jobToken(ctx, { installation: system.installation_id, repository: system.repository, permissions });
+      return await jobToken(ctx, { installation: system.installation_id, repository: repo.repository, permissions });
     } catch (error) {
       error.call ??= "token-mint";
+      if (repos.length > 1 && error instanceof HostError && GONE_STATUS.includes(error.status)) throw new Unreadable(repo.repository, error); // F6
       throw error;
     }
   };
 
   if (scan.step === "start") {
     const scanToken = await token(REPOSITORY_APP.scan);
-    ctx.storage.run("UPDATE scan SET started = ?, runs = runs + 1, said = '[]' WHERE system_id = ?", ctx.now, system.id);
-    said.length = 0;
-    const reply = await reach(ctx.fetch, REPOSITORY_APP.sbomRequest(system.repository), { method: "GET", headers: hostHeaders(scanToken) }, timeout, "sbom-request");
+    if (repo.id === repos[0].id) {
+      ctx.storage.run("UPDATE scan SET started = ?, runs = runs + 1, said = '[]' WHERE system_id = ?", ctx.now, system.id);
+      said.length = 0;
+    }
+    const reply = await reach(ctx.fetch, REPOSITORY_APP.sbomRequest(repo.repository), { method: "GET", headers: hostHeaders(scanToken) }, timeout, "sbom-request");
     const text = reply.status === 201 || reply.status === 200 ? await textOf(reply, 64 * 1024) : (await reply.body?.cancel().catch(() => {}), null);
     let address = null;
     try {
@@ -523,12 +600,12 @@ async function step(ctx, system, scan, calls) {
       address = null;
     }
     // The report's own address must be the host's fetch address of this repository (page D8).
-    if (typeof address === "string" && address.startsWith(REPOSITORY_APP.sbomFetch(system.repository)) && /^[A-Za-z0-9-]{1,100}$/.test(address.slice(REPOSITORY_APP.sbomFetch(system.repository).length))) {
+    if (typeof address === "string" && address.startsWith(REPOSITORY_APP.sbomFetch(repo.repository)) && /^[A-Za-z0-9-]{1,100}$/.test(address.slice(REPOSITORY_APP.sbomFetch(repo.repository).length))) {
       cursor.sbom = address;
       cursor.waits = 0;
       save({ step: "sbom", next_at: ctx.now + SBOM_WAIT_MS });
     } else {
-      said.push(`${HOST} did not make its list of what this system is built from, so Seam reads the lock files itself.`);
+      say(`${HOST} did not make its list of what this system is built from, so Seam reads the lock files itself.`);
       save({ step: "locks" });
     }
     return true;
@@ -541,7 +618,7 @@ async function step(ctx, system, scan, calls) {
       await reply.body?.cancel().catch(() => {});
       cursor.waits = (cursor.waits ?? 0) + 1;
       if (cursor.waits >= SBOM_WAITS) {
-        said.push(`${HOST}'s list of what this system is built from was not ready in time, so Seam read the lock files itself.`);
+        say(`${HOST}'s list of what this system is built from was not ready in time, so Seam read the lock files itself.`);
         save({ step: "locks" });
       } else save({ step: "sbom", next_at: ctx.now + SBOM_WAIT_MS });
       return true;
@@ -558,11 +635,11 @@ async function step(ctx, system, scan, calls) {
     delete cursor.sbom;
     if (packages && packages.length) {
       const kept = unique(packages);
-      if (kept.length > PACKAGES_MOST) said.push(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
+      if (kept.length > PACKAGES_MOST) say(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
       cursor.packages = kept.slice(0, PACKAGES_MOST).map(packed);
       save({ step: "pages" });
     } else {
-      said.push(`${HOST}'s list of what this system is built from could not be read, so Seam read the lock files itself.`);
+      say(`${HOST}'s list of what this system is built from could not be read, so Seam read the lock files itself.`);
       save({ step: "locks" });
     }
     return true;
@@ -573,36 +650,36 @@ async function step(ctx, system, scan, calls) {
     const packages = [];
     const read = [];
     for (const [path, kind] of LOCK_FILES) {
-      const reply = await reach(ctx.fetch, REPOSITORY_APP.contents(system.repository, path), { method: "GET", headers: hostHeaders(scanToken, REPOSITORY_APP.raw) }, timeout, "lock-files");
+      const reply = await reach(ctx.fetch, REPOSITORY_APP.contents(repo.repository, path), { method: "GET", headers: hostHeaders(scanToken, REPOSITORY_APP.raw) }, timeout, "lock-files");
       if (reply.status === 404) {
         await reply.body?.cancel().catch(() => {});
         continue;
       }
       if (reply.status !== 200) {
         await reply.body?.cancel().catch(() => {});
-        said.push(`Seam could not read ${path} (the host answered ${reply.status}).`);
+        say(`Seam could not read ${path} (the host answered ${reply.status}).`);
         continue;
       }
       const text = await textOf(reply, LOCK_MOST);
       if (text === null) {
-        said.push(`${path} is larger than ${LOCK_MOST / 1024} KB, so Seam did not read it.`);
+        say(`${path} is larger than ${LOCK_MOST / 1024} KB, so Seam did not read it.`);
         continue;
       }
       try {
         if (kind === "pypi") {
           const { found, loose } = readRequirements(text);
           packages.push(...found);
-          if (loose) said.push(`${loose} line${loose === 1 ? " of requirements.txt names" : "s of requirements.txt name"} no exact version, so Seam could not check ${loose === 1 ? "it" : "them"}.`);
+          if (loose) say(`${loose} line${loose === 1 ? " of requirements.txt names" : "s of requirements.txt name"} no exact version, so Seam could not check ${loose === 1 ? "it" : "them"}.`);
         } else packages.push(...READERS[kind](text));
         read.push(path);
       } catch {
-        said.push(`${path} is not what Seam reads, so Seam did not check it.`);
+        say(`${path} is not what Seam reads, so Seam did not check it.`);
       }
     }
-    if (!read.length) said.push("Seam found no composer.lock, package-lock.json or requirements.txt that it could read at the top of the repository, so it could not check the packages this system is built from.");
-    else said.push(`Seam read ${read.join(", ")} itself.`);
+    if (!read.length) say("Seam found no composer.lock, package-lock.json or requirements.txt that it could read at the top of the repository, so it could not check the packages this system is built from.");
+    else say(`Seam read ${read.join(", ")} itself.`);
     const kept = unique(packages);
-    if (kept.length > PACKAGES_MOST) said.push(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
+    if (kept.length > PACKAGES_MOST) say(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
     cursor.packages = kept.slice(0, PACKAGES_MOST).map(packed);
     save({ step: "pages" });
     return true;
@@ -613,25 +690,25 @@ async function step(ctx, system, scan, calls) {
     const scanToken = await token(REPOSITORY_APP.scan);
     const found = [];
     for (const path of CDN_PAGES) {
-      const reply = await reach(ctx.fetch, REPOSITORY_APP.contents(system.repository, path), { method: "GET", headers: hostHeaders(scanToken, REPOSITORY_APP.raw) }, timeout, "pages");
+      const reply = await reach(ctx.fetch, REPOSITORY_APP.contents(repo.repository, path), { method: "GET", headers: hostHeaders(scanToken, REPOSITORY_APP.raw) }, timeout, "pages");
       if (reply.status !== 200) {
         await reply.body?.cancel().catch(() => {});
         continue;
       }
       const html = await textOf(reply, LOCK_MOST);
       if (html === null) {
-        said.push(`${path} is larger than ${LOCK_MOST / 1024} KB, so Seam did not read it.`);
+        say(`${path} is larger than ${LOCK_MOST / 1024} KB, so Seam did not read it.`);
         continue;
       }
       const libraries = cdnLibraries(html);
-      said.push(...cdnNotes(path, libraries));
+      for (const line of cdnNotes(path, libraries)) say(line);
       for (const one of libraries) {
         const parsed = one.npm ? made("npm", ECOSYSTEMS.npm, one.npm, one.version) : null;
         if (parsed) found.push({ ...parsed, file: path });
       }
     }
     const kept = unique([...(cursor.packages ?? []).map(unpacked), ...found]);
-    if (found.length && kept.length > PACKAGES_MOST) said.push(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
+    if (found.length && kept.length > PACKAGES_MOST) say(`This system is built from more than ${PACKAGES_MOST} packages; Seam checked the first ${PACKAGES_MOST}.`);
     cursor.packages = kept.slice(0, PACKAGES_MOST).map(packed);
     save({ step: cursor.packages.length ? "support" : "alerts" });
     return true;
@@ -673,7 +750,7 @@ async function step(ctx, system, scan, calls) {
         const seen = (cursor.made[hit.p] ??= []);
         if (seen.includes(id) || finding.aliases.some((alias) => seen.includes(alias))) continue; // one problem under two names
         seen.push(id, ...finding.aliases);
-        keep(ctx, system.id, finding);
+        keep(ctx, system.id, finding, repo);
       }
     }
     save({ step: cursor.todo.length ? "details" : "alerts" });
@@ -683,7 +760,7 @@ async function step(ctx, system, scan, calls) {
   if (scan.step === "support") {
     for (const one of cursor.packages.map(unpacked)) {
       const verdict = supportOf(one, ctx.now);
-      if (verdict && verdict.state !== "supported") keep(ctx, system.id, supportFinding(one, verdict));
+      if (verdict && verdict.state !== "supported") keep(ctx, system.id, supportFinding(one, verdict), repo);
     }
     save({ step: "advisories" });
     return true;
@@ -691,40 +768,38 @@ async function step(ctx, system, scan, calls) {
 
   if (scan.step === "alerts") {
     const scanToken = await token(REPOSITORY_APP.scan);
-    const dependency = await reach(ctx.fetch, `${REPOSITORY_APP.dependencyAlerts(system.repository)}?state=open&per_page=100`, { method: "GET", headers: hostHeaders(scanToken) }, timeout, "dependency-alerts");
+    const dependency = await reach(ctx.fetch, `${REPOSITORY_APP.dependencyAlerts(repo.repository)}?state=open&per_page=100`, { method: "GET", headers: hostHeaders(scanToken) }, timeout, "dependency-alerts");
     if (dependency.status === 200) {
       const text = await textOf(dependency, 4 * 1024 * 1024);
       const list = text === null ? null : safeList(text);
-      if (list === null) said.push(`${HOST}'s dependency alerts could not be read this time.`);
-      else for (const alert of list.slice(0, 100)) keepAlert(ctx, system.id, alertFinding(alert), rowOf(ctx.storage, system.id).started);
+      if (list === null) say(`${HOST}'s dependency alerts could not be read this time.`);
+      else for (const alert of list.slice(0, 100)) keepAlert(ctx, system.id, alertFinding(alert), rowOf(ctx.storage, system.id).started, repo);
     } else {
       await dependency.body?.cancel().catch(() => {});
-      said.push(`${HOST}'s own dependency alerts are off for this repository, so Seam's own look is all there is. You can turn them on in the repository's settings on ${HOST}.`);
+      say(`${HOST}'s own dependency alerts are off for this repository, so Seam's own look is all there is. You can turn them on in the repository's settings on ${HOST}.`);
     }
-    const secrets = await reach(ctx.fetch, `${REPOSITORY_APP.secretAlerts(system.repository)}?state=open&per_page=100&hide_secret=true`, { method: "GET", headers: hostHeaders(scanToken) }, timeout, "secret-scanning");
+    const secrets = await reach(ctx.fetch, `${REPOSITORY_APP.secretAlerts(repo.repository)}?state=open&per_page=100&hide_secret=true`, { method: "GET", headers: hostHeaders(scanToken) }, timeout, "secret-scanning");
     if (secrets.status === 200) {
       const text = await textOf(secrets, 4 * 1024 * 1024);
       const list = text === null ? null : safeList(text);
-      if (list === null) said.push(`${HOST}'s secret scanning could not be read this time.`);
-      else for (const alert of list.slice(0, 100)) keep(ctx, system.id, secretFinding(alert));
+      if (list === null) say(`${HOST}'s secret scanning could not be read this time.`);
+      else for (const alert of list.slice(0, 100)) keep(ctx, system.id, secretFinding(alert), repo);
     } else {
       await secrets.body?.cancel().catch(() => {});
-      said.push(`${HOST}'s secret scanning is off for this repository, so nobody is watching for passwords and keys left in the code. You can turn it on in the repository's settings on ${HOST}.`);
+      say(`${HOST}'s secret scanning is off for this repository, so nobody is watching for passwords and keys left in the code. You can turn it on in the repository's settings on ${HOST}.`);
     }
     save({ step: "finish" });
     return true;
   }
 
   if (scan.step === "finish") {
-    const started = rowOf(ctx.storage, system.id).started;
-    ctx.storage.run("UPDATE finding SET gone = ? WHERE system_id = ? AND gone IS NULL AND last_seen < ?", ctx.now, system.id, started);
-    ctx.storage.run("UPDATE scan SET state = 'done', step = 'start', cursor = '{}', finished = ?, next_at = ?, error = '', said = ? WHERE system_id = ?", ctx.now, nextDaily(ctx.now, system.id), JSON.stringify(said), system.id);
+    if (!onward(repo.id)) end();
     return true;
   }
   throw new HostError(`a step that Seam does not know (${scan.step})`);
 }
 
-function safeList(text) {
+export function safeList(text) {
   try {
     const value = JSON.parse(text);
     return Array.isArray(value) ? value : null;
@@ -741,13 +816,15 @@ export function nextDaily(now, systemId) {
 }
 
 // A finding found again keeps its first day and its issue; one found for the first time is new.
-function keep(ctx, systemId, finding) {
+// SEAM-LEARN-1: it names its repository, and the key of a repository that the system did not begin with
+// ends in that repository's mark, so that the same package in two repositories is two findings.
+function keep(ctx, systemId, finding, repo) {
   ctx.storage.run(
-    `INSERT INTO finding (system_id, key, kind, severity, rank, mark, source, title, what, why, fix, place, first_seen, last_seen)
-     VALUES (?, ?, ?, ?, ?, 'Checked', ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (system_id, key) DO UPDATE SET severity = excluded.severity, rank = excluded.rank, source = excluded.source, title = excluded.title, what = excluded.what, why = excluded.why, fix = excluded.fix, place = excluded.place, last_seen = excluded.last_seen, gone = NULL`,
+    `INSERT INTO finding (system_id, key, kind, severity, rank, mark, source, title, what, why, fix, place, first_seen, last_seen, repository_id)
+     VALUES (?, ?, ?, ?, ?, 'Checked', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (system_id, key) DO UPDATE SET severity = excluded.severity, rank = excluded.rank, source = excluded.source, title = excluded.title, what = excluded.what, why = excluded.why, fix = excluded.fix, place = excluded.place, last_seen = excluded.last_seen, repository_id = excluded.repository_id, gone = NULL`,
     systemId,
-    finding.key,
+    finding.key + repo.suffix,
     finding.kind,
     finding.severity,
     finding.rank,
@@ -759,19 +836,20 @@ function keep(ctx, systemId, finding) {
     finding.place,
     ctx.now,
     ctx.now,
+    repo.id,
   );
 }
 
 // A dependency alert of the host that Seam's own look found too is the same finding, with both sources.
-function keepAlert(ctx, systemId, finding, started) {
+function keepAlert(ctx, systemId, finding, started, repo) {
   const same = finding.match
-    ? ctx.storage.one("SELECT id, source FROM finding WHERE system_id = ? AND kind = 'vulnerability' AND key LIKE ? AND last_seen >= ?", systemId, `vuln:%:${finding.match}`, started)
+    ? ctx.storage.one("SELECT id, source FROM finding WHERE system_id = ? AND kind = 'vulnerability' AND key LIKE ? AND last_seen >= ?", systemId, `vuln:%:${finding.match}${repo.suffix}`, started)
     : null;
   if (same !== null) {
     if (!same.source.includes(SOURCES.alerts)) ctx.storage.run("UPDATE finding SET source = ? WHERE id = ?", `${same.source}; ${SOURCES.alerts}`, same.id);
     return;
   }
-  keep(ctx, systemId, finding);
+  keep(ctx, systemId, finding, repo);
 }
 
 // --- The alarm: the scans that are due, one bounded step after another, inside one invocation's calls.
@@ -793,7 +871,12 @@ export async function runDue(ctx, { calls = CALLS_MOST, steps = 40 } = {}) {
     try {
       if (!(await step(ctx, system, { ...scan, state: "running" }, budget))) break;
       done++;
-    } catch (error) {
+    } catch (caught) {
+      let error = caught;
+      if (error instanceof Unreadable) {
+        if (unreadable(ctx, system, scan, error)) continue;
+        error = error.cause; // every repository of the system is unreadable: as before
+      }
       if (error instanceof AccessGone) {
         // Access taken away at the host: said, and stopped. No retry: a person gives it back on the host.
         ctx.storage.run("UPDATE system SET access_lost = ? WHERE id = ?", ctx.now, system.id);

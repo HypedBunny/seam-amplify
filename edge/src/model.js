@@ -6,9 +6,14 @@ import { sha256Text } from "./sha256.js";
 
 export const OWNER = "owner";
 export const REVIEWER = "reviewer";
+export const ADMIN = "admin"; // SEAM-FIXES-2: a reviewer whom the owner trusts to approve fixes and merge; the role is free text in membership.role, so no migration
 export const INVITED = "invited";
 export const SETUP_TASK = "setup";
-export const ROLE_NAMES = { owner: "Owner", reviewer: "Technical reviewer", invited: "Invited to one task" };
+// F8: the changes that each owner may ask for in a calendar month (UTC), across all their systems (jobs.js, pages-legal.js).
+export const PERSON_CHANGES = 2;
+// D6: the first 1,500 characters of each README go to Nova, and no more of it is kept (extract.js, understand.js). Here, so that the code of the old Worker never reaches the parser.
+export const README_MOST = 1500;
+export const ROLE_NAMES = { owner: "Owner", admin: "Admin", reviewer: "Technical reviewer", invited: "Invited to one task" };
 
 export function system(row) {
   if (row === null) return null;
@@ -38,6 +43,23 @@ export function system(row) {
 export function getSystem(storage, id) {
   return system(storage.one("SELECT * FROM system WHERE id = ?", id));
 }
+
+// SEAM-LEARN-1: a system holds one to five repositories (system_repository, migration 10). The live
+// ones, in the order they were added; the first is the system's own repository. A system with no row
+// (one made by a build before migration 10, or by the setup file's way) reads as its one repository,
+// with the id 0. `suffix` keeps the keys of findings apart: the repository that the system began with
+// keeps its keys as they were, and every other one adds its own mark, because a finding's key is
+// unique in a system.
+export const MOST_REPOSITORIES = 5;
+export function systemRepositories(storage, system) {
+  const rows = storage.all("SELECT * FROM system_repository WHERE system_id = ? AND removed IS NULL ORDER BY id", system.id);
+  if (rows.length === 0) return [{ id: 0, repository: system.repository, branch: system.branch, reason: "", staging: "", suffix: "" }];
+  const original = storage.one("SELECT min(id) AS id FROM system_repository WHERE system_id = ?", system.id).id;
+  return rows.map((row) => ({ id: row.id, repository: row.repository, branch: row.branch, reason: row.reason, staging: row.staging, suffix: row.id === original ? "" : `@r${row.id}` }));
+}
+
+// The id that a finding of the system's first repository carries, for the actions that work on that one.
+export const firstRepositoryId = (storage, systemId) => storage.one("SELECT min(id) AS id FROM system_repository WHERE system_id = ? AND removed IS NULL", systemId)?.id ?? 0;
 
 export function person(row) {
   return row === null ? null : { id: row.id, hostId: row.host_id, login: row.login, tour: row.tour ?? "", contactAsked: row.contact_asked ?? null };

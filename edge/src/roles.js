@@ -9,7 +9,8 @@
 // | `OPEN`       | Anyone, by GET or HEAD, and no session is read. Only the addresses in OPEN_NAMES |
 // | `PERSON`     | A signed-in person |
 // | `OWNER_ONLY` | The owner of the system in the address (Django's OWNER) |
-// | `MEMBERS`    | Its owner or its reviewer |
+// | `MEMBERS`    | Its owner, its admin or its reviewer |
+// | `ADMINS`     | Its owner or its admin (SEAM-FIXES-2: approve fixes, approve and merge) |
 // | `SETUP`      | Its owner, its reviewer, or the person invited to its set-up task |
 // | `RUNNER`     | A job of the paired repository: the CI identity token and the pairing code (api.js) |
 // | `OPERATOR`   | The operator of this Seam: the first account on SEAM_ALLOWED_ACCOUNTS. JavaScript only: the repository application |
@@ -17,7 +18,7 @@
 // Every rule that names a person passes only an account on the sign-in list, checked again at
 // every request. A person who has no part in a system gets "not found", never "not allowed".
 
-import { INVITED, OWNER, REVIEWER, SETUP_TASK, getSystem, person as personRow } from "./model.js";
+import { ADMIN, INVITED, OWNER, REVIEWER, SETUP_TASK, getSystem, person as personRow } from "./model.js";
 import * as pages from "./pages.js";
 import { quote } from "./py.js";
 import { allowed } from "./settings.js";
@@ -31,13 +32,14 @@ export const PUBLIC = rule("public", "anyone");
 export const OPEN = rule("open, read only, no session", "open");
 export const PERSON = rule("signed in", "person");
 export const OWNER_ONLY = rule("owner", "system", [OWNER]);
-export const MEMBERS = rule("owner or reviewer", "system", [OWNER, REVIEWER]);
-export const SETUP = rule("owner, reviewer or invited to the set-up", "system", [OWNER, REVIEWER, `${INVITED}:${SETUP_TASK}`]);
+export const MEMBERS = rule("owner or reviewer", "system", [OWNER, ADMIN, REVIEWER]);
+export const ADMINS = rule("owner or admin", "system", [OWNER, ADMIN]);
+export const SETUP = rule("owner, reviewer or invited to the set-up", "system", [OWNER, ADMIN, REVIEWER, `${INVITED}:${SETUP_TASK}`]);
 export const RUNNER = rule("runner", "runner");
 export const OPERATOR = rule("operator", "operator");
-export const RULES = Object.freeze([PUBLIC, OPEN, PERSON, OWNER_ONLY, MEMBERS, SETUP, RUNNER, OPERATOR]);
+export const RULES = Object.freeze([PUBLIC, OPEN, PERSON, OWNER_ONLY, ADMINS, MEMBERS, SETUP, RUNNER, OPERATOR]);
 
-export const PUBLIC_NAMES = Object.freeze(["landing", "sign-in-start", "sign-in-back", "terms", "privacy", "demo", "try"]); // the last two are the JavaScript's own (SEAM-LEGAL): a person reads them before signing in
+export const PUBLIC_NAMES = Object.freeze(["landing", "sign-in-start", "sign-in-back", "terms", "privacy", "demo", "demo-model", "try"]); // the last two are the JavaScript's own (SEAM-LEGAL): a person reads them before signing in
 export const OPEN_NAMES = Object.freeze(["health", "static"]);
 
 export class NotFoundError extends Error {}

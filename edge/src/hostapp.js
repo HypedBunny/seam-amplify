@@ -181,6 +181,9 @@ export function ownedInstallations(installations, wanted) {
 // and left alone.
 export const administers = (one) => one.admin === true;
 
+// F7: the operator's jobs repository (SEAM_JOBS_REPOSITORY) is Seam's own: it never becomes a system, whatever the application can see.
+export const isJobsRepository = (settings, repository) => settings.jobsRepository !== "" && String(repository).toLowerCase() === settings.jobsRepository.toLowerCase();
+
 // One page of the repositories of one installation, for this person's own token.
 export async function repositoriesOf(fetcher, token, installation, page, { timeout, perPage }) {
   const answer = await askHost(fetcher, `${REPOSITORY_APP.repositories(installation)}?per_page=${perPage}&page=${page}`, { method: "GET", headers: userHeaders(token) }, { timeout });

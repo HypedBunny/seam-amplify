@@ -4,6 +4,9 @@
 import * as views from "./views.js";
 import { PATHS } from "./api.js";
 import { FIX_PATHS } from "./jobs.js";
+import * as repos from "./repos.js";
+import * as models from "./views-model.js";
+import * as fixes from "./views-fixes.js";
 
 const route = (name, pattern, view) => ({ name, pattern, view, regex: compile(pattern) });
 
@@ -40,8 +43,19 @@ export const ROUTES = [
   route("file-issue", "systems/<int:system>/findings/<int:finding>/issue", views.fileIssue),
   route("file-critical", "systems/<int:system>/findings/critical/issues", views.fileCritical),
   route("fix-package", "systems/<int:system>/findings/<int:finding>/fix", views.fixPackage),
+  route("fix-group", "systems/<int:system>/fixes", fixes.fixGroup), // SEAM-FIXES-2: approve a recommended fix
+  route("approve-pull", "systems/<int:system>/jobs/<int:job>/approve", fixes.approvePull), // the screen of Approve and merge
+  route("merge-pull", "systems/<int:system>/jobs/<int:job>/merge", fixes.mergePull), // SEAM-FIXES-2: Approve and merge
   route("explain-finding", "systems/<int:system>/findings/<int:finding>/explain", views.explainFinding),
   route("ask-change", "systems/<int:system>/change", views.askChange),
+  route("repository-add", "systems/<int:system>/settings/repositories/add", repos.repositoryAdd), // SEAM-LEARN-1
+  route("repository-remove", "systems/<int:system>/settings/repositories/<int:repository>/remove", repos.repositoryRemove),
+  route("repository-branch", "systems/<int:system>/settings/repositories/<int:repository>/branch", repos.repositoryBranch),
+  route("model", "systems/<int:system>/model", models.modelPage), // SEAM-LEARN-1, slice 3: "Is this your system?"
+  route("model-confirm", "systems/<int:system>/model/confirm", models.modelConfirm),
+  route("model-correct", "systems/<int:system>/model/correct", models.modelCorrect),
+  route("model-save", "systems/<int:system>/model/save", models.modelSave), // SEAM-LEARN-1, slice 4 (D11b): "Save graph to repository"
+  route("model-sync", "systems/<int:system>/model/sync", models.modelSync), // SEAM-LEARN-1, slice 4: Sync, after changes made outside Seam
   route("answer-item", "systems/<int:system>/needs/<int:item>", views.answerItem),
   route("mark-journeys", "systems/<int:system>/safety-net/journeys", views.markJourneys),
   route("plan-quote", "systems/<int:system>/plan/quote", views.planQuote),
@@ -51,6 +65,7 @@ export const ROUTES = [
   route("history", "systems/<int:system>/history", views.history),
   route("settings", "systems/<int:system>/settings", views.systemSettings),
   route("rename", "systems/<int:system>/settings/name", views.rename),
+  route("set-role", "systems/<int:system>/settings/role", fixes.setRole), // SEAM-FIXES-2: a reviewer to an admin, and back
   route("invite-reviewer", "systems/<int:system>/settings/invite", views.inviteReviewer),
   route("remove", "systems/<int:system>/settings/remove", views.remove),
   route("operator", "operator/repository-app", views.operatorApp),
@@ -61,6 +76,7 @@ export const ROUTES = [
   route("tour", "tour", views.tour),
   route("how-seam-works", "how-seam-works", views.howSeamWorks),
   route("demo", "demo", views.demo), // SEAM-AMPLIFY-1: the public demo
+  route("demo-model", "demo/model", views.demoModel), // SEAM-LEARN-1, slice 3: its model page, for a client with no cookie too
   route("try", "try", views.tryNow), // SEAM-AMPLIFY-1: the sign-in page, when the landing page is at /
   route("contact", "contact", views.contact), // SEAM-AMPLIFY-1: e-mail from the operator, by consent
   route("runner-pair", PATHS.pair.slice(1), views.runnerPair),
@@ -75,7 +91,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "look-again", "file-issue", "file-critical", "fix-package", "explain-finding", "ask-change", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "explain-finding", "ask-change", "repository-add", "repository-remove", "repository-branch", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {

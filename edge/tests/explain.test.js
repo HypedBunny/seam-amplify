@@ -138,3 +138,18 @@ test("with the feature on, the privacy policy names Amazon Bedrock, what it gets
   assert.match(text, /<b>Amazon Bedrock<\/b>, the AI service of AWS: only when the owner of a system presses Explain this on a finding\./);
   assert.match(text, /never the system's code, and Amazon Nova 2 Lite answers from AWS's regions in the European Union\./);
 });
+
+// F1 (SEAM-LEARN-1, slice 2): "Remove Seam" deletes the findings of a system. An explanation holds a
+// foreign key to its finding, and Postgres refuses the delete while one exists. Node's own SQLite
+// enforces foreign keys too (node:sqlite turns them on), so this test fails here when the delete order is wrong.
+test("F1: Remove Seam deletes the explanations of the system's findings first, so the delete is not refused", async () => {
+  const { w, system, findings, home, press } = await site();
+  if (w.p.storage.kind !== "postgres") assert.equal(w.p.storage.one("PRAGMA foreign_keys").foreign_keys, 1, "the test database enforces foreign keys, as Postgres does"); // PRAGMA is SQLite's own: Postgres always enforces them
+  const one = buttonFinding(await home(), findings);
+  await press(one);
+  assert.equal(w.p.storage.all("SELECT * FROM explanation").length, 1);
+  const removed = await w.ada.post(`/systems/${system.id}/settings/remove`, { sure: "yes" });
+  assert.equal(removed.headers.get("location"), "/systems/");
+  assert.equal(w.p.storage.all("SELECT * FROM finding WHERE system_id = ?", system.id).length, 0);
+  assert.equal(w.p.storage.all("SELECT * FROM explanation").length, 0);
+});

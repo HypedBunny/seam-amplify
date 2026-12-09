@@ -9,6 +9,7 @@ import { ANSWER_MOST } from "../src/hostapp.js";
 import { ADVISORIES, runDue } from "../src/scan.js";
 import { readSettings } from "../src/settings.js";
 import { browser, ORIGIN, plane, SETTINGS, signedIn } from "./plane.mjs";
+import { tarball } from "./tarball.mjs";
 
 export const WORKER = { ...SETTINGS, SEAM_SIGNIN_CLIENT_ID: "first-client", SEAM_SIGNIN_CLIENT_SECRET: "first-secret" };
 export const MADE = { clientId: "Iv23made-up-client", secret: "made-up-client-secret-0123456789abcdef", slug: "seam-seam", token: "made-up-user-token-of-one-listing" };
@@ -152,10 +153,11 @@ export function madeUpHost() {
     commented: [], // SEAM-JOBS-1, slice 3 fix 1: every comment on an issue, with its token (page D24)
     writes: [], // SEAM-JOBS-1: every file written, on which branch, with which token
     pulls: [],
+    merges: [], // SEAM-FIXES-2: every merge made, with the sha it carried and its token (page D29)
     treesMade: [], // SEAM-JOBS-1, slice 3: every tree written, with its entries and token
     defaultOf: (full) => Object.values(host.repositories).flat().find((one) => one?.full_name === full)?.default_branch ?? "main",
     repo(full) {
-      return (host.repos[full] ??= { sbom: ["wait", sbom([["npm", "lodash", "4.17.11"]])], files: {}, alerts: [], secrets: [], issues: true, made: 0, head: "sha-main-1", branches: {}, pullsOff: false });
+      return (host.repos[full] ??= { sbom: ["wait", sbom([["npm", "lodash", "4.17.11"]])], files: {}, alerts: [], secrets: [], issues: true, made: 0, head: "sha-main-1", branches: {}, pullsOff: false, merged: [], branchNames: null });
     },
     needs(init, full, scope, level = "read") {
       const minted = host.tokenOf(init);
@@ -181,8 +183,20 @@ export function madeUpHost() {
         host.reports[full] = next;
         return new Response(null, { status: 302, headers: { location: `${DOWNLOADS}/${encodeURIComponent(full)}.json?expires=1` } });
       }
+      // SEAM-LEARN-1, slice 2: the code at one commit as a gzip tar (page D27). Like the real host, the API answers 302 to a
+      // temporary address (on the downloads origin) that takes no token. `one.archive`: bytes to serve instead of the files'.
+      if (rest.startsWith("tarball/") && (init.method ?? "GET") === "GET") {
+        const refused = host.needs(init, full, "contents");
+        if (refused) return refused;
+        const ref = decodeURIComponent(rest.slice("tarball/".length));
+        const files = host.filesAt(full, ref);
+        if (!files) return host.answer({ message: "Not Found" }, 404);
+        host.archives.push({ repository: full, ref });
+        return new Response(null, { status: 302, headers: { location: host.repo(full).archiveLocation ?? `${DOWNLOADS}/tarball/${encodeURIComponent(full)}/${encodeURIComponent(ref)}` } });
+      }
       // SEAM-JOBS-1: a branch's head, a new branch, a branch deleted (page D17); a file read with its blob, or written on a branch (D11); a pull request (D18).
-      const head = (branch) => (branch === host.defaultOf(full) ? { sha: one.head, files: one.files } : one.branches[branch]);
+      // slice 4: a commit that main had (a snapshot) or has now is a place too, for the comparison
+      const head = (branch) => (branch === host.defaultOf(full) || branch === one.head ? { sha: one.head, files: one.files } : one.branches[branch] ?? Object.entries(one.branches).map(([name, found]) => (found.sha === branch ? found : null)).find(Boolean) ?? (one.snapshots?.[branch] ? { sha: branch, files: one.snapshots[branch] } : undefined));
       if (rest.startsWith("git/ref/heads/") && (init.method ?? "GET") === "GET") {
         const refused = host.needs(init, full, "contents");
         if (refused) return refused;
@@ -197,7 +211,7 @@ export function madeUpHost() {
         if (!String(asked.ref).startsWith("refs/heads/") || head(name)) return host.answer({ message: "Reference already exists" }, 422);
         const made = one.commits?.[asked.sha]; // SEAM-JOBS-1, slice 3: a branch on a commit Seam made (page D23)
         if (asked.sha !== one.head && !made) return host.answer({ message: "Object does not exist" }, 422);
-        one.branches[name] = made ? { sha: asked.sha, files: { ...made.files } } : { sha: `${one.head}-${name}`, files: { ...one.files } };
+        one.branches[name] = made ? { sha: asked.sha, files: { ...made.files } } : { sha: `${one.head}-${name.replace(/[^A-Za-z0-9]/g, "_")}`, files: { ...one.files } }; // a commit name is letters and digits, as a real one
         return host.answer({ ref: asked.ref, object: { type: "commit", sha: one.branches[name].sha } }, 201);
       }
       // SEAM-JOBS-1, slice 3: a commit's tree (page D23), a new tree with the files' contents (D22), a new commit (D23).
@@ -252,6 +266,7 @@ export function madeUpHost() {
         const text = Buffer.from(asked.content, "base64").toString("utf8");
         where.files[path] = text;
         where.sha = `${where.sha}+`;
+        (one.seen ??= new Set()).add(where.sha); // every commit that a branch held, for the checks of an old commit (SEAM-FIXES-2)
         if (branch === host.defaultOf(full)) one.head = where.sha;
         host.writes.push({ repository: full, branch, path, message: asked.message, text, token: host.tokenOf(init) });
         return host.answer({ content: { path, sha: blobSha(text) }, commit: { sha: where.sha } }, 200);
@@ -261,10 +276,37 @@ export function madeUpHost() {
         if (refused) return refused;
         const path = decodeURIComponent(rest.slice("contents/".length));
         const files = url.searchParams.has("ref") ? head(url.searchParams.get("ref"))?.files : one.files;
+        // SEAM-LEARN-1: a folder (page D11): an array of entries, with no file bodies
+        const inside = files && !Object.hasOwn(files, path) ? Object.keys(files).filter((name) => name.startsWith(`${path}/`) && !name.slice(path.length + 1).includes("/")) : [];
+        if (inside.length && init.headers?.Accept === REPOSITORY_APP.accept) return host.answer(inside.map((name) => ({ type: "file", name: name.slice(path.length + 1), path: name, size: 10 })));
         if (!files || !Object.hasOwn(files, path)) return host.answer({ message: "Not Found" }, 404);
         if (init.headers?.Accept === REPOSITORY_APP.accept) return host.answer({ type: "file", path, sha: blobSha(files[path]), size: Buffer.byteLength(files[path]), encoding: "base64", content: Buffer.from(files[path]).toString("base64").replace(/.{60}/g, "$&\n") });
         if (init.headers?.Accept !== REPOSITORY_APP.raw) return host.answer({ message: "Seam asks for the raw file" }, 415);
         return new Response(files[path], { status: 200 });
+      }
+      // SEAM-LEARN-1: the branches (page D25) and the closed pull requests (page D26), the one to read with `pull_requests` read
+      if (rest.startsWith("branches") && (init.method ?? "GET") === "GET") {
+        const refused = host.needs(init, full, "contents");
+        if (refused) return refused;
+        return host.answer((one.branchNames ?? [host.defaultOf(full), ...Object.keys(one.branches)]).map((name) => ({ name, commit: { sha: `sha-${name}` }, protected: false })));
+      }
+      if (rest === "pulls" && (init.method ?? "GET") === "GET") {
+        const refused = host.needs(init, full, "pull_requests");
+        if (refused) return refused;
+        const asked = url.searchParams;
+        if (asked.get("state") !== "closed" || Number(asked.get("per_page")) > 100) return host.answer({ message: "Validation Failed" }, 422);
+        return host.answer(one.merged.map((base, at) => ({ number: at + 1, state: "closed", merged_at: base === null ? null : "2026-11-01T00:00:00Z", base: { ref: base ?? "main" } })));
+      }
+      // slice 4: a pull request as it stands (merged or not) and its commits (page D18)
+      const pull = /^pulls\/(\d+)(\/commits)?$/.exec(rest);
+      if (pull && (init.method ?? "GET") === "GET") {
+        const refused = host.needs(init, full, "pull_requests");
+        if (refused) return refused;
+        const found = host.pulls.find((one) => one.repository === full && one.number === Number(pull[1]));
+        if (!found) return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+        if (pull[2]) return new Response(JSON.stringify((found.commitShas ?? []).map((sha) => ({ sha }))), { status: 200 });
+        // SEAM-FIXES-2 reads the same page for "Approve and merge": the host's own word on readiness is `one.mergeState` ("clean" when not set) and `one.draft`; like the real host, `mergeable` is false for "dirty" and null for "unknown".
+        return host.answer({ number: found.number, state: found.merged || found.closed ? "closed" : found.state ?? "open", merged: Boolean(found.merged), merge_commit_sha: found.mergeSha ?? null, draft: one.draft === true, mergeable: one.mergeState === "dirty" ? false : one.mergeState === "unknown" ? null : true, mergeable_state: one.mergeState ?? "clean", head: { ref: found.head, sha: found.headSha ?? one.branches[found.head]?.sha ?? `pr-head-${found.number}`, repo: { full_name: full } }, base: { ref: found.base } });
       }
       if (rest === "pulls" && init.method === "POST") {
         const refused = host.needs(init, full, "pull_requests", "write");
@@ -273,8 +315,8 @@ export function madeUpHost() {
         const asked = JSON.parse(init.body);
         if (!one.branches[asked.head] || asked.base !== host.defaultOf(full)) return host.answer({ message: "Validation Failed" }, 422);
         const number = 100 + ++one.made;
-        host.pulls.push({ repository: full, number, title: asked.title, body: asked.body, head: asked.head, base: asked.base, token: host.tokenOf(init) });
-        return host.answer({ id: 7000 + number, number, html_url: REPOSITORY_APP.pullPage(full, number), state: "open" }, 201);
+        host.pulls.push({ repository: full, number, title: asked.title, body: asked.body, head: asked.head, base: asked.base, token: host.tokenOf(init), state: "open", merged: false });
+        return host.answer({ id: 7000 + number, number, html_url: REPOSITORY_APP.pullPage(full, number), state: "open", head: { ref: asked.head, sha: one.branches[asked.head].sha, repo: { full_name: full } }, base: { ref: asked.base } }, 201);
       }
       // SEAM-JOBS-1, slice 2: a dispatch (page D19: contents write; 204) and the comparison of two branches (page D20).
       if (rest === "dispatches" && init.method === "POST") {
@@ -283,6 +325,21 @@ export function madeUpHost() {
         host.dispatches.push({ repository: full, body: JSON.parse(init.body), token: host.tokenOf(init) });
         return new Response(null, { status: 204 });
       }
+      // SEAM-FIXES-2: the merge of a pull request (page D29). The pull request itself is read above (page D28).
+      const merge = /^pulls\/([0-9]+)\/merge$/.exec(rest);
+      if (merge && init.method === "PUT") {
+        const found = host.pulls.find((entry) => entry.repository === full && entry.number === Number(merge[1]));
+        const refused = host.needs(init, full, "contents", "write");
+        if (refused) return refused;
+        if (!found) return host.answer({ message: "Not Found" }, 404);
+        const now = one.branches[found.head]?.sha ?? "gone";
+        const asked = JSON.parse(init.body);
+        if (asked.sha !== now) return host.answer({ message: "Head branch was modified. Review and try the merge again." }, 409);
+        if (found.state !== "open" || one.mergeBlocked) return host.answer({ message: "Pull Request is not mergeable" }, 405);
+        host.merges.push({ repository: full, number: found.number, sha: asked.sha, method: asked.merge_method, token: host.tokenOf(init) });
+        Object.assign(found, { state: "closed", merged: true });
+        return host.answer({ sha: `merge-of-${asked.sha}`, merged: true, message: "Pull Request successfully merged" });
+      }
       if (rest.startsWith("compare/") && (init.method ?? "GET") === "GET") {
         const refused = host.needs(init, full, "contents");
         if (refused) return refused;
@@ -290,7 +347,12 @@ export function madeUpHost() {
         const [a, b] = [head(base), head(other)];
         if (!a || !b) return host.answer({ message: "Not Found" }, 404);
         const names = [...new Set([...Object.keys(a.files), ...Object.keys(b.files)])].filter((name) => a.files[name] !== b.files[name]).sort();
-        return host.answer({ status: "ahead", ahead_by: 1, behind_by: 0, files: names.map((filename) => ({ filename, status: !Object.hasOwn(a.files, filename) ? "added" : !Object.hasOwn(b.files, filename) ? "removed" : "modified" })) });
+        // slice 4: the commits that main got since the first one (host.push), when both ends are on its line
+        const log = one.log ?? [one.head];
+        const [from, to] = [log.indexOf(a.sha), log.indexOf(b.sha)];
+        const commits = from >= 0 && to > from ? log.slice(from + 1, to + 1).map((sha) => ({ sha })) : [{ sha: b.sha }];
+        const listed = names.slice(0, 100); // the host lists at most 100 files in one answer (per_page)
+        return host.answer({ status: one.diverged ? "diverged" : "ahead", ahead_by: commits.length, total_commits: commits.length, behind_by: 0, commits, files: listed.map((filename) => ({ filename, status: !Object.hasOwn(a.files, filename) ? "added" : !Object.hasOwn(b.files, filename) ? "removed" : "modified" })) });
       }
       if (rest === "dependabot/alerts") {
         const refused = host.needs(init, full, "vulnerability_alerts");
@@ -322,9 +384,47 @@ export function madeUpHost() {
       }
       return host.answer({ message: "Not Found" }, 404);
     },
+    // slice 4: a person pushes to main (changes: path to text, or null to take the file out), and merges a pull request (its changes land on main).
+    push(full, changes) {
+      const one = host.repo(full);
+      one.snapshots ??= {};
+      one.earlier ??= [];
+      one.log ??= [one.head];
+      one.snapshots[one.head] = { ...one.files };
+      one.earlier.push(one.head);
+      one.head = `sha-main-${one.log.length + 1}`;
+      for (const [path, text] of Object.entries(changes)) {
+        if (text === null) delete one.files[path];
+        else one.files[path] = text;
+      }
+      one.log.push(one.head);
+      return one.head;
+    },
+    merge(full, number, changes, { squash = true } = {}) {
+      const found = host.pulls.find((one) => one.repository === full && one.number === number);
+      found.merged = true;
+      found.mergeSha = host.push(full, changes);
+      found.commitShas = squash ? [`pr-commit-${number}`] : [];
+      return found.mergeSha;
+    },
     reports: {},
+    // The files of a repository at a commit or on a branch: a snapshot `one.snapshots[sha]` first, then the default branch's head, then a branch.
+    archives: [], // every archive asked: { repository, ref }
+    filesAt(full, ref) {
+      const one = host.repo(full);
+      if (one.snapshots?.[ref]) return one.snapshots[ref];
+      if (ref === one.head || ref === host.defaultOf(full)) return one.files;
+      return one.branches[ref]?.files ?? Object.values(one.branches).find((branch) => branch.sha === ref)?.files ?? null;
+    },
     download(url, init) {
       if (init.headers?.Authorization) return host.answer({ message: "the temporary address takes no token" }, 400);
+      const tar = /^\/tarball\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+      if (tar) {
+        const full = decodeURIComponent(tar[1]);
+        const one = host.repo(full);
+        const body = one.archive ?? tarball(host.filesAt(full, decodeURIComponent(tar[2])) ?? {}, { top: `${full.replace("/", "-")}-abc1234` });
+        return new Response(body, { status: 200, headers: { "content-type": "application/x-gzip", ...(one.archiveLength === undefined ? {} : { "content-length": String(one.archiveLength) }) } });
+      }
       const full = decodeURIComponent(url.pathname.slice(1).replace(/\.json$/, ""));
       const report = host.reports[full];
       return report === undefined ? host.answer({ message: "Not Found" }, 404) : new Response(typeof report === "string" ? report : JSON.stringify(report), { status: 200 });

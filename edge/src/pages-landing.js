@@ -1,13 +1,15 @@
 // SEAM-AMPLIFY-1: Seam's landing page (SEAM_LANDING=1): what Seam is, the short film, and the way in.
 // Two doors at the top right: the demo (/demo) and "Try it yourself now" (/try, the sign-in page that
-// was the front page). Each stage is marked as it is today: live, or coming next. Without
+// was the front page). Each stage is marked as it is today: live, being built, or coming next. Without
 // SEAM_LANDING the front page is the sign-in page, as before.
 //
-// Its look is the product's dark theme: every colour below is a token of control/static/seam.css
-// (the block `:root[data-theme="dark"] .seam-ui`, lines 75 to 109), the type stacks are seam.css's,
-// and the mark is the product's own seam-mark.png. The page loads no font file, as the product does.
+// Its look is the product's: the page loads seam.css (the tokens, the typeface, the buttons) and its own
+// landing.css, and it draws the platform's four stages with the same parts as the product's left column
+// (shell.js STAGES), so that the site and the product read as one thing. The page loads no other font.
 
+import { MERGE_WORDS } from "./facts.js";
 import { html } from "./html.js";
+import { stagesOf, STATE } from "./shell.js";
 
 // The film: served by hosting/amplify/serve.js from the top-level media/ folder (the CDN keeps it).
 // The ad (r8, voice and music, the owner's choice of 2026-12-03): its captions are in the picture.
@@ -16,141 +18,141 @@ import { html } from "./html.js";
 // sound unchanged. The smaller file keeps every deploy's upload short and the page quick to start.
 export const FILM = Object.freeze({ video: "/media/seam-ad.mp4", poster: "/media/seam-ad-poster.jpg", seconds: 41 });
 
-const STAGES = [
-  {
-    title: "Check",
-    live: true,
-    words: "Connect a repository. Seam reads what your system is built from and checks it against the public advisory databases and the support dates of each part. It says what it found in plain words, most urgent first. Free and read-only.",
-  },
-  {
-    title: "Fix and change",
-    live: true,
-    words: "Press Fix this, and Seam opens a pull request that moves one part to a safe version. Or ask for a change in your own words: an AI agent makes it in a sandbox, and Seam opens the pull request and says what it cost.",
-  },
-  {
-    title: "Learn the application",
-    live: false,
-    words: "Seam builds a safety net of tests around how your system really works, then plans the work in steps that a person approves.",
-  },
-  {
-    title: "Look after it",
-    live: false,
-    words: "Seam keeps the pipelines, the environments and the infrastructure in order, and takes the system through its upgrades, as pull requests you review.",
-  },
-];
-
-const PROMISES = [
-  "Seam never merges. A person reviews every pull request and merges it.",
-  "Seam never writes to your main branch.",
-  "Seam reads only the repositories you pick, and keeps none of your code.",
-  "You see what each change cost before and after.",
-];
-
 export function home(f) {
-  const doors = html`<nav class="ln-doors" aria-label="Get started"><a class="ln-btn ln-btn-quiet" href="/demo">Demo</a><a class="ln-btn ln-btn-primary" href="/try">Try it yourself now</a></nav>`;
+  const doors = html`<nav class="ln-doors" aria-label="Get started"><a class="sx-btn ln-quiet" href="/demo">Demo</a><a class="sx-btn sx-btn-primary" href="/try">Try it yourself now</a></nav>`;
+  const stage = (one) => html`<li class="ln-stage is-${one.state}">${one.name}${STATE[one.state] && html` <span class="ln-tag">${STATE[one.state]}</span>`}</li>`;
   return html`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seam: keep it running, make it new</title>
-<meta name="description" content="Seam learns your software, keeps it safe and up to date, and makes the changes you ask for, as pull requests you review.">
+<title>Seam: your software, looked after</title>
+<meta name="description" content="Seam finds what is unsafe in your software, prepares the fix, and waits for your yes.">
+<link rel="preload" href="/static/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/seam.css">
 <link rel="stylesheet" href="/static/landing.css">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="apple-touch-icon" sizes="256x256" href="/static/icon-256.png">
 </head>
 <body class="ln">
-<header class="ln-top"><a class="ln-brand" href="/"><img src="/static/seam-mark.png" width="36" height="36" alt=""><span class="ln-word">seam</span></a>${doors}</header>
-<main>
-<section class="ln-hero" aria-labelledby="ln-title">
-<p class="ln-kicker">For the people who run a business on software</p>
-<h1 id="ln-title">Keep it running. Make it new.</h1>
-<p class="ln-lead">Seam learns your system, keeps it safe and up to date, and makes the changes you ask for. It starts with a free, read-only check of your code, and grows from there.</p>
+<div class="seam-ui ln-page">
+<a class="sh-skip" href="#ln-main">Skip to the main content</a>
+<header class="ln-top"><a class="sx-brand" href="/"><img class="sx-logo" src="/static/seam-mark.png" width="36" height="36" alt=""><span class="sx-word">seam</span></a>${doors}</header>
+<main id="ln-main">
+<section class="ln-hero" aria-labelledby="ln-title"><div class="ln-hero-in">
+<h1 id="ln-title">Your software, looked after.</h1>
+<p class="ln-lead">Seam finds what is unsafe, prepares the fix, and waits for your yes.</p>
+<nav class="ln-doors ln-hero-doors" aria-label="Get started here"><a class="sx-btn sx-btn-primary" href="/try">Try it yourself now</a><a class="sx-btn ln-quiet" href="/demo">See the demo</a></nav>
+<p class="ln-for">Made for the people who run a business on software.</p>
+</div></section>
+<section class="ln-sign" aria-label="An example of the Seam home screen, with made-up data">
+<div class="ln-sign-head"><span>Online shop</span><span>Looked today at 05:38</span></div>
+<div class="ln-sign-body">
+<h2>2 things need you.</h2>
+<p class="ln-sub">Seam is watching the other 21.</p>
+<div class="ln-srow"><div><b>Update 2 parts to close 3 problems</b><p class="ln-chips"><span class="sx-status sx-bad">Critical</span><span class="sx-status sx-good">Fix ready</span></p></div><span class="sx-btn sx-btn-act">Approve and merge</span></div>
+<div class="ln-srow"><div><b>Laravel 5.5 no longer gets security fixes</b><p class="ln-chips"><span class="sx-status sx-warn">High</span></p></div><span class="sx-btn">Prepare fix</span></div>
+</div>
+<p class="ln-note">An example with made-up data.</p>
+</section>
+<section class="ln-sec" aria-labelledby="ln-s1">
+<h2 id="ln-s1">Seam does the checking. You make the decision.</h2>
+<ol class="ln-route">
+<li><h3>Seam looks every day.</h3><p>It checks your software for known security problems.</p></li>
+<li><h3>Seam prepares the fix.</h3><p>Fixes that fit together come in one group.</p></li>
+<li><h3>You press Approve and merge.</h3><p>${MERGE_WORDS}</p></li>
+</ol>
+</section>
+<section class="ln-sec" aria-labelledby="ln-s2">
+<h2 id="ln-s2">Need a change? Ask in your own words.</h2>
+<p class="ln-lead2">Say what you want, as you would to a developer. Seam prepares it. You approve it.</p>
+<div class="ln-ask" aria-label="An example of the Ask for a change box"><div class="ln-fake">Add a page that lists our opening hours.</div><span class="sx-btn sx-btn-act">Ask for a change</span></div>
+</section>
+<section class="ln-sec" aria-labelledby="ln-stages-title">
+<h2 id="ln-stages-title" class="ln-small-h">Where Seam is today</h2>
+<ol class="ln-stagebar">${stagesOf(f.shell?.learn).map(stage)}</ol>
 </section>
 <section class="ln-film" aria-labelledby="ln-film-title">
-<h2 id="ln-film-title" class="ln-hidden">Seam in 41 seconds</h2>
+<h2 id="ln-film-title" class="ln-small-h">Seam in 41 seconds</h2>
 <video class="ln-video" controls preload="metadata" playsinline width="1920" height="1080" poster="${FILM.poster}"><source src="${FILM.video}" type="video/mp4">Your browser does not play this video. <a href="${FILM.video}">Download it</a>.</video>
-</section>
-<section class="ln-stages" aria-labelledby="ln-stages-title">
-<h2 id="ln-stages-title">How Seam grows with your system</h2>
-<ol class="ln-steps">${STAGES.map(
-    (stage, at) => html`<li class="ln-step${stage.live ? " is-live" : ""}"><p class="ln-step-num" aria-hidden="true">${String(at + 1)}</p><h3>${stage.title}</h3><p class="ln-tag">${stage.live ? "Live now" : "Coming next"}</p><p>${stage.words}</p></li>`,
-  )}</ol>
-</section>
-<section class="ln-promises" aria-labelledby="ln-promises-title">
-<h2 id="ln-promises-title">You stay in control</h2>
-<ul>${PROMISES.map((words) => html`<li>${words}</li>`)}</ul>
-</section>
-<section class="ln-end" aria-labelledby="ln-end-title">
-<h2 id="ln-end-title">See it on a real repository</h2>
-<p>Open the demo to look around with made-up data, or sign in with ${f.host} and connect one of your own repositories.</p>
-${doors}
 </section>
 </main>
 <footer class="ln-foot"><a href="/terms">Terms</a><a href="/privacy">Privacy</a><span>Seam runs on AWS Amplify.</span></footer>
+</div>
 </body>
 </html>
 `;
 }
 
-// The page's own stylesheet, served at /static/landing.css (views.staticFile). The tokens are the
-// dark theme of control/static/seam.css; the line of each is named.
-export const LANDING_CSS = `/* Seam's landing page. Colours: control/static/seam.css, dark theme, lines 76 to 100. */
-:root {
-  --ln-canvas: #060a15; /* --sx-canvas, line 76 */
-  --ln-bg: #0b1020; /* --sx-bg, line 77 */
-  --ln-panel: #111a33; /* --sx-panel, line 78 */
-  --ln-rule: #1f2b52; /* --sx-rule, line 80 */
-  --ln-line: #3b4a78; /* --sx-line, line 81 */
-  --ln-text: #e3e8f3; /* --sx-text, line 82 */
-  --ln-head: #f3ecdc; /* --sx-head, line 83 */
-  --ln-muted: #a1aac0; /* --sx-muted, line 84 */
-  --ln-accent: #5ad3fa; /* --sx-accent, line 85 */
-  --ln-accent-soft: #0f2a40; /* --sx-accent-soft, line 86 */
-  --ln-primary: #26c6f9; /* --sx-primary, line 88 */
-  --ln-on-primary: #061022; /* --sx-on-primary, line 89 */
-  --ln-good: #5ad99a; /* --sx-good, line 92 */
-  --ln-top: #080c19; /* --sx-top, line 100 */
+// The page's own stylesheet, served at /static/landing.css (views.staticFile). The colours, the face and
+// the buttons are seam.css's; this file holds only the page's layout.
+export const LANDING_CSS = `/* Seam's landing page: its layout. The tokens, the typeface, the buttons and the stage parts are in seam.css. */
+html { background: #1b1a47; }
+@media (prefers-color-scheme: dark) { html { background: #07081a; } }
+body.ln { margin: 0; background: var(--sx-bg); }
+.ln-page { min-height: 100vh; background: var(--sx-bg); color: var(--sx-text); }
+.ln-page .sh-skip:focus { top: 12px; }
+.ln-page .ln-top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px clamp(16px, 4vw, 48px); background: var(--sx-rail); border-bottom: 1px solid var(--sx-rail-line); }
+.ln-page .ln-top .sx-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--sx-rail-text); text-decoration: none; }
+.ln-page .ln-top .sx-word { color: var(--sx-rail-text); font-size: 22px; }
+.ln-page .ln-top .sx-logo { border-radius: 9px; }
+.ln-page .ln-doors { display: flex; flex-wrap: wrap; gap: 10px; }
+.ln-page .ln-hero .sx-btn, .ln-page .ln-end .sx-btn, .ln-page .ln-top .sx-btn { border-color: var(--sx-rail-text); color: var(--sx-rail-text); }
+.ln-page .ln-hero .sx-btn:hover, .ln-page .ln-end .sx-btn:hover, .ln-page .ln-top .sx-btn:hover { background: var(--sx-rail-text); color: var(--sx-rail); }
+.ln-page .ln-hero .sx-btn-primary, .ln-page .ln-end .sx-btn-primary, .ln-page .ln-top .sx-btn-primary { border-color: var(--sx-signal); background: var(--sx-signal); color: var(--sx-signal-ink); }
+.ln-page .ln-hero .sx-btn-primary:hover, .ln-page .ln-end .sx-btn-primary:hover, .ln-page .ln-top .sx-btn-primary:hover { background: var(--sx-primary-hover); color: var(--sx-signal-ink); }
+.ln-page .ln-top .sx-btn { min-height: 44px; }
+.ln-page .ln-hero .sx-btn, .ln-page .ln-end .sx-btn { min-height: 48px; padding: 11px 20px; font-size: 16px; }
+.ln-page :focus-visible { outline: 3px solid var(--sx-focus); outline-offset: 2px; border-radius: 4px; }
+.ln-page .ln-top :focus-visible, .ln-page .ln-hero :focus-visible, .ln-page .ln-end :focus-visible, .ln-page .ln-foot :focus-visible { outline-color: var(--sx-signal); }
+.ln-page main { display: block; }
+.ln-page .ln-hero { padding: 0 clamp(16px, 4vw, 48px); background: var(--sx-rail); color: var(--sx-rail-text); }
+.ln-page .ln-hero-in { max-width: 1024px; margin: 0 auto; padding: clamp(48px, 8vw, 104px) 0 clamp(150px, 17vw, 210px); }
+.ln-page .ln-hero h1 { max-width: 12ch; margin: 0 0 22px; color: var(--sx-rail-text); font-size: clamp(42px, 6.4vw, 84px); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
+.ln-page .ln-lead { margin: 0 0 30px; max-width: 34em; color: var(--sx-rail-text); font-size: clamp(18px, 2vw, 22px); line-height: 1.5; }
+.ln-page .ln-for { margin: 22px 0 0; color: var(--sx-rail-muted); font-size: 15px; }
+.ln-page .ln-hero-doors { margin: 0; }
+.ln-page .ln-film { max-width: 1120px; margin: 0 auto; padding: clamp(56px, 8vw, 104px) clamp(16px, 4vw, 48px) 0; }
+.ln-page .ln-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border: 1.5px solid var(--sx-head); border-radius: 10px; box-shadow: 0 14px 36px var(--sx-shadow); }
+.ln-page .ln-sign { position: relative; max-width: 1024px; margin: calc(-1 * clamp(96px, 11vw, 140px)) auto 0; background: var(--sx-panel); border: 1px solid var(--sx-rule); border-radius: 14px; box-shadow: 0 18px 44px var(--sx-shadow); overflow: hidden; }
+.ln-page .ln-sign-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 14px 28px; background: var(--sx-rail); color: var(--sx-rail-text); font-weight: 700; }
+.ln-page .ln-sign-head span:last-child { color: var(--sx-rail-muted); font-size: 15px; font-weight: 500; }
+.ln-page .ln-sign-body { padding: 28px 28px 8px; }
+.ln-page .ln-sign-body h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
+.ln-page .ln-sub { margin-top: 6px; color: var(--sx-muted); font-size: clamp(18px, 2.2vw, 22px); font-weight: 600; }
+.ln-page .ln-srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 24px; padding: 20px 0; border-top: 1px solid var(--sx-rule); }
+.ln-page .ln-srow:first-of-type { margin-top: 24px; }
+.ln-page .ln-srow b { display: block; color: var(--sx-head); font-size: 18px; line-height: 1.3; }
+.ln-page .ln-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.ln-page .ln-note { margin: 0; padding: 0 28px 20px; color: var(--sx-muted); font-size: 14px; }
+.ln-page .ln-sign .sx-btn { cursor: default; }
+.ln-page .ln-sec { max-width: 1120px; margin: 0 auto; padding: clamp(64px, 9vw, 112px) clamp(16px, 4vw, 48px) 0; }
+.ln-page .ln-sec h2 { margin: 0; max-width: 22ch; font-size: clamp(30px, 4vw, 46px); line-height: 1.08; font-weight: 800; letter-spacing: -0.025em; text-wrap: balance; }
+.ln-page .ln-sec h2.ln-small-h, .ln-page .ln-film h2 { max-width: none; margin: 0 0 20px; font-size: clamp(22px, 2.6vw, 28px); letter-spacing: -0.015em; }
+.ln-page .ln-route { display: grid; max-width: 640px; margin: 44px 0 0; padding: 0; list-style: none; }
+.ln-page .ln-route li { position: relative; padding: 0 0 36px 52px; }
+.ln-page .ln-route li::before { content: ""; position: absolute; left: 11px; top: 30px; bottom: 0; border-left: 3px solid var(--sx-head); }
+.ln-page .ln-route li::after { content: ""; position: absolute; left: 0; top: 4px; width: 26px; height: 26px; box-sizing: border-box; border: 3px solid var(--sx-head); border-radius: 50%; background: var(--sx-head); }
+.ln-page .ln-route li:last-child { padding-bottom: 0; }
+.ln-page .ln-route li:last-child::before { display: none; }
+.ln-page .ln-route h3 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: -0.015em; }
+.ln-page .ln-route p { margin: 6px 0 0; max-width: 36em; color: var(--sx-muted); font-size: 18px; }
+.ln-page .ln-lead2 { margin: 16px 0 0; max-width: 34em; font-size: 19px; line-height: 1.5; }
+.ln-page .ln-ask { display: grid; gap: 16px; max-width: 640px; margin-top: 32px; padding: 24px; background: var(--sx-panel); border: 1px solid var(--sx-rule); border-radius: 12px; }
+.ln-page .ln-fake { min-height: 96px; padding: 14px 16px; border: 1.5px solid var(--sx-line); border-radius: 8px; font-size: 17px; }
+.ln-page .ln-ask .sx-btn { justify-self: start; cursor: default; }
+.ln-page .ln-stagebar { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; padding: 0; list-style: none; }
+.ln-page .ln-stage { font-size: 17px; font-weight: 700; }
+.ln-page .ln-stage.is-next { color: var(--sx-muted); }
+.ln-page .ln-tag { margin-left: 6px; padding: 3px 12px; border: 1.5px solid var(--sx-line); border-radius: 999px; color: var(--sx-muted); font-size: 14px; font-weight: 700; }
+.ln-page .ln-stage.is-building .ln-tag { border-color: var(--sx-warn); background: var(--sx-warn-soft); color: var(--sx-warn); }
+.ln-page .ln-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin-top: clamp(64px, 9vw, 112px); padding: 26px 16px 36px; background: var(--sx-rail); border-top: 1px solid var(--sx-rail-line); color: var(--sx-rail-muted); font-size: 14px; }
+.ln-page .ln-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sx-rail-muted); }
+@media (max-width: 860px) {
 }
-* { box-sizing: border-box; }
-html { background: var(--ln-canvas); }
-body.ln { margin: 0; color: var(--ln-text); background: var(--ln-canvas); font: 16px/1.6 "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.ln h1, .ln h2, .ln h3 { font-family: "Space Grotesk", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ln-head); letter-spacing: -0.01em; line-height: 1.15; }
-.ln a { color: var(--ln-accent); }
-.ln :focus-visible { outline: 3px solid var(--ln-accent); outline-offset: 2px; border-radius: 4px; }
-.ln-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px clamp(16px, 4vw, 48px); background: rgba(8, 12, 25, 0.92); border-bottom: 1px solid var(--ln-rule); }
-.ln-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
-.ln-brand img { border-radius: 9px; }
-.ln-word { color: var(--ln-head); font-weight: 600; font-size: 22px; letter-spacing: -0.02em; }
-.ln-doors { display: flex; flex-wrap: wrap; gap: 10px; }
-.ln-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 18px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid transparent; }
-.ln-btn-primary { background: var(--ln-primary); color: var(--ln-on-primary) !important; }
-.ln-btn-primary:hover { background: var(--ln-accent); }
-.ln-btn-quiet { border-color: var(--ln-line); color: var(--ln-head) !important; background: transparent; }
-.ln-btn-quiet:hover { border-color: var(--ln-accent); }
-main { max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 48px); }
-.ln-hero { padding: clamp(48px, 9vw, 112px) 0 32px; max-width: 820px; }
-.ln-kicker { display: inline-block; margin: 0 0 18px; padding: 4px 12px; border: 1px solid var(--ln-line); border-radius: 999px; color: var(--ln-muted); font-size: 14px; }
-.ln-hero h1 { margin: 0 0 20px; font-size: clamp(38px, 6.4vw, 68px); }
-.ln-lead { margin: 0; font-size: clamp(18px, 2.2vw, 22px); color: var(--ln-text); max-width: 720px; }
-.ln-film { margin: 8px 0 72px; }
-.ln-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--ln-rule); border-radius: 14px; box-shadow: 0 0 0 6px var(--ln-accent-soft); }
-.ln-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ln-stages h2, .ln-promises h2, .ln-end h2 { font-size: clamp(26px, 3.4vw, 36px); margin: 0 0 24px; }
-.ln-steps { list-style: none; margin: 0 0 72px; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-.ln-step { position: relative; padding: 22px 22px 24px; background: var(--ln-panel); border: 1px solid var(--ln-rule); border-radius: 14px; }
-.ln-step.is-live { border-color: var(--ln-line); }
-.ln-step .ln-step-num { margin: 0 0 6px; font-family: "Space Grotesk", "Inter", system-ui, sans-serif; font-size: 34px; font-weight: 600; color: var(--ln-primary); line-height: 1; }
-.ln-step h3 { margin: 0 0 8px; font-size: 21px; }
-.ln-step p { margin: 0; color: var(--ln-text); font-size: 15px; }
-.ln-step .ln-tag { display: inline-block; margin: 0 0 12px; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ln-muted); border: 1px solid var(--ln-line); }
-.ln-step.is-live .ln-tag { color: var(--ln-good); border-color: var(--ln-good); }
-.ln-promises { margin: 0 0 72px; padding: 28px clamp(20px, 3vw, 36px); background: var(--ln-bg); border: 1px solid var(--ln-rule); border-radius: 14px; }
-.ln-promises ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
-.ln-end { margin: 0 0 80px; text-align: left; }
-.ln-end p { max-width: 640px; color: var(--ln-text); margin: 0 0 20px; }
-.ln-foot { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; padding: 28px 16px 40px; border-top: 1px solid var(--ln-rule); color: var(--ln-muted); font-size: 14px; }
-.ln-foot a { color: var(--ln-muted); }
-@media (max-width: 560px) { .ln-top { flex-wrap: wrap; } .ln-doors .ln-btn { padding: 8px 14px; min-height: 40px; } }
-@media (prefers-reduced-motion: no-preference) { .ln-btn { transition: background-color 120ms ease, border-color 120ms ease; } }
+@media (max-width: 560px) {
+  .ln-page .ln-top { flex-wrap: wrap; }
+  .ln-page .ln-top .sx-btn { padding: 8px 14px; }
+  .ln-page .ln-doors { gap: 8px; }
+}
 `;

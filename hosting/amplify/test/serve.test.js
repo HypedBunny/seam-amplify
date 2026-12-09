@@ -174,3 +174,97 @@ test("the control plane gets Bedrock's Converse, and the request's turn is let g
   assert.equal(locked, 0);
   assert.equal(seen.settings.BEDROCK_MODEL_ID, "eu.amazon.nova-2-lite-v1:0");
 });
+
+test("the tick's steps are the alarm's and then Learn's; a request's own steps never include Learn", async () => {
+  const { runLearn } = await import("../../../edge/src/learn.js");
+  const { ALARM_STEPS } = await import("../../../edge/src/durable.js");
+  const { TICK_STEPS } = await import("../serve.js");
+  assert.deepEqual(TICK_STEPS, [...ALARM_STEPS, runLearn]);
+  const seen = [];
+  const serve = makeServer({ storage: openNode(), env: ENV, alarm: async (ctx, which) => void seen.push(which) });
+  await serve("POST", at(TICK_PATH), { [TICK_HEADER]: SECRET });
+  assert.deepEqual(seen, [TICK_STEPS], "the tick passes the whole list");
+  // break: the old front's list has no Learn, so the old Worker never loads node:zlib or web-tree-sitter
+  assert.ok(!ALARM_STEPS.includes(runLearn));
+});
+
+// F5: Learn's archive read, unpack and parse run with the turn let go, so the database lock is held for database work only.
+test("F5: a tick of Learn holds the database lock only for its database work: the longest hold is measured; break: without `away` the hold is the whole read", async () => {
+  const { API_FILES } = await import("../../../edge/tests/madeuprepo.mjs");
+  const { connect, DOWNLOADS, makeApp, repository, runScans, setUp } = await import("../../../edge/tests/madeuphost.mjs");
+  const { runLearn } = await import("../../../edge/src/learn.js");
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const run = async (broken) => {
+    const w = await setUp();
+    await makeApp(w);
+    w.host.repositories[11] = [repository("ada/shop")];
+    const repo = w.host.repo("ada/shop");
+    repo.sbom = null;
+    Object.assign(repo.files, API_FILES);
+    w.p.context.settings = { ...w.p.context.settings, SEAM_LEARN: "1", SEAM_TICK_SECRET: SECRET };
+    await connect(w);
+    await runScans(w);
+    // the archive comes slowly: four chunks, 100 ms apart, 400 ms for each read
+    const slow = async (address, init) => {
+      const reply = await w.p.context.fetch(address, init);
+      if (!address.startsWith(DOWNLOADS) || reply.status !== 200) return reply;
+      const bytes = Buffer.from(await reply.arrayBuffer());
+      const size = Math.ceil(bytes.length / 4);
+      let sent = 0;
+      return new Response(new ReadableStream({ async pull(controller) {
+        await sleep(100);
+        controller.enqueue(bytes.subarray(sent, sent + size));
+        sent += size;
+        if (sent >= bytes.length) controller.close();
+      } }), { status: 200, headers: { "content-type": "application/x-gzip" } });
+    };
+    const holds = [];
+    let since = 0;
+    const serve = makeServer({
+      storage: w.p.storage,
+      env: w.p.context.settings,
+      clock: () => w.p.state.now,
+      fetcher: slow,
+      take: () => void (since = performance.now()),
+      give: () => void holds.push(performance.now() - since),
+      alarm: async (ctx) => void (await runLearn(broken ? { ...ctx, away: undefined } : ctx)),
+    });
+    const began = performance.now();
+    assert.equal((await serve("POST", at(TICK_PATH), { [TICK_HEADER]: SECRET })).status, 200);
+    const rows = w.p.storage.all("SELECT step FROM repo_graph");
+    return { longest: Math.max(...holds), total: performance.now() - began, steps: rows.map((one) => one.step).join(), holds: holds.length };
+  };
+  const bad = await run(true);
+  assert.equal(bad.steps, "done");
+  assert.ok(bad.longest >= 400, `${bad.longest} ms: a read under the turn holds the lock for all of it`);
+  const good = await run(false);
+  console.log(`F5 measured: the longest hold of the database lock was ${good.longest.toFixed(0)} ms over ${good.holds} holds, in a tick of ${good.total.toFixed(0)} ms (two archive reads of 400 ms each); without away it was ${bad.longest.toFixed(0)} ms`);
+  assert.equal(good.steps, "done");
+  assert.ok(good.total >= 800, "the archive was read slowly, twice");
+  assert.ok(good.longest < bad.longest / 2, `${good.longest} ms against ${bad.longest} ms`); // relative to the same machine's broken run, so that a slow machine does not fail it
+});
+
+test("3.2: Learn gets its own Converse (the region of its integration) on a request and in the tick, with the turn let go while it waits; the first integration's is another", async () => {
+  let locked = 0;
+  const held = [];
+  const calls = [];
+  const serve = makeServer({
+    storage: openNode(),
+    env: { ...ENV, LEARN_BEDROCK_REGION: "eu-west-1", LEARN_BEDROCK_MODEL_ID: "eu.amazon.nova-2-lite-v1:0" },
+    take: () => void locked++,
+    give: () => void locked--,
+    converse: async () => void calls.push("explain"),
+    learnConverse: async (input) => (held.push(locked), calls.push("learn"), { asked: input.modelId }),
+    handle: async (request, context) => {
+      assert.notEqual(context.converseLearn, context.converse);
+      assert.deepEqual(await context.converseLearn({ modelId: "m" }), { asked: "m" });
+      assert.equal(context.settings.LEARN_BEDROCK_REGION, "eu-west-1");
+      return new Response("ok");
+    },
+    alarm: async (ctx) => void (await ctx.converse({ modelId: "t" })),
+  });
+  assert.equal((await serve("GET", at("/"), {})).status, 200);
+  assert.equal((await serve("POST", at(TICK_PATH), { [TICK_HEADER]: SECRET })).status, 200);
+  assert.deepEqual(calls, ["learn", "learn"]);
+  assert.deepEqual(held, [0, 0], "no lock is held while the call waits");
+});

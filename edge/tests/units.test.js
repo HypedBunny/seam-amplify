@@ -202,7 +202,7 @@ test("a picture's bytes are the same from the runtime's own decoder and from the
     assert.ok(Buffer.from(fromBase64(PICTURES[name], null)).equals(file), name);
     assert.ok(Buffer.from(fromBase64(PICTURES[name], native)).equals(file), name);
   }
-  assert.deepEqual(Object.keys(PICTURES).sort(), ["icon-256.png", "icon-32.png", "seam-mark.png"]);
+  assert.deepEqual(Object.keys(PICTURES).sort(), ["icon-256.png", "icon-32.png", "schibsted-grotesk.woff2", "seam-mark.png"]);
 });
 
 // --- The Plan's sums, and the relay key of a reviewer.

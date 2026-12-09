@@ -168,6 +168,14 @@ export default {
     "quote": "path"
    }
   ],
+  "branches": [
+   "https://api.github.com/repos/",
+   {
+    "field": "repository",
+    "quote": "raw"
+   },
+   "/branches"
+  ],
   "refs": [
    "https://api.github.com/repos/",
    {
@@ -195,6 +203,31 @@ export default {
     "quote": "raw"
    },
    "/pulls"
+  ],
+  "pull": [
+   "https://api.github.com/repos/",
+   {
+    "field": "repository",
+    "quote": "raw"
+   },
+   "/pulls/",
+   {
+    "field": "number",
+    "quote": "raw"
+   }
+  ],
+  "pullMerge": [
+   "https://api.github.com/repos/",
+   {
+    "field": "repository",
+    "quote": "raw"
+   },
+   "/pulls/",
+   {
+    "field": "number",
+    "quote": "raw"
+   },
+   "/merge"
   ],
   "pullPage": [
    "https://github.com/",
@@ -272,9 +305,26 @@ export default {
    },
    "/git/trees"
   ],
+  "tarball": [
+   "https://api.github.com/repos/",
+   {
+    "field": "repository",
+    "quote": "raw"
+   },
+   "/tarball/",
+   {
+    "field": "ref",
+    "quote": "path"
+   }
+  ],
   "changeRead": {
    "metadata": "read",
    "contents": "read"
+  },
+  "branchRead": {
+   "metadata": "read",
+   "contents": "read",
+   "pull_requests": "read"
   },
   "lock": {
    "metadata": "read",
@@ -307,13 +357,13 @@ export default {
   },
   "plain": {
    "metadata": "See the names of the repositories you pick, whether they are private, and their main branch.",
-   "contents": "Read the code of those repositories and what they are built from. When you ask, add a fix on a branch of its own, never on your main branch: you decide what is merged.",
+   "contents": "Read the code of those repositories and what they are built from. When you ask, add a fix on its own branch. Merge it only when an owner or admin presses Approve and merge.",
    "issues": "Open an issue in a repository when you ask it to, to record a problem it found.",
-   "pull_requests": "When you ask, propose a fix as a pull request, for a person to review and merge. Seam never merges.",
+   "pull_requests": "When you ask, propose a fix as a pull request. Seam merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
    "vulnerability_alerts": "Read the dependency alerts that the host already keeps for those repositories.",
    "secret_scanning_alerts": "Read the host's alerts about passwords and keys left in the code: the kind and the file, never the secret itself."
   },
-  "never": "It cannot change your settings, your members, your workflows or your secrets, and it never writes to your main branch.",
+  "never": "It cannot change your settings, your members, your workflows or your secrets. Seam merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
   "scan": {
    "metadata": "read",
    "contents": "read",
@@ -329,12 +379,17 @@ export default {
    "contents": "write",
    "pull_requests": "write"
   },
+  "merge": {
+   "metadata": "read",
+   "contents": "write",
+   "pull_requests": "write"
+  },
   "branchPrefix": "seam/",
   "events": [],
   "manifest": {
    "name": "QQNAMEQQ",
    "url": "QQORIGINQQ",
-   "description": "Finds security threats in the technologies your systems use, every day, and files them as issues when you ask. Reads code; writes issues, and fix branches of its own with a pull request, when the founder asks.",
+   "description": "Finds security threats in the technologies your systems use, every day, and files them as issues when you ask. Reads code; writes issues, and fix branches of its own with a pull request, when the founder asks. Merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
    "public": true,
    "hook_attributes": {
     "url": "QQORIGINQQ/",

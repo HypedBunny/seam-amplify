@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MODEL, REPOSITORY_APP } from "../src/facts.js";
+import { MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
 import { escape } from "../src/html.js";
 import { DRAFT_OF } from "../src/pages-legal.js";
 import { MIGRATIONS } from "../src/storage.js";
@@ -16,6 +16,7 @@ import { readLegal } from "../src/views.js";
 import { Fields } from "../src/py.js";
 import { connect, makeApp, runScans, setUp } from "./madeuphost.mjs";
 import { changeReady } from "./madeupagents.mjs";
+import { world } from "./fixworld.mjs";
 import { browser, plane, SETTINGS } from "./plane.mjs";
 
 const form = (values) => new Fields(Object.entries(values));
@@ -123,7 +124,7 @@ test("the policy names the e-mail address only where a person may give one; brea
 test("where a person connects, the two texts are one click away", async () => {
   const w = await setUp();
   await makeApp(w);
-  const page = (await w.ada.get("/systems/")).text;
+  const page = (await w.ada.get("/systems/add")).text; // the connect step
   assert.ok(page.includes('By connecting, you agree to Seam&#x27;s <a href="/terms">terms of use</a> and its <a href="/privacy">privacy policy</a>.') || page.includes('By connecting, you agree to Seam\'s <a href="/terms">terms of use</a> and its <a href="/privacy">privacy policy</a>.'));
 });
 
@@ -131,7 +132,7 @@ test("SEAM-JOBS-1, slices 1 and 2: the terms say that Seam opens a pull request 
   const w = await setUp();
   const terms = (await w.ada.get("/terms")).text;
   assert.ok(!terms.includes("It does not change your code for you today"));
-  assert.ok(terms.includes("When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam&#x27;s own that runs none of your code. It uses no AI model for that. A person reviews and merges it: Seam never merges, and you remain responsible for your system.") || terms.includes("When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam's own that runs none of your code. It uses no AI model for that. A person reviews and merges it: Seam never merges, and you remain responsible for your system."));
+  assert.ok(terms.includes("When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam&#x27;s own that runs none of your code. It uses no AI model for that. A person reviews it. " + MERGE_WORDS + " You remain responsible for your system.") || terms.includes("When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam's own that runs none of your code. It uses no AI model for that. A person reviews it. " + MERGE_WORDS + " You remain responsible for your system."));
   assert.ok(!terms.includes("Seam's own servers call no AI model.")); // slice 3: no longer true with the operator's AI key; the test below holds the new words
   const privacy = (await w.ada.get("/privacy")).text;
   for (const words of ["asking for a fix", "and of each pull request it opened for you, with the package and the two versions it moved", "for the issues and pull requests you ask Seam to make", "may write a branch and a pull request, for one hour, uses it at once, and throws it away", "its results, its fixes, its changes and its open questions at once", "a private repository of the operator of this Seam", "that may read and write its files but not open a pull request", "the job ends the pass when it is done"]) assert.ok(privacy.includes(words), words);
@@ -146,8 +147,8 @@ test("SEAM-JOBS-1, slices 1 and 2: the terms say that Seam opens a pull request 
 // without it, names the provider through facts.js, and says of a change only what the job table keeps.
 const AI = MODEL.agents;
 const CHANGE_TERMS = [
-  `When this Seam's operator has switched it on, the owner of a system can also ask for a change in their own words. An AI agent of ${AI.provider} makes the change, and Seam opens it as a pull request. An AI agent can be wrong: Seam checks only which files it changed, not whether the change is right or safe. A person reviews, tests and merges it: Seam never merges.`,
-  `Seam's daily look, the issues it files and "Fix this" use no AI model. "Ask for a change" uses an AI model of ${AI.provider}, with the account of this Seam's operator and at the operator's cost, never yours: at most $3.00 a change. It works only when the operator has switched it on.`,
+  `When this Seam's operator has switched it on, the owner of a system can also ask for a change in their own words. An AI agent of ${AI.provider} makes the change, and Seam opens it as a pull request. An AI agent can be wrong: Seam checks only which files it changed, not whether the change is right or safe. A person reviews and tests it. ${MERGE_WORDS}`,
+  `Seam's daily look, the issues it files and "Fix this" use no AI model. "Ask for a change" uses an AI model of ${AI.provider}, with the account of this Seam's operator and at the operator's cost, never yours: at most $3.00 a change, and each owner may ask for at most 2 changes in a calendar month. It works only when the operator has switched it on.`,
 ];
 const CHANGE_PRIVACY = [
   "filing an issue, asking for a fix, asking for a change, inviting someone.",
@@ -157,6 +158,18 @@ const CHANGE_PRIVACY = [
   `Of a change, Seam keeps only what it cost, because that counts against this Seam's AI budget, and the number ${AI.provider} gave the job, until Seam has deleted the job's copy there, within minutes.`,
   `for reading only, for one hour, and gives it to the sandbox at ${AI.provider} to copy the code. Nothing in the sandbox can write to your repository: Seam itself writes the change on a branch of its own and opens the pull request, with the pass of a fix. The key of this Seam's operator at ${AI.provider} is kept as a secret of Seam's hosting, and is never shown or written to a log.`,
 ];
+
+// The page's own body (the element of class sx-body, a div or a main), without the shell around it.
+function bodyOf(page) {
+  const open = /<(div|main) class="sx-body[^"]*">/.exec(page);
+  if (open === null) return page;
+  let depth = 0;
+  for (const tag of page.slice(open.index).matchAll(new RegExp(`<(/?)${open[1]}\\b[^>]*>`, "g"))) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return page.slice(open.index, open.index + tag.index + tag[0].length);
+  }
+  return page;
+}
 
 test("SEAM-JOBS-1, slice 3: the terms and the policy name the AI provider, say what a change sends and keeps, and are the same with the AI key and without it", async () => {
   const off = await setUp();
@@ -169,14 +182,14 @@ test("SEAM-JOBS-1, slice 3: the terms and the policy name the AI provider, say w
     const privacy = (await who.get("/privacy")).text;
     for (const words of CHANGE_TERMS) assert.ok(terms.includes(words), `${state}: ${words.slice(0, 60)}`);
     for (const words of CHANGE_PRIVACY) assert.ok(privacy.includes(words), `${state}: ${words.slice(0, 60)}`);
-    pages[state] = [terms, privacy].map((page) => page.replace(/<input type="hidden"[^>]*>/g, ""));
+    pages[state] = [terms, privacy].map((page) => bodyOf(page).replace(/<input type="hidden"[^>]*>/g, "")); // the page's own text: the shell around it differs with the application
   }
   assert.deepEqual(pages.on, pages.off); // one text for both states of the switch
   // what the policy says a change keeps, is what the job table keeps of it
   await on.press();
   await on.alarm();
   const done = on.job();
-  assert.deepEqual(JSON.parse(done.detail), { issue: on.w.host.issued[0].number });
+  assert.deepEqual(JSON.parse(done.detail), { issue: on.w.host.issued[0].number, head: "commit-made-1", base: "main" });
   assert.ok(done.pr_number > 0 && done.cost === 42 && done.session !== "");
   await on.w.ada.post(`/systems/${on.system.id}/settings/remove`, { sure: "yes" });
   const kept = on.job();
@@ -197,4 +210,60 @@ test("SEAM-AMPLIFY-1: the policy names the host Seam runs on, AWS in Ireland, an
   const without = (await browser(await plane()).get("/privacy")).text;
   assert.doesNotMatch(without, /Cloudflare/);
   assert.match(without, /Amazon Web Services/);
+});
+
+// SEAM-LEARN-1, slice 3 (3.6): what Learn keeps and sends is in the policy only when Learn is on, and Nova 2 Lite is named only when its model is set.
+test("3.6: the policy says Learn keeps the names and paths of the files, never the code, and names Nova 2 Lite for Learn only when Learn is on and its model is set; break: off, it says nothing of Learn", async () => {
+  const LEARN = { LEARN_BEDROCK_REGION: "eu-west-1", LEARN_BEDROCK_MODEL_ID: "eu.amazon.nova-2-lite-v1:0" };
+  const read = async (settings) => (await browser(await plane({ settings: { ...SETTINGS, ...settings } })).get("/privacy")).text.replaceAll("&#x27;", "'");
+  const both = await read({ SEAM_LEARN: "1", ...LEARN });
+  assert.match(both, /the names and paths of the system's files, never its code/);
+  assert.match(both, /the first 1,500 characters of each repository's README/);
+  assert.match(both, /<b>Amazon Bedrock<\/b>, for Learn: once for each system that learns/);
+  assert.match(both, /Amazon Nova 2 Lite answers from AWS's regions in the European Union/);
+  assert.match(both, /never the value of a setting/);
+  assert.match(both, /the names and line numbers that Seam read in each file/); // slice 4: the facts that an update starts from
+  assert.match(both, /only in a pull request, as the file <code>\.seam\/graph\.json<\/code>: names, paths and counts, no code\. Seam merges only/);
+  assert.ok(both.includes(MERGE_WORDS));
+  const switchOnly = await read({ SEAM_LEARN: "1" });
+  assert.match(switchOnly, /the names and paths of the system's files, never its code/);
+  assert.doesNotMatch(switchOnly, /Nova 2 Lite|for Learn: once/, "no model is set: Seam sends nothing to one for Learn");
+  const modelOnly = await read(LEARN);
+  assert.doesNotMatch(modelOnly, /names and paths of the system's files|Nova 2 Lite|Learn|graph\.json/, "Learn is off: the policy is as it was");
+  assert.doesNotMatch(await read({}), /Learn/);
+});
+
+// SEAM-FIXES-2: the promise is one sentence everywhere. "Seam never merges" is gone from every page and from the pull request's text;
+// each says when Seam merges. A page that kept the old promise would be a lie told to a founder.
+test("SEAM-FIXES-2: Seam merges only when an owner or admin presses Approve and merge, on the terms, the policy, the pages and the pull request", async () => {
+  const x = await world();
+  await x.approve("Update 2 parts to close 2 problems (requirements.txt)");
+  await x.approve("Move django to a new major version").catch(() => null); // a second job is refused while one runs: no matter
+  const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  const pages = {
+    landing: (await browser(await plane({ settings: { ...SETTINGS, SEAM_LANDING: "1" } })).get("/")).text, // the landing page is a switch (SEAM_LANDING=1)
+    terms: (await x.w.ada.get("/terms")).text,
+    privacy: (await x.w.ada.get("/privacy")).text,
+    howSeamWorks: (await x.w.ada.get("/how-seam-works")).text,
+    systems: (await x.w.ada.get("/systems/")).text,
+    home: await x.page(),
+    approve: (await x.w.ada.get(`/systems/${x.system.id}/jobs/${x.jobs()[0].id}/approve`)).text, // the screen where Approve and merge is decided
+    change: (await x.w.ada.get(`/systems/${x.system.id}/change`)).text,
+    settings: (await x.w.ada.get(`/systems/${x.system.id}/settings`)).text,
+  };
+  for (const [name, page] of Object.entries(pages)) assert.doesNotMatch(unescape(page), /never merges?|does not merge|merges nothing on its own|never writes? to (a|your) main branch/i, name);
+  assert.ok(pages.terms.includes(MERGE_WORDS), "terms");
+  assert.ok(unescape(pages.landing).includes(MERGE_WORDS), "landing");
+  assert.ok(unescape(pages.howSeamWorks).includes("Nothing changes until an owner or admin presses Approve and merge"), "how Seam works");
+  assert.ok(unescape(pages.approve).includes(MERGE_WORDS), "the screen of Approve and merge");
+  assert.ok(pages.privacy.includes("who approved the merge and when") && pages.privacy.includes("Approve and merge"), "privacy");
+  assert.ok(REPOSITORY_APP.plain.pull_requests.includes(MERGE_WORDS)); // the promise panel's own sentence, from the manifest's table
+  assert.ok(unescape(pages.systems).includes(REPOSITORY_APP.plain.pull_requests) || unescape((await x.w.ada.get("/systems/add")).text).includes(REPOSITORY_APP.plain.pull_requests));
+  for (const pull of x.w.host.pulls) {
+    assert.ok(pull.body.includes(MERGE_WORDS), "the pull request");
+    assert.doesNotMatch(pull.body, /never merges/i);
+  }
+  assert.ok(x.w.host.pulls.length >= 1);
+  assert.match("Seam never merges. A person reviews it.", /never merges?|does not merge|merges nothing on its own/i);
+  assert.match("Seam never writes to your main branch.", /never writes? to (a|your) main branch/i); // break: the second old promise // break: the old promise is what the test above would find
 });

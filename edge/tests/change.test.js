@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alarmSteps, ALARM_STEPS } from "../src/durable.js";
-import { HOST, MODEL, REPOSITORY_APP } from "../src/facts.js";
-import { ALL_USED, AGENT_BUSY, OPERATOR_ONLY, CAP_WORDS, changeDue, endBrief, STEP_WORDS, CHANGE_OFF, CHANGE_ON_IT, checkResult, CLONE_WORDS, DAY_MS, DAY_USED, DECLINED_WORDS, KEY_WORDS, LATE_WORDS, BUSY_WORDS } from "../src/jobs.js";
+import { HOST, MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
+import { ALL_USED, AGENT_BUSY, changesUsed, PERSON_CHANGES, CAP_WORDS, changeDue, endBrief, STEP_WORDS, CHANGE_OFF, CHANGE_ON_IT, checkResult, CLONE_WORDS, DAY_MS, DAY_USED, DECLINED_WORDS, KEY_WORDS, LATE_WORDS, BUSY_WORDS } from "../src/jobs.js";
 import { AI_KEY, changeReady } from "./madeupagents.mjs";
 import { WORKFLOWS } from "./madeuphost.mjs";
 
@@ -41,7 +41,8 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   const page = unescape(await r.page());
   assert.ok(page.includes(">Ask for a change</button>"));
   assert.ok(page.includes(`I agree that Seam sends this repository's code and my request to ${AI.provider}, which makes the change. It keeps them until Seam deletes them, 7 days after the job ends.`));
-  assert.ok(page.includes("One change costs this Seam's operator at most $3.00. Spent on changes today: $0.00 of $12.00. In all: $0.00 of $45.00."));
+  assert.ok(page.includes("The operator of this Seam pays. One change costs at most $3.00."));
+  assert.ok(page.includes("Today: $0.00 of $5.00. In all: $0.00 of $10.00."));
   // the box not ticked: nothing is sent
   const before = r.agents.calls.length;
   await r.press("Add a SECURITY.md", "");
@@ -87,9 +88,9 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   assert.ok(!pull.body.includes("$0.42")); // the cost is Seam's to show, not the pull request's
   assert.ok(!pull.body.includes("The main branch moved"));
   await sees(r, `Pull request #${pull.number} on`);
-  await sees(r, "It cost $0.42.");
-  await sees(r, "Spent on changes today: $0.42 of $12.00. In all: $0.42 of $45.00.");
-  assert.deepEqual(JSON.parse(job.detail), { issue: issue.number }); // the request's text is dropped when the job ends, as the privacy policy says
+  await sees(r, "$0.42");
+  await sees(r, "Today: $0.42 of $5.00. In all: $0.42 of $10.00.");
+  assert.deepEqual(JSON.parse(job.detail), { issue: issue.number, head: "commit-made-1", base: "main" }); // SEAM-FIXES-2: Seam also keeps the commit it wrote and the branch it targets, for Approve and merge; the request's text is dropped when the job ends, as the privacy policy says
   // a second change: the environment and the agent are not made again
   await r.press("Add a CODE_OF_CONDUCT.md for @everyone");
   await r.alarm();
@@ -100,7 +101,7 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   const said = "Add a CODE_OF_CONDUCT.md for @" + String.fromCharCode(0x2060) + "everyone";
   assert.equal(r.w.host.issued.at(-1).title, `Seam: a change asked: ${said}`);
   assert.equal(r.w.host.pulls[1].title, `Seam: ${said}`);
-  await sees(r, "Spent on changes today: $0.84 of $12.00.");
+  await sees(r, "Today: $0.84 of $5.00.");
 });
 
 test("a changed definition makes a new version of the same agent, never a second agent", async () => {
@@ -120,22 +121,22 @@ test("break: each cap refuses a job before any call to the provider", async () =
   const system = r.system.id;
   const person = r.w.p.storage.one("SELECT id FROM person WHERE login = 'ada'").id;
   const old = (cost, asked) => r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', ?, ?, ?, 'done', '{}', ?)", system, `change:old:${asked}`, person, asked, cost);
-  // the day: 10 dollars spent today, and a job's cap of 3 would pass 12
-  old(1000, r.w.p.state.now);
+  // the day: 3 dollars spent today, and a job's cap of 3 would pass the day's 5
+  old(300, r.w.p.state.now);
   let calls = r.agents.calls.length;
   await r.press();
   assert.equal(r.agents.calls.length, calls);
   await sees(r, DAY_USED);
-  // all: 43 dollars on other days, and 3 more would pass 45
+  // all: 8 dollars on other days, and 3 more would pass the 10 in all
   r.w.p.storage.run("DELETE FROM job");
-  old(4300, r.w.p.state.now - 3 * DAY_MS);
+  old(800, r.w.p.state.now - 3 * DAY_MS);
   await r.press();
   assert.equal(r.agents.calls.length, calls);
   await sees(r, ALL_USED);
   // one change job at a time for the whole Seam (the index job_one_agent), and one active job of a system
   r.w.p.storage.run("DELETE FROM job");
   const other = r.w.p.storage.one("SELECT id FROM system WHERE id != ? LIMIT 1", system).id;
-  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', 'change:other', ?, ?, 'running', '{}', 300)", other, person, r.w.p.state.now);
+  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', 'change:other', ?, ?, 'running', '{}', 0)", other, person, r.w.p.state.now);
   await r.press();
   assert.equal(r.agents.calls.length, calls);
   await sees(r, AGENT_BUSY);
@@ -147,7 +148,7 @@ test("break: each cap refuses a job before any call to the provider", async () =
   // break: without the index, two change jobs of the Seam run at once
   r.w.p.storage.run("DELETE FROM job");
   r.w.p.storage.run("DROP INDEX job_one_agent");
-  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', 'change:other', ?, ?, 'running', '{}', 300)", other, person, r.w.p.state.now);
+  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', 'change:other', ?, ?, 'running', '{}', 0)", other, person, r.w.p.state.now);
   await r.press();
   assert.equal(r.w.p.storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change' AND state = 'running'").n, 2);
   calls = 0;
@@ -198,7 +199,7 @@ for (const [behaviour, words, extra] of [
     assert.equal(r.job().cost, 42);
     nothingLeft(r);
     await sees(r, words.replace(/ It said:$/, "")); // SEAM-UX-3: the agent's own words fold under this sentence
-    await sees(r, "It cost $0.42.");
+    await sees(r, "$0.42");
   });
 }
 
@@ -297,6 +298,7 @@ test("break: an answer of another shape never spins the alarm or holds the slot:
   await r.alarm();
   assert.deepEqual([r.job().state, r.job().said, r.job().cost], ["failed", STEP_WORDS, 300]); // the reserve: the provider's cost was never read
   nothingLeft(r);
+  r.w.p.storage.run("UPDATE job SET asked = asked - ? WHERE kind = 'change'", 2 * DAY_MS); // the reserve of that job was today's: the day's cap of 5 dollars would refuse the next one
   await r.press("Add a CONTRIBUTING.md"); // the slot is free
   assert.equal(r.job().step, "working");
   // the deletion at the provider: any error moves it a minute on
@@ -324,7 +326,7 @@ const unsaid = (text) => text.replaceAll("&#x27;", "'").replaceAll("&quot;", '"'
 test("fix 1: the issue promises no pull request, and a change with one gets no comment and a note with its cost, not free", async () => {
   const r = await changeReady();
   await r.press();
-  assert.ok(r.w.host.issued[0].body.includes("Seam is making it with an AI agent. If the change succeeds, Seam opens a pull request that closes this issue. If it does not, Seam says so in a comment here. A person reviews and merges: Seam never merges."));
+  assert.ok(r.w.host.issued[0].body.includes("Seam is making it with an AI agent. If the change succeeds, Seam opens a pull request that closes this issue. If it does not, Seam says so in a comment here. A person reviews it. " + MERGE_WORDS));
   assert.ok(!r.w.host.issued[0].body.includes("will open a pull request"));
   await r.alarm();
   assert.equal(r.job().state, "done");
@@ -403,23 +405,75 @@ test("fix 1: no comment without an issue or for a removed system; a failed comme
   assert.equal(v.w.p.storage.all("SELECT what FROM event WHERE what LIKE 'The change asked%was not made%'").length, 0);
 });
 
-test("on a Seam anyone may sign in to, only the operator may ask for a change; break: the operator still can", async () => {
+// F8 (the owner's decision of 2026-12-09): each owner may ask for PERSON_CHANGES changes in a calendar month, counted for the person
+// across all their systems; the caps of the whole Seam still bind everyone. This replaces "only the operator may ask".
+const USED = "You have used this month's 2 changes. They start again on the 1st.";
+const jobOf = (r, person, system, cost, asked, state = "done") => r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, cost) VALUES (?, 'change', ?, ?, ?, ?, '{}', ?)", system, `change:old:${asked}:${cost}:${person}`, person, asked, state, cost);
+const personId = (r, login) => r.w.p.storage.one("SELECT id FROM person WHERE login = ?", login).id;
+
+test("F8: on a Seam that anyone may sign in to, an owner who is not the operator may ask; the page says N of 2 this month beside the button", async () => {
   const r = await changeReady();
-  const ada = r.w.p.storage.one("SELECT host_id FROM person WHERE login = 'ada'").host_id;
-  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada owns the system but is not the operator
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada owns the system and is not the operator
   const page = unescape(await r.page());
-  assert.ok(page.includes(OPERATOR_ONLY));
-  assert.ok(!page.includes(">Ask for a change</button>"));
-  const [host, agents] = [r.w.host.calls.length, r.agents.calls.length];
+  assert.ok(page.includes(">Ask for a change</button>") && page.includes("0 of 2 this month") && !page.includes("only its operator"));
   await r.press();
-  await r.alarm();
-  assert.equal(r.w.host.calls.length, host, "nothing reaches the Git host");
-  assert.equal(r.agents.calls.length, agents, "nothing reaches the AI provider");
-  assert.equal(r.job(), null);
-  await sees(r, OPERATOR_ONLY);
-  // the operator: the first account on the list
-  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_ALLOWED_ACCOUNTS: `${ada},999999999` };
-  assert.ok(unescape(await r.page()).includes(">Ask for a change</button>"));
+  assert.equal(r.job().state, "running");
+  assert.ok(unescape(await r.page()).includes("A change is running"));
+  assert.ok(PERSON_CHANGES === 2);
+});
+
+test("F8: the third change of a month is refused in words (the operator's contact when it is set), nothing reaches the provider; the 1st starts again; another person is not touched", async () => {
+  const r = await changeReady();
+  const ada = personId(r, "ada");
+  const now = r.w.p.state.now;
+  jobOf(r, ada, r.system.id, 42, now - 1000);
+  assert.ok(unescape(await r.page()).includes("1 of 2 this month"));
+  jobOf(r, ada, r.system.id, 7, now - 500, "failed"); // ended without a pull request, but it cost money: it counts
+  const calls = r.agents.calls.length;
   await r.press();
-  assert.notEqual(r.job(), null);
+  assert.equal(r.agents.calls.length, calls);
+  assert.equal(r.w.p.storage.all("SELECT * FROM job WHERE kind = 'change' AND state = 'running'").length, 0);
+  let page = unescape(await r.page());
+  assert.ok(page.includes(USED) && !page.includes(">Ask for a change</button>") && !page.includes("To get more now"));
+  await r.w.ada.post("/operator/legal", { name: "Acme", contact: "help@acme.example", law: "The law of Utopia" });
+  assert.ok(unescape(await r.page()).includes(`${USED} To get more now, contact Acme at help@acme.example.`));
+  await r.press();
+  await sees(r, `${USED} To get more now, contact Acme at help@acme.example.`);
+  assert.equal(r.agents.calls.length, calls);
+  // the person's count crosses systems: a change in another system of the same person counted too (break: counted by system)
+  r.w.p.storage.run("DELETE FROM job");
+  const other = r.w.p.storage.one("INSERT INTO system (name, repository, branch, pairing, pairing_digest, created, via, installation_id) VALUES ('Other', 'ada/other', 'main', 'p', 'dd', 1, 'app', '11') RETURNING id").id;
+  jobOf(r, ada, other, 30, now - 2000);
+  jobOf(r, ada, other, 30, now - 1000);
+  await r.press();
+  assert.equal(r.agents.calls.length, calls, "two changes in another system use up this person's two");
+  // another person has their own two: the count is of the person, not of the Seam
+  jobOf(r, personId(r, "ben"), other, 30, now - 1000);
+  jobOf(r, personId(r, "ben"), other, 30, now - 900);
+  assert.deepEqual([changesUsed(r.w.p.storage, ada, now), changesUsed(r.w.p.storage, personId(r, "ben"), now)], [2, 2]);
+  // the 1st: the changes of last month do not count, so the same person may ask again
+  r.w.p.storage.run("DELETE FROM job");
+  const first = now - (now % DAY_MS) - new Date(now).getUTCDate() * DAY_MS + DAY_MS; // the 1st of this month, at 00:00 UTC
+  assert.equal(new Date(first).getUTCDate(), 1);
+  jobOf(r, ada, other, 30, first - 2000);
+  jobOf(r, ada, other, 30, first - 1000);
+  await r.press();
+  assert.equal(r.job().state, "running");
+});
+
+test("F8: a job that ended having cost nothing does not count; the caps of the whole Seam still refuse everyone with their own words", async () => {
+  const r = await changeReady();
+  const ada = personId(r, "ada");
+  const now = r.w.p.state.now;
+  for (let at = 0; at < 3; at++) jobOf(r, ada, r.system.id, 0, now - 1000 - at, "failed"); // the key refused, the provider not reached, a request declined: no spend
+  assert.ok(unescape(await r.page()).includes("0 of 2 this month"));
+  await r.press();
+  assert.equal(r.job().state, "running");
+  // the Seam's $10 in all is used up on other days: refused with the existing words, though this person has used 1 of 2
+  r.w.p.storage.run("DELETE FROM job");
+  jobOf(r, personId(r, "ben"), r.system.id, 900, now - 3 * DAY_MS);
+  const calls = r.agents.calls.length;
+  await r.press();
+  assert.equal(r.agents.calls.length, calls);
+  await sees(r, ALL_USED);
 });

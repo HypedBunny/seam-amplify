@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { MERGE_WORDS } from "../src/facts.js";
 import { FILM } from "../src/pages-landing.js";
 import { allowed, readSettings } from "../src/settings.js";
 import { browser, plane, SETTINGS, signedIn } from "./plane.mjs";
@@ -25,13 +26,19 @@ test("the landing page says what Seam is, has its two doors at the top, the ad w
   const page = await browser(p).get("/");
   assert.equal(page.status, 200);
   const text = page.text;
-  assert.match(text, /<h1 id="ln-title">Keep it running\. Make it new\.<\/h1>/);
+  assert.match(text, /<h1 id="ln-title">Your software, looked after\.<\/h1>/);
+  assert.match(text, /Seam finds what is unsafe, prepares the fix, and waits for your yes\./);
+  assert.doesNotMatch(text.replace(/<head>[\s\S]*<\/head>/, ""), /free|read-only|keeps none of your code|never merges|never writes/i); // a merge is a write, and the AI provider keeps the code for 7 days
   const top = text.slice(text.indexOf('<header class="ln-top">'), text.indexOf("</header>"));
-  assert.match(top, /<a class="ln-btn ln-btn-quiet" href="\/demo">Demo<\/a><a class="ln-btn ln-btn-primary" href="\/try">Try it yourself now<\/a>/);
+  assert.match(top, /<a class="sx-btn ln-quiet" href="\/demo">Demo<\/a><a class="sx-btn sx-btn-primary" href="\/try">Try it yourself now<\/a>/);
   assert.ok(text.includes(`<source src="${FILM.video}" type="video/mp4">`));
   assert.ok(text.includes(`poster="${FILM.poster}"`)); // the ad's captions are in its picture
-  assert.equal(text.match(/Live now/g).length, 2);
-  assert.equal(text.match(/Coming next/g).length, 2);
+  // the four stages in one line, as the product's left column marks them: two live (no tag), one being built, one coming next
+  assert.deepEqual([...text.matchAll(/<li class="ln-stage is-(\w+)">([^<]+)/g)].map((m) => [m[1], m[2].trim()]), [["live", "Check"], ["live", "Fix and change"], ["building", "Learn the application"], ["next", "Look after it"]]);
+  assert.deepEqual([...text.matchAll(/<span class="ln-tag">([^<]+)<\/span>/g)].map((m) => m[1]), ["Being built", "Coming next"]);
+  assert.ok(text.includes("You press Approve and merge.") && text.includes(MERGE_WORDS)); // the promise of the merge, in the words of every page
+  assert.ok(text.indexOf("<video") > text.indexOf("Need a change? Ask in your own words.")); // the film is lower down
+  assert.doesNotMatch(text, /safety net/); // Learn is the graph and the model of the system, not a net of tests
   assert.equal(text.match(/<h1[ >]/g).length, 1);
   const levels = [...text.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
   for (let at = 1; at < levels.length; at++) assert.ok(levels[at] <= levels[at - 1] + 1, `h${levels[at - 1]} then h${levels[at]}`);

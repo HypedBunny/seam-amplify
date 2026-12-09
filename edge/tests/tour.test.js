@@ -29,7 +29,7 @@ async function ready() {
 
 test("the six steps each name a real element and say it in one or two plain sentences", () => {
   assert.equal(TOUR.length, 6);
-  assert.deepEqual(TOUR.map((step) => step.title), ["Welcome to Seam", "Connect your repositories", "The look and its number", "What to do first", "Ask for a change", "History and Settings"]);
+  assert.deepEqual(TOUR.map((step) => step.title), ["Welcome to Seam", "Connect your repositories", "What needs you", "What to do first", "Ask for a change", "History and Settings"]);
   for (const step of TOUR) {
     assert.ok(step.target && step.places.length, step.title);
     const words = step.words(HOST);
@@ -128,6 +128,8 @@ function page({ at = 0, last = 5, here = [], have = [] }) {
       listeners: [],
       addEventListener: (type, fn) => one.listeners.push([type, fn]),
       scrollIntoView: () => seen.scrolled++,
+      getClientRects: () => ({ length: 1 }), // on the screen
+      visibility: "visible",
       focus: () => (seen.focused = one),
       click: () => (seen.clicked = one),
     };
@@ -166,7 +168,7 @@ function page({ at = 0, last = 5, here = [], have = [] }) {
   }
   seen.fetched = [];
   const fetch = (to, options) => seen.fetched.push([to, options]) && Promise.resolve();
-  vm.runInNewContext(SCRIPT, { window: { location: { hash: "" }, setTimeout: () => {}, history: {}, fetch, FormData, URLSearchParams }, document, navigator: {}, FormData, URLSearchParams });
+  vm.runInNewContext(SCRIPT, { window: { location: { hash: "" }, setTimeout: () => {}, history: {}, getComputedStyle: (el) => ({ visibility: el.visibility }), fetch, FormData, URLSearchParams }, document, navigator: {}, FormData, URLSearchParams });
   return { seen, tour, stepEls, buttons, targets };
 }
 

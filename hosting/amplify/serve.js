@@ -14,9 +14,10 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { alarmSteps, OLDER, randomBytes } from "../../edge/src/durable.js";
+import { ALARM_STEPS, alarmSteps, OLDER, randomBytes } from "../../edge/src/durable.js";
 import { handle as edgeHandle } from "../../edge/src/handle.js";
 import { changeDue, endLate, forgetChange, lockDue, stepChange } from "../../edge/src/jobs.js";
+import { runLearn } from "../../edge/src/learn.js";
 import { readSettings } from "../../edge/src/settings.js";
 import { resolve, ROUTES } from "../../edge/src/routes.js";
 import { migrate } from "../../edge/src/storage.js";
@@ -35,13 +36,19 @@ export const PLANE_ENV = [
   "SEAM_LANDING",
   "SEAM_OPEN_SIGN_IN",
   "SEAM_CONTACT_OPT_IN",
+  "SEAM_LEARN",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET",
   "TURNSTILE_HOSTNAMES",
   "BEDROCK_REGION",
   "BEDROCK_MODEL_ID",
+  "LEARN_BEDROCK_REGION",
+  "LEARN_BEDROCK_MODEL_ID",
 ];
 
+// The schedule's tick runs the alarm's steps and, after them, Learn (SEAM-LEARN-1): it needs node:zlib and web-tree-sitter,
+// which the old Worker front (edge/src/durable.js) must not load, so only this server adds it.
+export const TICK_STEPS = [...ALARM_STEPS, runLearn];
 export const TICK_PATH = "/internal/tick";
 export const TICK_HEADER = "seam-tick";
 
@@ -180,7 +187,7 @@ export function media(method, path, range, read = fromDisk) {
   return new Response(method === "HEAD" ? null : bytes.subarray(start, end + 1), { status, headers });
 }
 
-// Bedrock's Converse, for "Explain this finding" (edge/src/explain.js), through the Amplify Gen 3 Bedrock
+// Bedrock's Converse, for "Explain this finding" (edge/src/explain.js) and, with the region of the second integration, for Learn (edge/src/understand.js), through the Amplify Gen 3 Bedrock
 // integration: the deployment's role may call the one model the integration pins (aws-amplify skill,
 // integration-aws.md). The SDK finds that role's credentials itself. Loaded on the first press only.
 export function bedrockConverse(env = process.env) {
@@ -193,7 +200,7 @@ export function bedrockConverse(env = process.env) {
 }
 
 // `open` gives { storage, take, give }: the storage of storage.js's interface and the database lock.
-export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), converse = bedrockConverse(env), alarm = alarmSteps }) {
+export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), converse = bedrockConverse(env), learnConverse = bedrockConverse({ BEDROCK_REGION: env.LEARN_BEDROCK_REGION }), alarm = alarmSteps }) {
   const turn = new Turn(take, give);
   const memory = {};
   const settings = Object.freeze({ ...planeValues(env), SEAM_BEHIND_PROXY: "1" });
@@ -233,11 +240,12 @@ export function makeServer({ storage, take = () => {}, give = () => {}, env = pr
   async function steps(state, which = undefined) {
     let ctx;
     try {
-      ctx = { storage, settings: readSettings(settings), fetch: turnFetch(state), memory, now: clock(), random: randomBytes };
+      // `away` runs work with the turn let go, as an outbound call does (Learn's archive read and parse: edge/src/learn.js)
+      ctx = { storage, settings: readSettings(settings), fetch: turnFetch(state), away: turnFetch(state, (work) => work()), converse: turnFetch(state, learnConverse), memory, now: clock(), random: randomBytes };
     } catch {
       return; // not set up: nothing to step
     }
-    await alarm(ctx, which);
+    await alarm(ctx, which ?? TICK_STEPS);
   }
 
   return async function serve(method, url, incoming, body) {
@@ -257,7 +265,7 @@ export function makeServer({ storage, take = () => {}, give = () => {}, env = pr
         return new Response("Done.", { status: 200, headers: PLAIN });
       }
       const request = new Request(withSlash(url), { method, headers: forwardedHeaders(incoming), body: method === "GET" || method === "HEAD" ? undefined : body });
-      const answer = await handle(request, { storage, settings, clock, random: randomBytes, fetch: turnFetch(state), converse: turnFetch(state, converse), memory, wake: () => {} });
+      const answer = await handle(request, { storage, settings, clock, random: randomBytes, fetch: turnFetch(state), converse: turnFetch(state, converse), converseLearn: turnFetch(state, learnConverse), memory, wake: () => {} });
       if (jobDue()) await steps(state, REQUEST_STEPS); // the jobs' due steps, on this request's turn
       return answer;
     } finally {

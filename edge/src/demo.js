@@ -8,6 +8,7 @@
 // SEAM-AMPLIFY-1, JavaScript only: with SEAM_DEMO unset, nothing here is reached.
 
 import { DEMO_DATA } from "./demo-data.js";
+import { DEMO_MODEL } from "./demo-model.js";
 import { HOST } from "./facts.js";
 
 // Not a number, so no account of the Git host can ever have it (accounts are numbers).
@@ -16,7 +17,7 @@ export const DEMO_LOGIN = "demo-founder";
 export const DEMO_WORDS = `This is the demo, with made-up data. Sign in with ${HOST} to do this on your own repositories.`;
 // The data names the Git host as {HOST} (only runner/githost/ may name it); the name goes in here.
 const named = (text) => (typeof text === "string" ? text.replaceAll("{HOST}", HOST) : text);
-export const DEMO_PAGES = Object.freeze(["landing", "health", "static", "terms", "privacy", "how-seam-works", "after-sign-in", "systems", "home", "history", "settings", "ask-change"]);
+export const DEMO_PAGES = Object.freeze(["landing", "health", "static", "terms", "privacy", "how-seam-works", "after-sign-in", "systems", "home", "history", "settings", "ask-change", "model"]);
 // The demo system's pairing digest starts with this; a real one is a hex digest. scan.js leaves such a
 // system out of every look, so no step of the alarm ever starts on it.
 export const DEMO_DIGEST = "demo-";
@@ -39,9 +40,25 @@ function fill(storage, id, personId, end) {
   }
 }
 
+// SEAM-LEARN-1, slice 3 (3.5): with Learn on, the demo system has two repositories and a confirmed model of both (demo-model.js, written by
+// hand and checked by a test against the validator of Nova's answers). Made once; a demo made before gets it at its next visit.
+function ensureModel(storage, systemId, personId, end) {
+  if (storage.one("SELECT id FROM system_model WHERE system_id = ?", systemId) !== null) return;
+  const model = DEMO_MODEL;
+  for (const one of model.repositories) {
+    const row = storage.one("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?) RETURNING id", systemId, one.repository, one.branch, end - 2 * DAY);
+    storage.run("INSERT INTO repo_graph (system_id, system_repository_id, sha, built, step, cursor, graph, counts) VALUES (?, ?, 'abc1234', ?, 'done', '{}', ?, ?)", systemId, row.id, end - 60 * 1000, JSON.stringify(one.graph), JSON.stringify(one.counts));
+  }
+  const a = model.answer;
+  storage.run(
+    "INSERT INTO system_model (system_id, state, asked, done, model, cost, purpose, parts, flows, questions, confirmed, confirmed_by, said) VALUES (?, 'confirmed', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, '')",
+    systemId, end - 30 * 1000, end - 20 * 1000, JSON.stringify({ id: "", ...model.meta, tries: 0, retryAt: 0, stopped: false, dropped: 0 }), a.purpose, JSON.stringify(a.parts), JSON.stringify(a.flows), JSON.stringify(a.questions), end - 10 * 1000, personId,
+  );
+}
+
 // The demo person's id and the demo system's id; makes them on first use, and moves the dates of the
 // look forward once it is a day old. Run it inside a transaction: a view's is (handle.js runs each view in one).
-export function ensureDemo(storage, now) {
+export function ensureDemo(storage, now, learn = false) {
   {
     let person = storage.one("SELECT id FROM person WHERE host_id = ?", DEMO_HOST_ID);
     if (person === null) {
@@ -79,6 +96,7 @@ export function ensureDemo(storage, now) {
         );
       }
       fill(storage, id, person.id, end);
+      if (learn) ensureModel(storage, id, person.id, end);
       return { person: person.id, system: id };
     }
     // A demo made from older data (fewer events or jobs than the data now has) gets the data's again.
@@ -96,7 +114,11 @@ export function ensureDemo(storage, now) {
       storage.run("UPDATE system SET created = created + ? WHERE id = ?", shift, system.id);
       storage.run("UPDATE membership SET since = since + ? WHERE system_id = ?", shift, system.id);
       storage.run("UPDATE job SET asked = asked + ?, finished = finished + ? WHERE system_id = ?", shift, shift, system.id);
+      storage.run("UPDATE system_model SET asked = asked + ?, done = done + ?, confirmed = confirmed + ? WHERE system_id = ?", shift, shift, shift, system.id);
+      storage.run("UPDATE repo_graph SET built = built + ? WHERE system_id = ?", shift, system.id);
+      storage.run("UPDATE system_repository SET added = added + ? WHERE system_id = ?", shift, system.id);
     }
+    if (learn) ensureModel(storage, system.id, person.id, shift > DAY ? system.finished + shift : system.finished);
     return { person: person.id, system: system.id };
   }
 }
