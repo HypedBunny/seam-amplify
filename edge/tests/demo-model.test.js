@@ -59,6 +59,27 @@ test("3.5: with the demo and Learn on, the demo system has two repositories and 
   assert.equal(old.storage.all("SELECT * FROM system_model").length, 1);
 });
 
+test("3.5: a demo made before migration 10 shows each repository once; break: the twin row that an older version added is folded into the first", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const live = "SELECT system_repository.repository, count(repo_graph.id) AS graphs FROM system_repository LEFT JOIN repo_graph ON repo_graph.system_repository_id = system_repository.id WHERE system_repository.removed IS NULL GROUP BY system_repository.id ORDER BY system_repository.id";
+  const expected = DEMO_MODEL.repositories.map((one) => ({ repository: one.repository, graphs: 1 }));
+  // the migration's row comes first (as migration 10 makes it for every system), then the model
+  const old = await plane({ settings: { ...SETTINGS, SEAM_DEMO: "1" } });
+  await browser(old).get("/terms");
+  old.storage.transaction(() => ensure(old.storage, 1_000 * day, false));
+  old.storage.run("INSERT INTO system_repository (system_id, repository, repository_id, branch, added, removed) SELECT id, repository, repository_id, branch, created, removed FROM system");
+  const first = old.storage.one("SELECT min(id) AS id FROM system_repository").id;
+  old.storage.transaction(() => ensure(old.storage, 1_000 * day + 1, true));
+  assert.deepEqual(old.storage.all(live).map((one) => ({ ...one, graphs: Number(one.graphs) })), expected);
+  assert.equal(old.storage.one("SELECT min(id) AS id FROM system_repository WHERE removed IS NULL").id, first, "the row that the findings name stays");
+  // break: a twin row with the graph, as the older version left it on a live database, is folded into the first at the next visit
+  const twin = old.storage.one("INSERT INTO system_repository (system_id, repository, branch, added) SELECT system_id, repository, branch, added FROM system_repository WHERE id = ? RETURNING id", first).id;
+  old.storage.run("UPDATE repo_graph SET system_repository_id = ? WHERE system_repository_id = ?", twin, first);
+  assert.equal(old.storage.all(live).length, DEMO_MODEL.repositories.length + 1);
+  old.storage.transaction(() => ensure(old.storage, 1_000 * day + 2, true));
+  assert.deepEqual(old.storage.all(live).map((one) => ({ ...one, graphs: Number(one.graphs) })), expected);
+});
+
 test("3.5: a client with no cookie reads the model at /demo/model, every time, and the same for a visitor who keeps the session; nothing is written", async () => {
   const p = await plane({ settings: ON });
   let outbound = 0;

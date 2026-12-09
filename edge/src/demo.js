@@ -43,10 +43,19 @@ function fill(storage, id, personId, end) {
 // SEAM-LEARN-1, slice 3 (3.5): with Learn on, the demo system has two repositories and a confirmed model of both (demo-model.js, written by
 // hand and checked by a test against the validator of Nova's answers). Made once; a demo made before gets it at its next visit.
 function ensureModel(storage, systemId, personId, end) {
+  // A demo made before migration 10 got a row for its first repository from the migration, and an older version of this
+  // function then added a second row for it (the map showed it twice). Keep the first row, which the findings name, and move
+  // the graph onto it.
+  for (const twin of storage.all("SELECT a.id AS keep, b.id AS twin FROM system_repository a JOIN system_repository b ON b.system_id = a.system_id AND b.repository = a.repository AND b.id > a.id WHERE a.system_id = ? AND a.removed IS NULL AND b.removed IS NULL", systemId)) {
+    storage.run("UPDATE repo_graph SET system_repository_id = ? WHERE system_repository_id = ?", twin.keep, twin.twin);
+    storage.run("UPDATE system_repository SET removed = ? WHERE id = ?", end, twin.twin);
+  }
   if (storage.one("SELECT id FROM system_model WHERE system_id = ?", systemId) !== null) return;
   const model = DEMO_MODEL;
   for (const one of model.repositories) {
-    const row = storage.one("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?) RETURNING id", systemId, one.repository, one.branch, end - 2 * DAY);
+    const row =
+      storage.one("SELECT id FROM system_repository WHERE system_id = ? AND repository = ? AND removed IS NULL", systemId, one.repository) ??
+      storage.one("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?) RETURNING id", systemId, one.repository, one.branch, end - 2 * DAY);
     storage.run("INSERT INTO repo_graph (system_id, system_repository_id, sha, built, step, cursor, graph, counts) VALUES (?, ?, 'abc1234', ?, 'done', '{}', ?, ?)", systemId, row.id, end - 60 * 1000, JSON.stringify(one.graph), JSON.stringify(one.counts));
   }
   const a = model.answer;
