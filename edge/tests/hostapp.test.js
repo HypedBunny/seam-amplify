@@ -215,8 +215,8 @@ test("before the application is kept, the pages are as they were and the list's 
 test("a person sees the repositories they let Seam see: name, private or public, the default branch as the branch's first value, and the host's own page to choose more", async () => {
   const w = await setUp();
   await makeApp(w);
-  const systems = await w.ada.get("/systems/");
-  assert.ok(systems.text.includes(`href="${REPOSITORY_APP.install(MADE.slug)}" rel="noopener noreferrer">`) && systems.text.includes("Connect Seam to your repositories"));
+  const systems = await w.ada.get("/systems/add");
+  assert.ok(systems.text.includes("Connect Seam to your repositories") && systems.text.includes(`href="${REPOSITORY_APP.install(MADE.slug)}" rel="noopener noreferrer">`)); // the connect step is behind Add a system
   const add = await w.ada.get("/systems/add");
   // SEAM-APP: the list and the typed address stay, under the earlier way of the setup file
   assert.ok(add.text.includes('href="/systems/add/choose">Choose from my repositories') && add.text.includes("The earlier way: add a setup file to the repository yourself"));

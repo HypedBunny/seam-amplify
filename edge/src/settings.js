@@ -49,6 +49,9 @@ export const DEFAULTS = {
   // many repositories one page of the list shows (measured: edge/tests/measure.mjs, STATUS.md).
   SEAM_HOST_TIMEOUT_MS: 10000,
   SEAM_REPOSITORIES_PAGE: 50,
+  // SEAM-LEARN-1, slice 2 (learn.js, design D8): the time one step of Learn may take, and one tick's for all of them.
+  LEARN_STEP_MS: 10000,
+  LEARN_TICK_MS: 25000,
 };
 
 const cache = new WeakMap();
@@ -96,6 +99,11 @@ export function readSettings(values, tuning = undefined) {
     turnstile: readTurnstile(text),
     // SEAM-AMPLIFY-1: "Explain this finding" by Amazon Nova through the Bedrock integration (explain.js), or null.
     explain: readExplain(text),
+    // SEAM-LEARN-1, slice 3: the model that builds the model of a system (understand.js), through a second Bedrock integration
+    // (LEARN_BEDROCK_REGION and LEARN_BEDROCK_MODEL_ID, `--prefix LEARN`), or null: with it null, Learn's ask step is off and says so.
+    learnModel: readExplain(text, "LEARN_BEDROCK"),
+    // SEAM-LEARN-1: a system of up to five repositories (repos.js). Off unless "1": every page and every look is as before.
+    learn: text("SEAM_LEARN") === "1",
     behindProxy: text("SEAM_BEHIND_PROXY") === "1",
     values,
   };

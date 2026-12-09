@@ -9,6 +9,8 @@ import { dumps, isDict, isInt, parse } from "./pyjson.js";
 import { pyStrip, quote, quotePlus, urlencode } from "./py.js";
 
 export const HOST = host.name;
+// SEAM-FIXES-2: the promise, in the words of the pull request, the pages and the terms (legal.test.js holds them to each other).
+export const MERGE_WORDS = `Seam merges only when an owner or admin presses Approve and merge, and only if ${HOST} shows the pull request ready to merge.`;
 export const MODEL = model;
 export const SETUP_PATH = host.setup.path;
 export const AI_PATHS = host.setup.aiPaths;
@@ -230,10 +232,15 @@ export const REPOSITORY_APP = Object.freeze({
   // SEAM-JOBS-1: what "Fix this" calls
   repository: (repository) => fill(app.repository, { repository }),
   ref: (repository, ref) => fill(app.ref, { repository, ref }),
+  branches: (repository) => fill(app.branches, { repository }), // page D25
   refs: (repository) => fill(app.refs, { repository }),
   refDelete: (repository, ref) => fill(app.refDelete, { repository, ref }),
   pulls: (repository) => fill(app.pulls, { repository }),
   pullPage: (repository, number) => fill(app.pullPage, { repository, number: String(number) }),
+  // SEAM-FIXES-2: "Approve and merge" (merge.js): one pull request (page D28), and its merge (D29)
+  pull: (repository, number) => fill(app.pull, { repository, number: String(number) }),
+  pullMerge: (repository, number) => fill(app.pullMerge, { repository, number: String(number) }),
+  merge: Object.freeze({ ...app.merge }),
   fix: Object.freeze({ ...app.fix }),
   // SEAM-JOBS-1, slice 2: what "Fix this" of a lock file calls, and the jobs repository's one workflow
   installation: (repository) => fill(app.installation, { repository }),
@@ -242,7 +249,9 @@ export const REPOSITORY_APP = Object.freeze({
   gitCommit: (repository, sha) => fill(app.gitCommit, { repository, sha }), // page D23
   gitCommits: (repository) => fill(app.gitCommits, { repository }), // page D23
   gitTrees: (repository) => fill(app.gitTrees, { repository }), // page D22
+  tarball: (repository, ref) => fill(app.tarball, { repository, ref }), // page D27
   changeRead: Object.freeze({ ...app.changeRead }),
+  branchRead: Object.freeze({ ...app.branchRead }), // SEAM-LEARN-1: which branch is live (branch.js)
   repositoryPage: (repository) => fill(app.repositoryPage, { repository }),
   agentResource: app.agentResource,
   lock: Object.freeze({ ...app.lock }),

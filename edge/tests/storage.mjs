@@ -2,6 +2,8 @@
 // of its own on the local Amplify backend (`aws amplifygen3 local run`), made by the same
 // postgresStatements as the deployed baseline. SEAM_TEST_POSTGRES_URL names the local backend
 // (default http://localhost:3001).
+// Run it with `node --test --test-concurrency=1 ...`: the test files share one local database, and the timing test F5 of
+// hosting/amplify/test/serve.test.js (the database lock's longest hold) fails when other files load that database.
 //
 // One test process holds ONE database connection: each test's storage is a view of it bound to the
 // test's own schema, which it sets as the search path before a statement when another test's schema

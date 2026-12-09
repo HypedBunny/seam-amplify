@@ -28,6 +28,7 @@ import { enforce, NotFoundError, RULES } from "./roles.js";
 import { resolve, ROUTES } from "./routes.js";
 import { CSRF_AGE, CSRF_COOKIE, FormToken, fromThisSite, KEY_LETTERS, keyDigest, randomString, Session, SESSION_COOKIE } from "./session.js";
 import { allowed, NotSetUp, readSettings } from "./settings.js";
+import { shellOf } from "./shell-data.js";
 import { appReady, NotFound } from "./views.js";
 import { Answer, badRequest, clientAddress, cookieLine, DisallowedRedirect, notFound, parseCookies, PLAIN, redirect, rendered, serverError, text } from "./web.js";
 import { migrate } from "./storage.js";
@@ -57,7 +58,7 @@ export function formPolicy(to) {
 
 // security.Headers and SecurityMiddleware: what every answer carries.
 export function strictHeaders(answer, secure, settings, { policy = true } = {}) {
-  if (policy) for (const [name, value] of Object.entries(HEADERS)) answer.set(name, value);
+  if (policy) for (const [name, value] of Object.entries(HEADERS)) if (name !== "Cache-Control" || !answer.has(name)) answer.set(name, value); // an answer may say how long it is kept (the font); no other does
   if (policy && answer.formsTo !== undefined) answer.set("Content-Security-Policy", formPolicy(answer.formsTo));
   // SEAM-AMPLIFY-1: the landing page plays its film from this site; no other page may play media.
   if (policy && answer.media === true) answer.set("Content-Security-Policy", CONTENT_POLICY.replace("img-src 'self';", "img-src 'self'; media-src 'self';"));
@@ -259,6 +260,7 @@ export function makeHandle(parts = {}) {
       random: context.random,
       fetch: context.fetch,
       converse: context.converse ?? null, // SEAM-AMPLIFY-1: Bedrock's Converse (explain.js), from the Amplify server
+      converseLearn: context.converseLearn ?? null, // SEAM-LEARN-1: the same, in the region of Learn's integration (understand.js)
       memory: context.memory,
       signIn: context.signIn ?? realSignIn,
       allowedAtSignIn,
@@ -289,7 +291,7 @@ export function makeHandle(parts = {}) {
         return (formFields = new Fields(parseQs(words, FIELDS_MOST)));
       },
       page(template, values, status = 200) {
-        const frame = { host: HOST, person: req.person, system: req.system, role: req.role, csrf: () => token.token(), path, tour: tourAt(req) };
+        const frame = { host: HOST, person: req.person, system: req.system, role: req.role, csrf: () => token.token(), path, tour: tourAt(req), shell: shellOf(req) };
         const answer = rendered(template(frame, values), status);
         // SEAM-AMPLIFY-1: a page that holds the tour saves its steps in the background (seam.js), so it may
         // call this site; no other page may.

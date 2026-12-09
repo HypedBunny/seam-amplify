@@ -14,7 +14,7 @@ import { ORIGIN, plane, signedIn } from "./plane.mjs";
 // A refusal of the way back (SEAM-SPEC-1, S1): a redirect to Your systems, which then says why. The words said, or null.
 async function refusal(who, answer) {
   if (answer.status !== 302 || answer.headers.get("location") !== "/systems/") return null;
-  const said = /<p class="sx-note" role="status">([^<]*)<\/p>/.exec((await who.get("/systems/")).text);
+  const said = /<p class="sx-note[^"]*" role="status">([^<]*)<\/p>/.exec((await who.get("/systems/")).text);
   return said && /not asked for here|does not list this installation/.test(said[1]) ? said[1] : null;
 }
 
@@ -199,19 +199,19 @@ test("Your systems and Add a system lead with Connect and say what Seam can and 
   assert.ok(page.includes(`aria-label="What Seam cannot do"><li><svg class="sx-i sx-no"`));
   assert.equal(page.split("sx-btn-primary").length - 1, 1);
   assert.ok(page.indexOf("sx-btn-primary") < page.indexOf('aria-label="What Seam can do"'));
-  assert.ok(page.includes('<a class="sx-btn sx-btn-quiet" href="/systems/add">Add a system by hand</a>'));
+  assert.ok(page.includes('Add a system by hand</a>') && page.includes('href="/systems/add"'));
   const add = (await fresh.get("/systems/add")).text;
   assert.ok(add.indexOf("Connect Seam to your repositories") < add.indexOf("The earlier way: add a setup file"));
   const typed = await fresh.post("/systems/add", { name: "Books", repository: "dee/books", branch: "main" }); // and it still works
   assert.match(typed.headers.get("location"), /^\/systems\/[0-9]+\/setup$/);
-  assert.ok((await w.ada.get("/systems/")).text.includes("<summary>"), "with systems, the promise is folded away");
+  assert.ok(!(await w.ada.get("/systems/")).text.includes("What Seam can and cannot do with this access"), "with systems, the promise is at the connect step only");
 });
 
 // --- SEAM-FIX-1: what the first real test found.
 
-// Follow Seam's own way to read again what the host gives Seam, from a link of Your systems.
+// Follow Seam's own way to read again what the host gives Seam, from the help of the connect step (Add a system).
 async function readAgain(w, who = w.ada) {
-  const page = (await who.get("/systems/")).text;
+  const page = (await who.get("/systems/add")).text;
   const link = /href="(\/systems\/connected)"/.exec(page);
   if (link === null) return null;
   const asked = await who.get(link[1]);
@@ -231,11 +231,11 @@ test("F1: a removed system comes back as a new one, looked at from the start, th
   assert.equal((await w.ada.post(`/systems/${first.id}/settings/remove`, { sure: "yes" })).headers.get("location"), "/systems/");
   assert.equal(systemsOf(w, "ada").filter((one) => one.via === "app").length, 0);
   // Connect leads to the host's own page; the installation holds ada/shop still, so its Save does nothing and nobody comes back.
-  assert.ok((await w.ada.get("/systems/")).text.includes(`href="${REPOSITORY_APP.install(MADE.slug)}"`));
+  assert.ok((await w.ada.get("/systems/add")).text.includes(`href="${REPOSITORY_APP.install(MADE.slug)}"`)); // the connect step is behind Add a system
   assert.equal(w.host.installPage(11, ["ada/shop"]), null);
-  // Your systems offers Seam's own way, under the same rules as the way back.
+  // the connect step offers Seam's own way, under the same rules as the way back.
   const back = await readAgain(w);
-  assert.notEqual(back, null, "Your systems offers no way that does not wait for the host to send the person back");
+  assert.notEqual(back, null, "the connect step offers no way that does not wait for the host to send the person back");
   const again = systemsOf(w, "ada").find((one) => one.repository === "ada/shop");
   assert.ok(again && again.id !== first.id && again.via === "app" && again.installation_id === "11");
   assert.equal(back.headers.get("location"), `/systems/${again.id}/`);
@@ -263,25 +263,26 @@ test("F2: Remove Seam says what it does for a system of the application, and nam
 });
 
 // The row of Your systems that names this repository.
-const rowOf = (page, repository) => page.split('<div class="sx-fleet-row" role="row">').find((one) => one.includes(`<span class="sx-small sx-muted">${repository}</span>`)) ?? "";
+const rowOf = (page, id) => page.split('<li class="ls-row">').slice(1).find((one) => one.includes(`href="/systems/${id}/"`)) ?? "";
 
-test("F3: Your systems says what is true for a system of the application: looking now, then when it was last looked at", async () => {
+test("F3: Your systems says what is true for a system of the application: looking now, then what needs the person, and a system lost", async () => {
   const w = await setUp();
   await makeApp(w);
   await connect(w);
-  const looking = rowOf((await w.ada.get("/systems/")).text, "ada/shop");
-  assert.ok(!looking.includes("waiting for the setup file") && !looking.includes("Not watched yet") && !looking.includes("Needs you"), "the setup file's state, for a system of the application");
-  assert.ok(looking.includes("Looking now</span>") && looking.includes("Nothing needed"));
+  const app = systemsOf(w, "ada").find((one) => one.via === "app");
+  const looking = rowOf((await w.ada.get("/systems/")).text, app.id);
+  assert.ok(!looking.includes("waiting for the setup file") && !looking.includes("Needs you"), "the setup file's state, for a system of the application");
+  assert.ok(looking.includes("Looking</span>"));
   await runScans(w);
-  const looked = rowOf((await w.ada.get("/systems/")).text, "ada/shop");
-  assert.match(looked, /role="cell"><span class="sx-sys-lbl">Last look<\/span><span>[0-9]{1,2} [A-Z][a-z]{2} [0-9]{4}, [0-9]{2}:[0-9]{2}/);
+  const looked = rowOf((await w.ada.get("/systems/")).text, app.id);
+  assert.ok(looked.includes("Needs you") && /\d+ things? needs? you\.|Approve a fix\.|Prepare a fix\.|A problem needs a person\./.test(looked), looked);
   w.host.repositories[11] = w.host.repositories[11].filter((one) => one.full_name !== "ada/shop");
   await connect(w, w.ada, { setupAction: "update" });
-  const lost = rowOf((await w.ada.get("/systems/")).text, "ada/shop");
+  const lost = rowOf((await w.ada.get("/systems/")).text, app.id);
   assert.ok(lost.includes("No longer given to Seam on") && lost.includes("Not watched</span>"));
-  // a system of the setup file reads as before
-  const old = rowOf((await w.ada.get("/systems/")).text, "acme/shop");
-  assert.ok(old.includes("Check-up · waiting for the setup file") && old.includes("Not watched yet") && old.includes("Needs you: 1"));
+  // a system of the setup file: its own state and its need, as before
+  const old = rowOf((await w.ada.get("/systems/")).text, w.system);
+  assert.ok(old.includes("Needs you") && old.includes("Open it to see what to do."), old);
 });
 
 // --- Whose repository becomes whose system (the orchestrator's review of SEAM-APP).
@@ -327,15 +328,15 @@ test("F7 and S1: a made-up installation, and a way back not asked for here, are 
   const w = await setUp();
   await makeApp(w);
   const cases = [
-    [async () => (await connect(w, w.ada, { installation: "1" })).back, "does not list this installation of Seam&#x27;s application for your account, so Seam added nothing. Install it on your own account from Your systems."],
-    [() => w.ada.get("/systems/connected/back?code=made-up-code&state=none"), "This was not asked for here. Go back to Your systems and press Connect again."],
+    [async () => (await connect(w, w.ada, { installation: "1" })).back, "does not list this installation of Seam&#x27;s application for your account, so Seam added nothing. Install it on your own account: press Add a system on Your systems."],
+    [() => w.ada.get("/systems/connected/back?code=made-up-code&state=none"), "This was not asked for here. Go back to Your systems, press Add a system, and press Connect again."],
   ];
   for (const [refuse, words] of cases) {
     const answer = await refuse();
     assert.equal(answer.status, 302, "S1: the refusal answers at the address that holds the host's code");
     assert.equal(answer.headers.get("location"), "/systems/");
     const page = (await w.ada.get("/systems/")).text;
-    assert.ok(page.includes("<title>Your systems · Seam</title>") && page.includes('class="sx-brand"') && page.includes("Connect Seam to your repositories"));
+    assert.ok(page.includes("<title>Your systems · Seam</title>") && page.includes('class="sx-brand"') && page.includes("Add a system"));
     assert.ok(page.includes(words), words);
     assert.ok(!(await w.ada.get("/systems/")).text.includes(words), "said once");
   }

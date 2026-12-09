@@ -1,0 +1,190 @@
+// The model page of a system, "Is this your system?" (SEAM-LEARN-1, slice 3, tasks 3.4; design D7). The owner and the reviewer read it; the
+// owner confirms it or corrects it. Behind SEAM_LEARN=1 and for a system of Seam's application only (as repos.js). The page is built
+// here from the rows (system_repository, repo_graph, system_model) and drawn in pages-model.js.
+//
+// The routes: GET /systems/<id>/model (owner and reviewer), POST .../model/confirm and POST .../model/correct (the owner only). "Try again"
+// after Seam stopped asking is the same press as a correction, with no words.
+
+import { isDemo } from "./demo.js";
+import { CORRECTION_MOST, FAILED, graphsOf, claimModel, contactOf, metaOf, OFF, performModel } from "./understand.js";
+import { note, OWNER, systemRepositories } from "./model.js";
+import * as pages from "./pages-model.js";
+import { pyStrip } from "./py.js";
+import { learnOn } from "./repos.js";
+import { MEMBERS, OWNER_ONLY } from "./roles.js";
+import { outsideOf, staleGraphs, sync, updating } from "./update.js";
+import { notAllowed, notFound, redirect } from "./web.js";
+
+const SAID = "model_said";
+const methods = (allowed, run) => (req) => (allowed.includes(req.method) ? run(req) : notAllowed(allowed));
+const back = (system) => `/systems/${system.id}/model`;
+const say = (req, words) => req.session.set(SAID, words);
+
+const STEP_WORDS = { fetch: "Fetching the code.", layers: "Building the graph.", condense: "Making the graph short.", done: "Read." };
+
+// What the page says of one repository's graph, in a founder's words.
+function stageOf(row) {
+  if (row === null) return "Waiting for its turn.";
+  const counts = JSON.parse(row.counts || "{}");
+  const cursor = JSON.parse(row.cursor || "{}");
+  if (row.step === "parse") return `Reading its files: ${cursor.next ?? 0} of ${cursor.total ?? "?"}.`;
+  if (row.step === "failed") return cursor.error ?? "Seam could not read it.";
+  if (row.step === "done") return `Read: ${counts.parsed ?? 0} files, ${counts.parts ?? 0} parts${counts.broken + counts.failed ? `, ${counts.broken + counts.failed} files that did not parse` : ""}.`;
+  return STEP_WORDS[row.step] ?? "Waiting for its turn.";
+}
+
+// Where a link's end sits on the map: the part that holds it, from the condensed links of its repository.
+function partOfNode(graph, id) {
+  const parts = new Set(graph.nodes.filter((one) => one.kind === "part").map((one) => one.id));
+  for (const one of graph.links) {
+    if (one.target === id && parts.has(one.source)) return one.source;
+    if (one.source === id && parts.has(one.target)) return one.target;
+  }
+  return "";
+}
+
+const KIND_WORDS = { route: "calls a route of", api_description: "uses a client made from the API description of", database: "shares a database with", package: "depends on a package of" };
+
+export function modelContext(req, system) {
+  const { storage } = req;
+  const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
+  const meta = row ? metaOf(row) : {};
+  const repositories = systemRepositories(storage, system);
+  const graphRows = new Map(storage.all("SELECT * FROM repo_graph WHERE system_id = ? ORDER BY id", system.id).map((one) => [one.system_repository_id, one]));
+  const loaded = graphsOf(storage, system.id);
+  const byRepo = new Map(loaded.map((one) => [one.repository, one.graph]));
+  const answer = row ? JSON.parse(row.parts || "[]") : [];
+  const said = new Map(answer.map((one) => [one.id, one]));
+  const labels = new Map();
+  const repos = repositories.map((one) => {
+    const graph = byRepo.get(one.repository) ?? null;
+    const short = one.repository.slice(one.repository.indexOf("/") + 1);
+    for (const node of graph?.nodes ?? []) labels.set(node.id, `${node.label} (${short})`);
+    const parts = (graph?.nodes ?? []).filter((node) => node.kind === "part").map((node) => ({ id: node.id, label: node.label, files: node.file_count, tests: node.test_count, name: said.get(node.id)?.name ?? "", job: said.get(node.id)?.job ?? "", sources: said.get(node.id)?.sources ?? [] }));
+    return { repository: one.repository, short, branch: one.branch, stage: stageOf(graphRows.get(one.id) ?? null), done: graph !== null, parts, graph };
+  });
+  const links = (meta.links ?? []).map((one) => {
+    const from = repos.find((repo) => repo.short === one.from.repo);
+    const to = repos.find((repo) => repo.short === one.to.repo);
+    return { ...one, words: `${one.from.repo} ${KIND_WORDS[one.kind] ?? "is linked to"} ${one.to.repo}`, fromPart: from?.graph ? partOfNode(from.graph, one.from.id) : "", toPart: to?.graph ? partOfNode(to.graph, one.to.id) : "" };
+  });
+  const person = row?.confirmed_by ? storage.one("SELECT login FROM person WHERE id = ?", row.confirmed_by) : null;
+  return {
+    place: "model",
+    row,
+    state: row ? row.state : repos.every((one) => one.done) ? "linking" : "reading",
+    repos: repos.map(({ graph, ...rest }) => rest),
+    links,
+    services: meta.services ?? [],
+    shared: meta.settings ?? [],
+    questions: [...JSON.parse(row?.questions || "[]").map((text) => ({ text, from: "Amazon Nova" })), ...(meta.questions ?? []).map((one) => ({ text: one.text, from: "Seam" }))],
+    flows: JSON.parse(row?.flows || "[]"),
+    labels: Object.fromEntries(labels),
+    dropped: meta.dropped ?? 0,
+    stopped: Boolean(meta.stopped),
+    off: !req.settings.learnModel,
+    modelName: req.settings.learnModel?.name ?? "",
+    changes: meta.changes ?? [], // slice 4: what an update changed in the shape of the system, to check
+    outside: outsideOf(storage, system), // slice 4: the daily look found changes made outside Seam
+    updating: updating(storage, system.id),
+    save: req.role === OWNER && !isDemo(req.person) && staleGraphs(storage, system).length > 0, // slice 4: "Save graph to repository"
+    said: req.session.pop(SAID, ""),
+    owner: req.role === OWNER && !isDemo(req.person),
+    confirmedBy: person?.login ?? "",
+    demo: isDemo(req.person),
+    offWords: OFF,
+  };
+}
+
+export const modelPage = {
+  rule: MEMBERS, // the page: the owner and the reviewer; a press: the owner only (the two views below)
+  run: methods(["GET"], (req) => (learnOn(req) ? req.page(pages.model, modelContext(req, req.system)) : notFound())),
+};
+
+export const modelConfirm = {
+  rule: OWNER_ONLY,
+  run: methods(["POST"], (req) => {
+    if (!learnOn(req)) return notFound();
+    const { storage, system } = req;
+    const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
+    if (row === null || row.state !== "ready") {
+      say(req, "There is no model to confirm now. Look at the page again.");
+      return redirect(back(system));
+    }
+    storage.run("UPDATE system_model SET state = 'confirmed', confirmed = ?, confirmed_by = ?, model = ? WHERE id = ? AND state = 'ready'", req.now, req.person.id, JSON.stringify({ ...metaOf(row), changes: [] }), row.id); // the changes of an update are checked now
+    note(storage, system.id, req.person.login, "Confirmed the model of this system.", req.now);
+    return redirect(back(system));
+  }),
+};
+
+// Sync (slice 4, D7): the owner brings in the changes made outside Seam. Refused while an update runs.
+export const modelSync = {
+  rule: OWNER_ONLY,
+  run: methods(["POST"], (req) => {
+    if (!learnOn(req)) return notFound();
+    const done = sync(req.storage, req.system);
+    if (done.said) say(req, done.said);
+    else {
+      note(req.storage, req.system.id, req.person.login, "Pressed Sync: Seam brings in the changes made outside Seam.", req.now);
+      say(req, "Seam is reading the changes now. The page shows how far it is.");
+    }
+    return redirect(back(req.system));
+  }),
+};
+
+// "Save graph to repository" (slice 4, D11b): the owner asks for a pull request that brings the repository's copy of the graph up to date. The tick makes it.
+export const modelSave = {
+  rule: OWNER_ONLY,
+  run: methods(["POST"], (req) => {
+    if (!learnOn(req)) return notFound();
+    const stale = staleGraphs(req.storage, req.system);
+    for (const one of stale) req.storage.run("UPDATE repo_graph SET saved = ? WHERE id = ?", JSON.stringify({ ...one.saved, want: true }), one.row.id);
+    say(req, stale.length === 0 ? "The repositories hold Seam's graph as it is." : "Seam will open the pull request within minutes. It shows in History, and on the host.");
+    return redirect(back(req.system));
+  }),
+};
+
+// A correction: Nova is asked again over the same graphs, with the owner's words, and the call counts against the monthly limit. With the
+// ask step stopped, an empty press is "Try again".
+export const modelCorrect = {
+  rule: OWNER_ONLY,
+  run: methods(["POST"], (req) => {
+    if (!learnOn(req)) return notFound();
+    const { storage, system } = req;
+    const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
+    const learn = req.settings.learnModel;
+    if (row === null) {
+      say(req, "Seam has not linked the repositories of this system yet.");
+      return redirect(back(system));
+    }
+    if (!learn || typeof req.converseLearn !== "function") {
+      say(req, OFF);
+      return redirect(back(system));
+    }
+    const words = pyStrip(req.form().get("correction", ""));
+    const retry = row.state === "learning";
+    if (!retry && (words === "" || words.length > CORRECTION_MOST)) {
+      say(req, `Write what is wrong or missing, in at most ${CORRECTION_MOST} characters. Seam asked nothing.`);
+      return redirect(back(system));
+    }
+    if (retry && words !== "") {
+      say(req, "Seam has no model of this system yet, so there is nothing to correct. Press Try again.");
+      return redirect(back(system));
+    }
+    const claimed = claimModel(storage, learn, system.id, req.now, contactOf(storage));
+    if (claimed.said) {
+      say(req, claimed.said);
+      return redirect(back(system));
+    }
+    const { session } = req;
+    const ctx = { storage, now: req.now, converse: req.converseLearn };
+    req.afterwards = async () => {
+      const worked = await performModel(ctx, learn, system.id, claimed, words);
+      if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the model of this system again." : "Corrected the model of this system, and Amazon Nova wrote it again.", req.now);
+      session.set(SAID, worked ? (retry ? "Seam has a model of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new model.") : `${FAILED} The model is as it was.`);
+      return redirect(back(system));
+    };
+    return redirect(back(system));
+  }),
+};
+

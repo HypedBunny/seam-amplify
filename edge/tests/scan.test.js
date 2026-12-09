@@ -343,16 +343,15 @@ test("the system's home leads with the scan: worst first, each with what to do, 
   assert.ok(looking.includes("Looking now") && looking.includes("Asking"));
   await runScans(w);
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
-  assert.ok(page.includes('<h2 id="verdict">2 problems, 1 of them critical, in 1 part</h2>'));
-  // the two problems of the one package are one entry: the worst leads, the highest of their fixes is the move, each problem is inside
-  assert.ok(page.includes('<h3>lodash <span class="sx-ver">4.17.11</span></h3>') && page.includes("2 known security problems, <b>1 of them critical</b>"));
-  assert.ok(page.includes('<b>Move to</b> <span class="sx-ver">4.17.19</span> <span class="sx-muted">or later</span>'));
-  assert.ok(page.includes("The 2 problems, one by one"));
+  assert.ok(page.includes("<h1>1 thing needs you.</h1>")); // the one package, with its two problems: its card needs a person (no fix of lock files here)
+  // the two problems of the one package are one card: the worst leads; the highest of their fixes is the move, each problem is behind Details
+  assert.ok(page.includes('lodash <span class="sx-ver">4.17.11</span> has 2 known problems'));
+  assert.ok(page.includes('Move lodash to <span class="sx-ver">4.17.19</span> or later'));
+  assert.ok(page.includes("The 2 problems"));
   assert.ok(page.indexOf("Critical</span>") < page.indexOf("High</span>"));
-  assert.ok(page.includes('<p class="sx-muted">Move lodash to version 4.17.12 or later.</p>'));
-  assert.ok(page.includes("From the open advisory database (OSV)") && page.includes("Checked</span>"));
-  assert.ok(page.includes("Last looked ") && page.includes("Next look ") && page.includes("every day after"));
-  assert.ok(page.includes("What Seam could and could not read") && page.includes("nobody is watching for passwords and keys"));
+  assert.ok(page.includes("From the open advisory database (OSV)"));
+  assert.ok(page.includes("Looked today at ") && page.includes("Looks next") && page.includes("and every day after"));
+  assert.ok(page.includes("What Seam checked") && page.includes("nobody is watching for passwords and keys"));
   assert.ok(!page.includes("<span class=\"sx-tag\">New</span>")); // nothing is new at the first look
   // Look again now: the owner only, and the look starts at once
   const reviewerAsked = await w.reviewer.post(`/systems/${system.id}/look-again`, {});
@@ -363,7 +362,7 @@ test("the system's home leads with the scan: worst first, each with what to do, 
   await runScans(w);
   const again = (await w.ada.get(`/systems/${system.id}/`)).text;
   assert.ok(again.includes("<span class=\"sx-tag\">New</span>"));
-  assert.ok(again.indexOf("Prototype Pollution") < again.indexOf("Information exposure in the http-kernel")); // POLISH-1: the critical first, though the other one is new
+  assert.ok(again.indexOf("lodash <span") < again.indexOf("http-kernel")); // POLISH-1: the critical first, though the other one is new
 });
 
 test("a system of the setup file keeps its home as it was", async () => {

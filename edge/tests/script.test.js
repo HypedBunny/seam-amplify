@@ -99,3 +99,29 @@ test("break: without the check of the fields, typed text would be lost to a relo
   seen.timers[0].fn();
   assert.equal(seen.reloads, 1);
 });
+
+// The tour rings only what a person can reach: on a desktop the left column's link (the menu button is
+// hidden there); on a phone the menu button (the link sits in the closed drawer, hidden).
+function tourRun(found, script = SCRIPT) {
+  const calls = [];
+  const element = (name, { rects, visibility }) => ({ name, rects, visibility, classList: { add: (c) => calls.push(["add", name, c]), remove: () => {} }, scrollIntoView: () => {}, getClientRects() { return { length: this.rects }; } });
+  const rings = Object.fromEntries(Object.entries(found).map(([name, how]) => [name, element(name, how)]));
+  const step = { hidden: true, getAttribute: (n) => ({ "data-target": ".go", "data-step": "0" })[n], querySelector: () => ({ focus: () => {} }) };
+  const button = { hidden: false, value: "", textContent: "" };
+  const tour = { hidden: true, setAttribute: () => {}, addEventListener: () => {}, getAttribute: (n) => ({ "data-at": "0", "data-last": "5" })[n] ?? null, querySelectorAll: () => [step], querySelector: () => button };
+  const window = { location: { hash: "" }, setTimeout: () => {}, history: {}, getComputedStyle: (el) => ({ visibility: el.visibility }) };
+  const document = { body: { getAttribute: () => null }, addEventListener: () => {}, getElementById: (id) => (id === "sx-tour" ? tour : null), querySelectorAll: (selector) => (selector === ".go" ? Object.values(rings) : []), activeElement: null };
+  vm.runInNewContext(script, { window, document, navigator: {} });
+  return calls.filter(([what]) => what === "add").map(([, name]) => name);
+}
+
+test("the tour rings the link on a desktop and the menu button on a phone, never what is hidden", () => {
+  const shown = { rects: 1, visibility: "visible" };
+  assert.deepEqual(tourRun({ burger: { rects: 0, visibility: "visible" }, link: shown }), ["link"]); // desktop: no menu button
+  assert.deepEqual(tourRun({ burger: shown, link: { rects: 1, visibility: "hidden" } }), ["burger"]); // phone: the drawer is closed
+  assert.deepEqual(tourRun({ burger: { rects: 0, visibility: "visible" }, link: { rects: 0, visibility: "visible" } }), []); // nothing to reach: no step
+  // break: a script that rings every match (the earlier one) rings the hidden ones too
+  const earlier = SCRIPT.replace("if (reachable(found[f])) { rings.push(found[f]); }", "rings.push(found[f]);");
+  assert.notEqual(earlier, SCRIPT);
+  assert.deepEqual(tourRun({ burger: { rects: 0, visibility: "visible" }, link: shown }, earlier), ["burger", "link"]);
+});

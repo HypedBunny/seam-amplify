@@ -74,9 +74,10 @@ export function claimFindings(storage, systemId, ids, now) {
   const claimed = [];
   for (const id of ids) {
     const row = storage.one(
-      "UPDATE finding SET issue_number = 0, issue_url = ? WHERE id = ? AND system_id = ? AND gone IS NULL AND (issue_number IS NULL OR (issue_number = 0 AND issue_url < ?)) RETURNING *",
+      "UPDATE finding SET issue_number = 0, issue_url = ? WHERE id = ? AND system_id = ? AND gone IS NULL AND repository_id IN (0, COALESCE((SELECT min(id) FROM system_repository WHERE system_id = ? AND removed IS NULL), 0)) AND (issue_number IS NULL OR (issue_number = 0 AND issue_url < ?)) RETURNING *",
       `filing:${String(now).padStart(15, "0")}`,
       id,
+      systemId,
       systemId,
       `filing:${String(now - CLAIM_MS).padStart(15, "0")}`,
     );

@@ -7,14 +7,20 @@
 import * as api from "./api.js";
 import * as documents from "./documents.js";
 import { actionsPage, AI_PATHS, editPage, filePage, HOST, HOST_WEB, ISSUER, manifest, MODEL, newFilePage, parseBranch, parseRepository, renderSetup, REPOSITORY_APP, ruleSubject, SETUP_PATH, SETUP_VERSION, settingsPage, SIGNIN, startPage, subject, validName } from "./facts.js";
-import { convert, credentials, current as currentApp, exchange, HostError, installationsOf, listing, repositoriesOf, signInValues } from "./hostapp.js";
+import { convert, credentials, current as currentApp, exchange, HostError, installationsOf, isJobsRepository, listing, repositoriesOf, signInValues } from "./hostapp.js";
 import { compareVersions, VIA_APP, scheduleScan, supportOfPackage } from "./scan.js";
 import { claimFindings, FILE_ALL_MOST, fileIssues } from "./issues.js";
-import { aiSpent, CHANGE_OFF, claimChange, OPERATOR_ONLY, operatorOnly, claimPin, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
+import { aiSpent, CHANGE_OFF, changesUsed, claimChange, PERSON_CHANGES, personUsed, claimPin, keysOf, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
 import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote } from "./later.js";
-import { digest, getSystem, INVITED, item as itemRow, newCode, note, OWNER, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
+import { addTarget, heldAsExtra, keepListed, learnOn } from "./repos.js";
+import { contactOf } from "./understand.js";
+import { dropGraphs, outsideOf, updating } from "./update.js";
+import { modelPage } from "./views-model.js";
+import { explainContext } from "./model-use.js";
+import { cardsOf, needsYou } from "./fixes.js";
+import { digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
 import * as pages from "./pages.js";
 import * as laterPages from "./pages-later.js";
@@ -68,10 +74,12 @@ const CONNECT = "connect_asked"; // the state of one way back from the host afte
 const CONNECT_SAID = "connect_said";
 const ISSUE_SAID = "issue_said";
 const SAID_AT = "said_at"; // SEAM-UX-1: the element of the home the note is about; the answer goes there
-const tell = (session, at, words) => {
+export const tell = (session, at, words) => {
   session.set(ISSUE_SAID, words);
   session.set(SAID_AT, at);
 };
+// The note that a press left for this page, and the element it is about.
+export const saidOf = (req) => ({ said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, "") });
 const CONNECT_PAGE = 100; // the repositories of one installation that one way back reads: the host's largest page
 
 export class NotFound extends Error {}
@@ -119,6 +127,7 @@ function picture(name) {
   return bytes;
 }
 
+const FONT = "schibsted-grotesk.woff2";
 export const staticFile = {
   rule: OPEN,
   run: methods(SAFE, (req) => {
@@ -127,6 +136,9 @@ export const staticFile = {
     if (body === null) throw new NotFound();
     const answer = new Answer(200, body, TYPES[name.slice(name.lastIndexOf("."))]);
     answer.set("Content-Disposition", `inline; filename="${name}"`);
+    // The one 37 KB font is the same on every page and changes only with a release: a day in the browser's cache. The pages and the
+    // other static files stay no-store. ponytail: no content hash in the address (the code has no such pattern); a new font waits at most a day.
+    if (name === FONT) answer.set("Cache-Control", "public, max-age=86400");
     return answer;
   }),
 };
@@ -314,7 +326,7 @@ export const signOut = {
 
 function mine(req) {
   return req.storage
-    .all("SELECT system.* FROM system JOIN membership ON membership.system_id = system.id WHERE membership.person_id = ? AND membership.role IN ('owner', 'reviewer') AND system.removed IS NULL ORDER BY system.name, system.id", req.person.id)
+    .all("SELECT system.* FROM system JOIN membership ON membership.system_id = system.id WHERE membership.person_id = ? AND membership.role IN ('owner', 'admin', 'reviewer') AND system.removed IS NULL ORDER BY system.name, system.id", req.person.id)
     .map((row) => ({ ...row, progress: JSON.parse(row.progress), paired: row.paired, ledgerKept: row.ledger_kept === 1 }));
 }
 
@@ -446,7 +458,7 @@ function systemsPage(req, said) {
   for (const row of mine(req)) {
     const system = { id: row.id, name: row.name, repository: row.repository, paired: row.paired, progress: row.progress };
     const look = row.via === VIA_APP ? lookOf(req, row) : null; // SEAM-FIX-1: a system of the application has no setup file to wait for
-    const needs = openItems(req, row.id).length + (row.paired === null && look === null ? 1 : 0) + (look?.critical ? 1 : 0);
+    const needs = openItems(req, row.id).length + (row.paired === null && look === null ? 1 : 0) + (look?.things ?? 0);
     rows.push({ system, state: state(req, system), needs, look });
   }
   const app = currentApp(req.storage);
@@ -458,10 +470,16 @@ function systemsPage(req, said) {
 
 // Where Seam's own look at a system of the application is, for its row on Your systems (as its home says it).
 function lookOf(req, row) {
-  if (row.access_lost !== null) return { lost: true };
+  if (row.access_lost !== null) return { lost: true, things: 0, line: `No longer given to Seam on ${HOST}.` };
   const scan = req.storage.one("SELECT state, finished FROM scan WHERE system_id = ?", row.id);
   const open = req.storage.one("SELECT count(*) AS problems, coalesce(sum(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END), 0) AS critical FROM finding WHERE system_id = ? AND gone IS NULL", row.id);
-  return { looking: scan !== null && (scan.state === "waiting" || scan.state === "running"), finished: scan?.finished ?? null, problems: open.problems, critical: open.critical };
+  // what needs this person, as the system's own home counts it (fixes.js cardsOf), and the one line for the row
+  const c = appContext(req, row);
+  const need = cardsOf(c).cards.filter(needsYou);
+  const model = c.model === "ready" && req.storage.one("SELECT role FROM membership WHERE system_id = ? AND person_id = ?", row.id, req.person.id)?.role === OWNER;
+  const things = need.length + (model ? 1 : 0);
+  const line = things === 0 ? (scan?.finished ? "Nothing for you to do." : "Seam looks at it soon.") : things > 1 ? `${things} things need you.` : model ? "Check that this is your system." : need[0].kind === "job" ? "Approve a fix." : need[0].kind === "fix" ? "Prepare a fix." : "A problem needs a person.";
+  return { looking: scan !== null && (scan.state === "waiting" || scan.state === "running"), finished: scan?.finished ?? null, problems: open.problems, critical: open.critical, things, line };
 }
 
 export const add = {
@@ -482,6 +500,7 @@ export const add = {
       const branch = repository === null ? null : parseBranch(values.branch || "main");
       if (!validName(values.name)) problem = "Give the system a name of at most 80 characters, without quotes, braces or dollar signs.";
       else if (repository === null || branch === null) problem = `Give the repository's address as it is on ${HOST}, and the name of its main branch.`;
+      else if (isJobsRepository(req.settings, repository)) problem = "That repository belongs to Seam itself, so it cannot be a system."; // F7
       else if (req.storage.one("SELECT count(*) AS n FROM membership JOIN system ON system.id = membership.system_id WHERE membership.person_id = ? AND membership.role = ? AND system.removed IS NULL", req.person.id, OWNER).n >= req.settings.MAX_SYSTEMS) {
         problem = "You have as many systems as Seam takes for one person.";
       } else {
@@ -556,6 +575,7 @@ export const chosen = {
     try {
       const token = await exchange(req.fetch, client, code, chosenBack(req), timeout);
       req.listed = await listing(req.fetch, token, asked.installation, asked.page, { timeout, perPage: req.settings.SEAM_REPOSITORIES_PAGE });
+      req.listed.repositories = req.listed.repositories.filter((one) => !isJobsRepository(req.settings, one.repository)); // F7
     } catch (error) {
       if (!(error instanceof HostError)) throw error;
       console.warn(`the list of repositories was not shown: ${error.message}`);
@@ -594,7 +614,13 @@ export const connected = {
     if (!appReady(app)) return redirect("/systems/");
     const asked = req.query().get("installation_id", "");
     const state = newCode(req.random);
-    req.session.set(CONNECT, { state, installation: /^[0-9]{1,20}$/.test(asked) ? asked : null });
+    const target = addTarget(req, req.query().get("add", "")); // SEAM-LEARN-1: the way of "Add another repository": for the installation of this system
+    if (req.settings.learn && req.query().get("add", "") !== "" && target === null) {
+      // not the owner's system, or Seam lost its access: never the ordinary connecting, which would make systems
+      req.session.set(CONNECT_SAID, "Seam cannot add a repository to that system. Only its owner can, and only while Seam has access to it.");
+      return redirect("/systems/");
+    }
+    req.session.set(CONNECT, { state, installation: target ? target.installation : /^[0-9]{1,20}$/.test(asked) ? asked : null, ...(target ? { add: target.id } : {}) });
     return redirect(SIGNIN.authorize + "?" + urlencode([["client_id", app.client_id], ["redirect_uri", connectedBack(req)], ["state", state], ["allow_signup", "false"]]));
   }),
 };
@@ -632,7 +658,7 @@ export const connectedBackView = {
         const made = newCode(req.random);
         codes.push({ code: made, digest: await digest(made) });
       }
-      req.connected = { found, codes };
+      req.connected = { found, codes, add: Number.isSafeInteger(asked.add) ? asked.add : null };
     } catch (error) {
       if (!(error instanceof HostError)) throw error;
       console.warn(`the repositories were not connected: ${error.message}`);
@@ -643,7 +669,7 @@ export const connectedBackView = {
     const c = req.connected;
     // A refusal is said on Your systems after a redirect (SEAM-SPEC-1, S1): the way back's address holds the host's code.
     if (c.refused || c.notTheirs) {
-      req.session.set(CONNECT_SAID, c.refused ? "This was not asked for here. Go back to Your systems and press Connect again." : `${HOST} does not list this installation of Seam's application for your account, so Seam added nothing. Install it on your own account from Your systems.`);
+      req.session.set(CONNECT_SAID, c.refused ? "This was not asked for here. Go back to Your systems, press Add a system, and press Connect again." : `${HOST} does not list this installation of Seam's application for your account, so Seam added nothing. Install it on your own account: press Add a system on Your systems.`);
       return redirect("/systems/");
     }
     if (c.failed) {
@@ -654,11 +680,17 @@ export const connectedBackView = {
       req.session.set(CONNECT_SAID, `Seam's application is not installed on your account on ${HOST} yet. Press Connect, pick your repositories there, and you come back here.`);
       return redirect("/systems/");
     }
+    if (c.add !== null && c.add !== undefined) {
+      const target = addTarget(req, String(c.add));
+      if (target === null) return redirect("/systems/");
+      return keepListed(req, target, c.found);
+    }
     const owned = () => req.storage.one("SELECT count(*) AS n FROM membership JOIN system ON system.id = membership.system_id WHERE membership.person_id = ? AND membership.role = ? AND system.removed IS NULL", req.person.id, OWNER).n;
     const added = [];
     const again = [];
     const already = [];
     const stopped = [];
+    const inSystem = []; // SEAM-LEARN-1: a repository that is one of the repositories of a system of this person
     const notTheirs = []; // repositories this person can read but does not administer: left alone
     let full = false;
     const codes = [...c.codes];
@@ -666,6 +698,7 @@ export const connectedBackView = {
       const listedNow = new Set(installation.repositories.map((one) => one.repository.toLowerCase()));
       for (const one of installation.repositories) {
         const pair = codes.shift();
+        if (isJobsRepository(req.settings, one.repository)) continue; // F7: Seam's own jobs repository is never a system (listedNow above still holds it, so an old system is left as it is)
         if (!req.administers(one)) {
           notTheirs.push(one.repository);
           continue;
@@ -676,7 +709,9 @@ export const connectedBackView = {
           OWNER,
           one.repository,
         );
-        if (existing !== null && existing.via !== VIA_APP) {
+        if (existing === null && heldAsExtra(req.storage, req.person.id, one.repository)) {
+          inSystem.push(one.repository);
+        } else if (existing !== null && existing.via !== VIA_APP) {
           already.push(one.repository); // a system of the setup file stays as it is
         } else if (existing !== null) {
           req.storage.run("UPDATE system SET installation_id = ?, access_lost = NULL WHERE id = ?", installation.id, existing.id);
@@ -700,6 +735,7 @@ export const connectedBackView = {
             VIA_APP,
             installation.id,
           ).id;
+          req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", id, one.repository, one.branch || "main", req.now);
           req.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, ?, '', ?)", id, req.person.id, OWNER, req.now);
           note(req.storage, id, req.person.login, `Connected through Seam's application on ${HOST}.`, req.now);
           scheduleScan(req, id, req.now);
@@ -727,6 +763,7 @@ export const connectedBackView = {
     if (added.length) said.push(`Seam added ${added.length === 1 ? added[0].repository : `${added.length} systems`} and looks at ${added.length === 1 ? "it" : "each"} now.`);
     if (again.length) said.push(`Seam looks again at ${again.join(", ")}.`);
     if (already.length) said.push(`${already.join(", ")} ${already.length === 1 ? "is" : "are"} in Seam already, through the setup file, and stay${already.length === 1 ? "s" : ""} as ${already.length === 1 ? "it is" : "they are"}.`);
+    if (inSystem.length) said.push(`${inSystem.join(", ")} ${inSystem.length === 1 ? "is" : "are"} one of the repositories of a system of yours already.`);
     if (stopped.length) said.push(`Seam no longer looks at ${stopped.join(", ")}: ${stopped.length === 1 ? "it is" : "they are"} no longer given to Seam on ${HOST}.`);
     if (notTheirs.length) said.push(`Seam did not add ${notTheirs.slice(0, 5).join(", ")}${notTheirs.length > 5 ? ` and ${notTheirs.length - 5} more` : ""}: you can see ${notTheirs.length === 1 ? "it" : "them"} on ${HOST} but do not administer ${notTheirs.length === 1 ? "it" : "them"}. An administrator of ${notTheirs.length === 1 ? "that repository" : "those repositories"} can connect ${notTheirs.length === 1 ? "it" : "them"}.`);
     if (full) said.push("You have as many systems as Seam takes for one person, so some repositories were not added.");
@@ -860,26 +897,34 @@ export function appContext(req, system) {
   const app = currentApp(req.storage);
   const scan = req.storage.one("SELECT * FROM scan WHERE system_id = ?", system.id);
   const since = scan !== null && scan.runs > 1 && scan.started !== null ? scan.started : Infinity; // "new": first seen in the latest look, not in the first one
+  // SEAM-LEARN-1: in a system of several repositories each entry names its repository, and acts only if it is the first one's
+  const repositories = req.settings.learn && !isDemo(req.person) ? systemRepositories(req.storage, system) : [];
+  const named = repositories.length > 1 ? new Map([[0, repositories[0].repository], ...repositories.map((one) => [one.id, one.repository])]) : null;
+  // The page shell's repository filter (?repository=<id>): only the problems of that one repository.
+  const picked = repositories.length > 1 ? repositories.find((one) => one.id === Number(req.query().get("repository", ""))) : undefined;
   const findings = req.storage
     .all("SELECT * FROM finding WHERE system_id = ? AND gone IS NULL ORDER BY (first_seen >= ?) DESC, rank DESC, first_seen DESC, id LIMIT 200", system.id, since === Infinity ? 1e15 : since)
-    .map((row) => ({ ...row, isNew: row.first_seen >= since }));
+    .filter((row) => picked === undefined || row.repository_id === picked.id || (row.repository_id === 0 && picked.id === repositories[0].id))
+    .map((row) => ({ ...row, isNew: row.first_seen >= since, ...(named === null ? {} : { repoName: named.get(row.repository_id) ?? "", acts: row.repository_id === 0 || row.repository_id === repositories[0].id }) }));
   const gone = scan === null || scan.started === null ? 0 : req.storage.one("SELECT count(*) AS n FROM finding WHERE system_id = ? AND gone IS NOT NULL AND gone >= ?", system.id, scan.started).n;
   const critical = findings.filter((one) => one.severity === "critical");
   // SEAM-JOBS-1: the latest fix of each package, beside its entry
-  const jobs = new Map(req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind IN ('pin', 'lock') ORDER BY id", system.id).map((row) => [row.target.replace(/^failed:[0-9]+:/, "").replace(/[^:]*$/, ""), row]));
+  const jobs = new Map(req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind IN ('pin', 'lock') ORDER BY id", system.id).flatMap((row) => keysOf(row).map((key) => [key, row]))); // SEAM-FIXES-2: a group's job shows beside each package it moves
   // SEAM-JOBS-1, slice 3: "Ask for a change": the switch, its latest job, and what the changes cost
   const change = changeOf(req, system, 1);
   // SEAM-AMPLIFY-1: "Explain this finding": the switch, the kept explanations, and this month's use
   const explain = req.settings.explain && !isDemo(req.person)
     ? { on: true, name: req.settings.explain.name, kept: explanationsOf(req.storage, system.id), used: usage(req.storage, req.person.id, req.now), limits: LIMITS }
     : { on: false, kept: new Map() };
-  return { explain, app, scan, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
+  const model = req.settings.learn ? (req.storage.one("SELECT state FROM system_model WHERE system_id = ?", system.id)?.state ?? null) : null; // SEAM-LEARN-1, slice 3: the line that leads to the model page, once the repositories are linked (before it the page reads as it did)
+  const outside = req.settings.learn && !isDemo(req.person) ? outsideOf(req.storage, system) : null; // SEAM-LEARN-1, slice 4: changes made outside Seam, seen by the daily look
+  return { now: req.now, repositories, model, modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
 }
 
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.
 function changeOf(req, system, most) {
   const jobs = req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind = 'change' ORDER BY id DESC LIMIT ?", system.id, most);
-  return { on: Boolean(req.settings.aiKey), operatorOnly: Boolean(req.settings.aiKey) && operatorOnly(req.settings, req.person), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
+  return { on: Boolean(req.settings.aiKey), used: changesUsed(req.storage, req.person.id, req.now), limit: PERSON_CHANGES, usedWords: personUsed(contactOf(req.storage)), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
 }
 
 // The page's list: the known problems of one package in one file are one entry, the worst first,
@@ -908,11 +953,11 @@ export function groupFindings(findings, now = Date.now()) {
       groups.push(entry);
       continue;
     }
-    const id = `${key[1]}:${key[2]}|${one.place}`;
+    const id = `${key[1]}:${key[2]}|${one.place}|${one.repository_id ?? 0}`; // SEAM-LEARN-1: the same package in two repositories is two entries
     let group = byPackage.get(id);
     if (group === undefined) {
       const said = HAS_VERSION.exec(one.what);
-      group = { ecosystem: key[1], name: key[2], version: said ? said[2] : "", place: one.place, file: one.place, items: [], rank: 0, severity: one.severity, why: one.why, source: one.source, critical: 0, fixVersion: "", unfixed: 0, isNew: false, support: null, line: "", target: "", major: false, person: "" };
+      group = { repository_id: one.repository_id ?? 0, repoName: one.repoName, acts: one.acts, ecosystem: key[1], name: key[2], version: said ? said[2] : "", place: one.place, file: one.place, items: [], rank: 0, severity: one.severity, why: one.why, source: one.source, critical: 0, fixVersion: "", unfixed: 0, isNew: false, support: null, line: "", target: "", major: false, person: "" };
       byPackage.set(id, group);
       groups.push(group);
     }
@@ -926,7 +971,7 @@ export function groupFindings(findings, now = Date.now()) {
   }
   for (const group of byPackage.values()) {
     const line = group.version ? supportOfPackage(group.ecosystem, group.name, group.version, now) : null;
-    const entry = line && supports.find((one) => one.single.key === `support:${line.product}:${line.line}` && one.single.place === group.place);
+    const entry = line && supports.find((one) => one.single.key.replace(/@r[0-9]+$/, "") === `support:${line.product}:${line.line}` && one.single.place === group.place && (one.single.repository_id ?? 0) === group.repository_id);
     if (entry) {
       group.support = entry.single;
       group.line = line.line;
@@ -947,6 +992,15 @@ export function groupFindings(findings, now = Date.now()) {
   const rankOf = (entry) => (entry.single ? entry.single.rank : entry.rank);
   const newOf = (entry) => (entry.single ? entry.single.isNew : entry.isNew);
   return entries.map((entry, at) => ({ entry, at })).sort((a, b) => rankOf(b.entry) - rankOf(a.entry) || Number(newOf(b.entry)) - Number(newOf(a.entry)) || a.at - b.at).map((one) => one.entry);
+}
+
+// F3: the package entry that holds a finding (as the page groups them), or null when the finding is an entry of its own.
+export function entryOf(findings, id, now) {
+  for (const entry of groupFindings(findings, now)) {
+    const group = entry.single ? entry.package : entry;
+    if (group?.items?.some((one) => one.id === id)) return group;
+  }
+  return null;
 }
 
 function appHomePage(req, system) {
@@ -1055,10 +1109,6 @@ export const fileIssue = {
 // SEAM-AMPLIFY-1: "Explain this finding", by the owner. The rule passes first; the limits are read and
 // the call claimed in that same stretch (explain.claimExplain); then, after the rule, Bedrock is asked,
 // with the request's turn let go. Off without the integration's values; never for the demo.
-const contactOf = (storage) => {
-  const legal = legalOf(storage);
-  return legal ? `${legal.name} at ${legal.contact}` : "";
-};
 export const explainFinding = {
   rule: OWNER_ONLY,
   run: methods(POST, (req) => {
@@ -1074,10 +1124,12 @@ export const explainFinding = {
     if (!claimed.id) return redirect(back);
     const { storage, session, now } = req;
     const ctx = { converse: req.converse };
+    const group = entryOf(req.storage.all("SELECT * FROM finding WHERE system_id = ? AND gone IS NULL ORDER BY id", system.id), finding.id, now); // F3: the whole entry, not its first problem
+    const context = !req.settings.learn ? "" : explainContext(req.storage, system.id, systemRepositories(req.storage, system).find((one) => one.id === finding.repository_id)?.repository ?? system.repository, group); // SEAM-LEARN-1, slice 4: only a confirmed model
     req.afterwards = async () => {
       let result = null;
       try {
-        result = await askExplain(ctx, explain, finding);
+        result = await askExplain(ctx, explain, finding, group, context);
       } catch {
         result = null;
       }
@@ -1099,6 +1151,10 @@ export const fixPackage = {
     const at = `entry-${Number(req.args.finding)}`;
     const back = `/systems/${system.id}/#${at}`;
     if (system.via !== VIA_APP || system.accessLost !== null) return redirect(back);
+    if (req.storage.one("SELECT id FROM finding WHERE id = ? AND system_id = ? AND repository_id NOT IN (0, ?)", Number(req.args.finding), system.id, firstRepositoryId(req.storage, system.id)) !== null) {
+      tell(req.session, at, "Seam opens fixes in the first repository of a system only."); // SEAM-LEARN-1
+      return redirect(back);
+    }
     const group = pinOf(req.storage, system.id, Number(req.args.finding), req.now);
     const lock = lockable(group); // slice 2: a lock file, by the CI job of the jobs repository
     if (lock && !req.settings.jobsRepository) {
@@ -1148,10 +1204,6 @@ export const askChange = {
       tell(req.session, at, CHANGE_OFF);
       return redirect(back);
     }
-    if (operatorOnly(req.settings, req.person)) {
-      tell(req.session, at, OPERATOR_ONLY);
-      return redirect(back);
-    }
     const form = req.form();
     const request = pyStrip(form.get("request", ""));
     if (form.get("consent") !== "yes") {
@@ -1162,7 +1214,7 @@ export const askChange = {
       tell(req.session, at, `Seam sent nothing: write what you need, in at most ${REQUEST_MOST} characters.`);
       return redirect(back);
     }
-    const claimed = claimChange(req.storage, system.id, req.person.id, request, req.now);
+    const claimed = claimChange(req.storage, system.id, req.person.id, request, req.now, contactOf(req.storage));
     if (claimed.said) {
       tell(req.session, at, claimed.said);
       return redirect(back);
@@ -1183,7 +1235,7 @@ export const fileCritical = {
   rule: OWNER_ONLY,
   run: methods(POST, (req) => {
     const ids = req.storage
-      .all("SELECT id FROM finding WHERE system_id = ? AND gone IS NULL AND severity = 'critical' AND issue_number IS NULL ORDER BY rank DESC, first_seen DESC, id LIMIT ?", req.system.id, FILE_ALL_MOST)
+      .all("SELECT id FROM finding WHERE system_id = ? AND gone IS NULL AND severity = 'critical' AND issue_number IS NULL ORDER BY rank DESC, first_seen DESC, id LIMIT ?", req.system.id, FILE_ALL_MOST) // claimFindings keeps the first repository's only
       .map((row) => row.id);
     return fileAfterwards(req, ids, "problems");
   }),
@@ -1421,6 +1473,7 @@ export const systemSettings = {
       fileLink: filePage(system.repository, system.branch, SETUP_PATH),
       filePath: SETUP_PATH,
       problem: req.session.pop("settings_problem", ""),
+      learn: learnOn(req) && !isDemo(req.person) ? { repositories: systemRepositories(req.storage, system), most: MOST_REPOSITORIES } : null, // SEAM-LEARN-1
       app: system.via === VIA_APP ? { connect: currentApp(req.storage) ? REPOSITORY_APP.install(currentApp(req.storage).slug) : "" } : null, // SEAM-FIX-1: Remove's words for a system of the application
     });
   }),
@@ -1460,7 +1513,10 @@ export const remove = {
     // SEAM-JOBS-1, slice 3: of a change job only the provider's session id (deleted there by the next alarm) and its cost (the caps count it) stay.
     req.storage.run("UPDATE job SET state = 'failed', step = '', target = 'removed:' || id, detail = '{}', said = '', branch = '', pr_number = NULL, pr_url = '', next_at = NULL, finished = ?, forget_at = ? WHERE system_id = ? AND kind = 'change' AND (session != '' OR cost > 0)", req.now, req.now, system.id);
     if (typeof req.wake === "function") req.wake(req.now);
-    for (const table of ["document", "item", "work", "invite", "finding", "scan"]) req.storage.run(`DELETE FROM ${table} WHERE system_id = ?`, system.id); // finding and scan: Seam's own look (SEAM-APP), the JavaScript's alone
+    // An explanation holds a foreign key to its finding (migration 9): Postgres refuses to delete the finding first.
+    req.storage.run("DELETE FROM explanation WHERE finding_id IN (SELECT id FROM finding WHERE system_id = ?)", system.id);
+    dropGraphs(req.storage, { systemId: system.id }); // the facts first: they name the graph rows
+    for (const table of ["document", "item", "work", "invite", "finding", "scan", "system_model", "system_repository"]) req.storage.run(`DELETE FROM ${table} WHERE system_id = ?`, system.id); // finding and scan: Seam's own look (SEAM-APP), the JavaScript's alone
     req.storage.run("DELETE FROM job WHERE system_id = ? AND NOT (kind = 'change' AND (session != '' OR cost > 0))", system.id);
     req.storage.run("UPDATE system SET removed = ?, progress = '{}', ledger_head = '', ledger_lines = 0, ledger_kept = 0 WHERE id = ?", req.now, system.id);
     return redirect("/systems/");
@@ -1567,7 +1623,7 @@ export function readLegal(form) {
 }
 
 export const terms = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.terms, { place: "", legal: legalOf(req.storage) })) };
-export const privacy = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.privacy, { place: "", legal: legalOf(req.storage), contactOptIn: req.settings.contactOptIn, turnstile: Boolean(req.settings.turnstile), explain: req.settings.explain?.name ?? "" })) };
+export const privacy = { rule: PUBLIC, run: methods(GET, (req) => req.page(legalPages.privacy, { place: "", legal: legalOf(req.storage), contactOptIn: req.settings.contactOptIn, turnstile: Boolean(req.settings.turnstile), explain: req.settings.explain?.name ?? "", learn: req.settings.learn, learnModel: req.settings.learn ? (req.settings.learnModel?.name ?? "") : "" })) };
 
 export const operatorLegal = {
   rule: OPERATOR,
@@ -1613,19 +1669,34 @@ export const tour = {
 
 // SEAM-AMPLIFY-1: the public demo. With SEAM_DEMO=1, a visitor is signed in as the demo person and
 // sent to the demo system; without it, the address does not exist.
+// The demo person's session, and the demo system as the owner's, for the view that renders one of its pages itself.
+function enterDemo(req) {
+  const { person, system } = ensureDemo(req.storage, req.now, req.settings.learn);
+  req.session.cycle();
+  req.session.set(SESSION_PERSON, person);
+  req.person = personRow(req.storage.one("SELECT * FROM person WHERE id = ?", person));
+  req.system = getSystem(req.storage, system);
+  req.role = OWNER;
+}
+
 export const demo = {
   rule: PUBLIC,
   run: methods(GET, (req) => {
     if (!req.settings.demo) return notFound();
-    const { person, system } = ensureDemo(req.storage, req.now);
-    req.session.cycle();
-    req.session.set(SESSION_PERSON, person);
     // The demo system's page itself, at /demo, not a redirect to it: a client that keeps no cookie (a
     // crawler, the hackathon's AI scoring) reads the demo too. A browser keeps the session for the next page.
-    req.person = personRow(req.storage.one("SELECT * FROM person WHERE id = ?", person));
-    req.system = getSystem(req.storage, system);
-    req.role = OWNER;
+    enterDemo(req);
     return home.run(req);
+  }),
+};
+
+// SEAM-LEARN-1, slice 3 (3.5): the demo's model page at /demo/model, the same way: a client with no cookie reads it too.
+export const demoModel = {
+  rule: PUBLIC,
+  run: methods(GET, (req) => {
+    if (!req.settings.demo || !req.settings.learn) return notFound();
+    enterDemo(req);
+    return modelPage.run(req);
   }),
 };
 

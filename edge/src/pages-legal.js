@@ -8,8 +8,8 @@
 
 import { html } from "./html.js";
 import { base, csrf } from "./pages.js";
-import { MODEL, REPOSITORY_APP } from "./facts.js";
-import { SIGN_IN_KEEP_DAYS } from "./model.js";
+import { MERGE_WORDS, MODEL, REPOSITORY_APP } from "./facts.js";
+import { PERSON_CHANGES, SIGN_IN_KEEP_DAYS } from "./model.js";
 
 export const DRAFT_OF = "3 December 2026"; // the day this wording was written
 // SEAM-JOBS-1, slice 3: "Ask for a change" and its AI provider, true with the operator's AI key and without it.
@@ -53,8 +53,8 @@ export function terms(f, c) {
   <div class="sx-section"><h2>4. What Seam does not promise</h2>
   <ul class="sx-stack-s">
   <li>What Seam finds comes from public advisory databases, published support dates and ${host}'s own alerts. These can be incomplete, late or wrong. A system in which Seam finds nothing is not thereby safe.</li>
-  <li>Seam tells you what to do about a problem. When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam's own that runs none of your code. It uses no AI model for that. A person reviews and merges it: Seam never merges, and you remain responsible for your system.</li>
-  <li>When this Seam's operator has switched it on, the owner of a system can also ask for a change in their own words. An AI agent of ${AI.provider} makes the change, and Seam opens it as a pull request. An AI agent can be wrong: Seam checks only which files it changed, not whether the change is right or safe. A person reviews, tests and merges it: Seam never merges.</li>
+  <li>Seam tells you what to do about a problem. When the owner of a system asks, Seam opens a pull request that moves one package to a safer version: one line of requirements.txt, or a lock file and its manifest, worked out by the package manager in a job of Seam's own that runs none of your code. It uses no AI model for that. A person reviews it. ${MERGE_WORDS} You remain responsible for your system.</li>
+  <li>When this Seam's operator has switched it on, the owner of a system can also ask for a change in their own words. An AI agent of ${AI.provider} makes the change, and Seam opens it as a pull request. An AI agent can be wrong: Seam checks only which files it changed, not whether the change is right or safe. A person reviews and tests it. ${MERGE_WORDS}</li>
   <li>Seam may be unavailable at times, and a daily look may be late or skipped.</li>
   </ul></div>
   <div class="sx-section"><h2>5. What you agree to</h2>
@@ -65,7 +65,7 @@ export function terms(f, c) {
   <li>To remember that an issue Seam files for you can be read by everyone who can read that repository's issues. In a repository that everyone can read, that is everyone.</li>
   </ul></div>
   <div class="sx-section"><h2>6. AI, and your own accounts</h2>
-  <p>Seam's daily look, the issues it files and "Fix this" use no AI model. "Ask for a change" uses an AI model of ${AI.provider}, with the account of this Seam's operator and at the operator's cost, never yours: at most ${JOB_MOST} a change. It works only when the operator has switched it on.</p>
+  <p>Seam's daily look, the issues it files and "Fix this" use no AI model. "Ask for a change" uses an AI model of ${AI.provider}, with the account of this Seam's operator and at the operator's cost, never yours: at most ${JOB_MOST} a change, and each owner may ask for at most ${PERSON_CHANGES} changes in a calendar month. It works only when the operator has switched it on.</p>
   <p>If you choose a check-up that uses AI on a system set up with Seam's setup file, it runs in your own repository's job, with your own account at your AI provider, at your cost and under that provider's terms. Seam never sees that account's key.</p></div>
   <div class="sx-section"><h2>7. Price</h2>
   <p>Seam is free today. If a price is introduced, you are told at least 30 days before it applies to you, and you can stop using Seam before it does.</p></div>
@@ -111,7 +111,8 @@ export function privacy(f, c) {
   <li>The repository's name and its main branch, and the number of your installation of Seam's application.</li>
   <li>What Seam found: the name and version of a package, the public advisory about it and its fix, the name of the file that lists it, and when Seam first and last saw it.</li>
   <li>For a password or key that ${host}'s own scanning found in your code: its kind and the file it is in. Never the secret itself: Seam asks ${host} to leave it out.</li>
-  <li>The number of each issue Seam filed for you, and of each pull request it opened for you, with the package and the two versions it moved.</li>
+  ${c.learn && html`<li>When Seam learns the application: the names and paths of the system's files, never its code; the names of its routes, tables, settings and outside services, never the value of a setting; the packages each repository publishes and uses; the first 1,500 characters of each repository's README; the links Seam finds between the repositories; the model of the system that Seam builds from these, with what it cost and who confirmed it and when; and, so that an update reads only the files that changed, the names and line numbers that Seam read in each file, and the date and the commit of its last look at each branch. Seam deletes them when the system is removed. Seam puts the graph in a repository only in a pull request, as the file <code>.seam/graph.json</code>: names, paths and counts, no code. ${MERGE_WORDS}</li>`}
+  <li>The number of each issue Seam filed for you, and of each pull request it opened for you, with the package and the two versions it moved (for a group, each package and its two versions), the commit and the branch it recorded for that pull request, and, if an owner or admin merged it from Seam, who approved the merge and when.</li>
   <li>For a change you asked for: the words of your request until the job ends, and then no longer; the numbers of its issue and its pull request; what it cost; what went wrong, in words, if it failed; and the number ${AI.provider} gave the job, until Seam has deleted the job's copy there. If the AI agent changed nothing, Seam keeps what it said, to show you why.</li>
   </ul></div>
   <div class="sx-section"><h2>4. What Seam reads and does not keep</h2>
@@ -124,6 +125,7 @@ export function privacy(f, c) {
   <li><b>${host}</b>: for signing in, for reading what you gave Seam access to, and for the issues and pull requests you ask Seam to make. An issue is stored at ${host} and can be read by everyone who can read that repository's issues. A fix of a lock file is worked out by a job on ${host}, in a private repository of the operator of this Seam: it reads the lock file and its manifest of your repository, and its log, which names the package and the two versions, stays there as long as ${host} keeps it.</li>
   <li><b>${AI.provider}</b>, the AI provider: only when the owner of a system asks for a change and ticks the box to agree. It receives a copy of that repository's code, the words of the request, and what its AI agent writes, and runs the agent in a sandbox of its own, in the United States. It keeps them until Seam deletes the job's session and its files there: ${AI.caps.keepDays} days after the job ends, or within minutes when the system is removed. Until this Seam's operator switches changes on, Seam sends nothing to ${AI.provider}.</li>
   <li><b>Amazon Web Services (AWS)</b>: hosts Seam and what Seam keeps, with AWS Amplify, in its Europe (Ireland) region. It handles every request, and with it your network address.</li>
+  ${c.learn && c.learnModel && html`<li><b>Amazon Bedrock</b>, for Learn: once for each system that learns, and again when its owner asks for a correction. Seam sends the names and paths of the system's files, never its code, the names of its routes, tables, settings and services, and the first 1,500 characters of each README, and ${c.learnModel} answers from AWS's regions in the European Union with a model of the system. AWS does not keep these words or use them to train its models. Seam keeps only the answer that its files support.</li>`}
   ${c.explain && html`<li><b>Amazon Bedrock</b>, the AI service of AWS: only when the owner of a system presses Explain this on a finding. Seam sends that finding's own words (its title, what it is, why it matters, what to do, where it is and what found it), never the system's code, and ${c.explain} answers from AWS's regions in the European Union. AWS does not keep these words or use them to train its models.</li>`}
   ${c.turnstile && html`<li><b>Cloudflare</b>: only on the sign-in page, its check that you are a person (Turnstile), before the sign-in starts. It sees your network address and your browser for that check, and Seam sends it the check's answer and your network address to confirm it. It receives nothing else of Seam.</li>`}
   <li><b>The open advisory database (OSV)</b>: is told the names and versions of the packages a system uses, to look up known problems. It is told nothing else: no repository's name, no account.</li>
@@ -143,7 +145,7 @@ export function privacy(f, c) {
   <ul class="sx-stack-s">
   <li>The key of Seam's application is kept encrypted, and is never shown or written to a log.</li>
   <li>For each look, Seam asks ${host} for a pass that works for one repository, for reading only, for one hour, and throws it away afterwards.</li>
-  <li>For a fix you ask for, Seam asks ${host} for a pass that works for one repository and may write a branch and a pull request, for one hour, uses it at once, and throws it away. For a fix of a lock file, Seam gives its own job a pass for one repository that may read and write its files but not open a pull request, once; the job ends the pass when it is done, and it ends within an hour in any case.</li>
+  <li>For a fix you ask for, Seam asks ${host} for a pass that works for one repository and may write a branch and a pull request, for one hour, uses it at once, and throws it away. To merge a pull request after an owner or admin presses Approve and merge, Seam asks for a pass of the same kind, and uses it and throws it away in the same way. For a fix of a lock file, Seam gives its own job a pass for one repository that may read and write its files but not open a pull request, once; the job ends the pass when it is done, and it ends within an hour in any case.</li>
   <li>For a change you ask for, Seam asks ${host} for a pass that works for one repository, for reading only, for one hour, and gives it to the sandbox at ${AI.provider} to copy the code. Nothing in the sandbox can write to your repository: Seam itself writes the change on a branch of its own and opens the pull request, with the pass of a fix. The key of this Seam's operator at ${AI.provider} is kept as a secret of Seam's hosting, and is never shown or written to a log.</li>
   <li>Only a person who administers a repository on ${host} can connect it, and only a system's own people can see what Seam found there.</li>
   </ul></div>

@@ -1,6 +1,6 @@
 # Seam
 
-**Keep it running. Make it new.**
+**Your software, looked after.**
 
 Seam is the core platform for a business's software. It starts with what every system needs first:
 it finds out how old and how safe the system is, fixes what it can, and keeps the business
@@ -17,13 +17,17 @@ environments and infrastructure.
 | Stage | What it means | Status |
 |---|---|---|
 | Check | Seam reads a system's lock files and the pages of a static site. It finds known security problems and versions that no longer get security fixes, and explains each one in plain words. | Live now |
-| Fix and change | "Fix this" opens a pull request that moves a package to a safe version. "Ask for a change" turns a request in plain words into a pull request. | Live now |
-| Learn the application | Seam builds a model of how the system is made and what it is for. | Coming next |
+| Fix and change | Seam groups the fixes that fit together. "Prepare fix" opens one pull request for a group. An owner or an admin presses "Approve and merge", and Seam merges it only if GitHub shows the pull request ready to merge. "Ask for a change" turns a request in plain words into a pull request. Each person can ask for 2 changes a month. | Live now |
+| Learn the application | Seam reads each repository and draws one graph of it. Nova names the parts. The owner confirms that the model is right. A system holds up to five repositories. | Being built (a switch, `SEAM_LEARN`) |
 | Look after it | Seam keeps the pipelines, environments and infrastructure current, and does the upgrades. | Coming next |
 
 Seam never gets a password. It asks GitHub who you are, and it sees only the repositories that you
-choose to show it. On the public site, changes that use an AI model are off: anyone can sign in and
-check a system, read-only.
+choose to show it.
+
+The screens are light: the outcome comes first, with little text. The home of a system says how many
+things need you, with one card for each. The detail is behind "Details". An owner can make a reviewer
+an admin. An owner or an admin can approve and merge; a reviewer can only read. Seam writes to the
+main branch of a repository only when an owner or an admin presses "Approve and merge".
 
 ## How Seam runs on AWS Amplify Gen 3
 
@@ -105,8 +109,8 @@ A push deploys by itself (see Releases above). To deploy from your machine inste
 
 The server reads its settings from Amplify variables and secrets, and from nothing else. The list
 is `PLANE_ENV` in `hosting/amplify/serve.js`: the GitHub sign-in, the feature switches
-(`SEAM_LANDING`, `SEAM_DEMO`, `SEAM_OPEN_SIGN_IN`, `SEAM_CONTACT_OPT_IN`), the three Turnstile
-values, and `BEDROCK_REGION` and `BEDROCK_MODEL_ID`, which the Bedrock integration sets. Set a secret with `aws amplifygen3 var set <NAME> --secret -e preview`, and give the value
+(`SEAM_LANDING`, `SEAM_DEMO`, `SEAM_OPEN_SIGN_IN`, `SEAM_CONTACT_OPT_IN`, `SEAM_LEARN`), the three Turnstile
+values, `BEDROCK_REGION` and `BEDROCK_MODEL_ID`, which the Bedrock integration sets, and `LEARN_BEDROCK_REGION` and `LEARN_BEDROCK_MODEL_ID`, which the second integration of Learn sets. Set a secret with `aws amplifygen3 var set <NAME> --secret -e preview`, and give the value
 on standard input, never as an argument.
 
 ## Licence

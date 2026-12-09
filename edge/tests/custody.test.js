@@ -86,6 +86,8 @@ async function flow(w) {
   const django = w.p.storage.one("SELECT id FROM finding WHERE system_id = ? AND key LIKE 'vuln:PyPI:django:%' LIMIT 1", shop);
   await w.ada.post(`/systems/${shop}/findings/${django.id}/fix`, {}); // SEAM-JOBS-1: a pin, with its own token that may write
   await w.ada.post(`/systems/${shop}/findings/${django.id}/fix`, {}); // and again: on it already
+  const opened = w.p.storage.one("SELECT id FROM job WHERE system_id = ? AND state = 'done'", shop);
+  await w.ada.post(`/systems/${shop}/jobs/${opened.id}/merge`, { back: "home" }); // SEAM-FIXES-2: Approve and merge, with its own token that reads the checks
   await w.ada.get(`/systems/${shop}/`);
   await w.ada.post(`/systems/${shop}/look-again`, {});
   w.host.gone.add("13"); // ben's access taken away: said, and stopped
@@ -122,6 +124,7 @@ test("the application's key and every token are in no response, no log line and 
   assert.ok(w.host.minted.length >= 1 && w.host.appJwts.length >= 2);
   assert.ok(w.host.issued.length >= 1 && w.host.minted.some((one) => one.permissions.issues === "write"));
   assert.ok(w.host.pulls.length === 1 && w.host.minted.some((one) => one.permissions.pull_requests === "write")); // the pin's token is searched for too
+  assert.ok(w.host.merges.length === 1); // and the merge
   const secrets = [...keyForms(KEY.privateKey), ...w.host.minted.map((one) => one.token), ...w.host.appJwts, MADE.secret, MADE.token, ...Object.values(w.host.codes)];
   assertNowhere({ "a response": seen.responses, "a log line": seen.lines, "the database": [everyRow(w.p.storage)] }, secrets);
   assert.ok(w.p.storage.one("SELECT key_box FROM host_app").key_box.length > 100); // and yet it is kept, sealed

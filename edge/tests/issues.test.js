@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { REPOSITORY_APP } from "../src/facts.js";
+import { MERGE_WORDS, REPOSITORY_APP } from "../src/facts.js";
 import { CLAIM_MS, claimFindings, FILE_ALL_MOST, issueBody, issueTitle, plain } from "../src/issues.js";
 import { WORKER, connect, makeApp, madeUpAdvisories, madeUpHost, runScans, sbom, setUp } from "./madeuphost.mjs";
 import { plane, signedIn } from "./plane.mjs";
@@ -44,7 +44,7 @@ test("Open an issue files one issue in the system's repository, with a token tha
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
   assert.ok(page.includes(`Filed as issue #101 on`));
   assert.ok(page.includes(`<a href="${REPOSITORY_APP.issuePage("ada/shop", 101)}" rel="noopener noreferrer">Issue #101 on`));
-  assert.ok(page.includes("opens a pull request for a person to review and merge. Seam never merges.") && page.includes("Seam opens the pull request on a branch of its own.") && !page.includes("Fix this · coming")); // SEAM-JOBS-1: no button that does nothing
+  assert.ok(!page.includes("Fix this · coming")); // SEAM-JOBS-1: no button that does nothing
 });
 
 test("a second press, or two presses at once, never file one finding twice: the second shows the link", async () => {

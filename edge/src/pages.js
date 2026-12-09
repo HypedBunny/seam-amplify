@@ -5,8 +5,9 @@
 
 import { DEMO_HOST_ID, DEMO_WORDS } from "./demo.js";
 import { contactBody, contactCard } from "./pages-contact.js";
-import { MODEL, REPOSITORY_APP } from "./facts.js";
+import { MERGE_WORDS, MODEL, REPOSITORY_APP } from "./facts.js";
 import { html } from "./html.js";
+import { shellPage, stageMap } from "./shell.js";
 import { dateFormat, pluralize, quote } from "./py.js";
 
 const SVG = {
@@ -39,12 +40,20 @@ export const icon = (i, cls = "") => {
   return made;
 };
 
+// A disclosure of the lighter screens: the detail one press away. `flat` is the one at the foot of a page, outside a card.
+export const more = (summary, body, flat = false) => html`<details class="ls-more${flat ? " ls-flat" : ""}"><summary>${icon("open")}${summary}</summary><div class="ls-more-body">${body}</div></details>`;
+
 export const csrf = (f) => html`<input type="hidden" name="csrfmiddlewaretoken" value="${f.csrf()}">`;
 export const plural = (count, arg) => pluralize(count, arg);
 const dmy = (when) => dateFormat(when, "j M Y");
 const hm = (when) => dateFormat(when, "H:i");
 
 export function base(f, c, { title, top, nav, body }) {
+  if (f.shell) {
+    const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && html`<p class="sx-note" role="note">${DEMO_WORDS} <a class="sx-btn sx-btn-small" href="/">Back to the home page</a></p>
+`}${c.contactAsk === true && contactCard(f)}`;
+    return shellPage(f, c, { title, top: top && html`<div class="sh-strip">${top}</div>`, plain: nav === "", body, notes, tail: tourNote(f, c), card: tourCard(f, c) });
+  }
   const person = f.person;
   const system = f.system;
   const place = c.place ?? "";
@@ -92,10 +101,10 @@ ${person && person.hostId === DEMO_HOST_ID && html`<p class="sx-note" role="note
 export const TOUR = Object.freeze([
   { title: "Welcome to Seam", places: ["systems", "home"], target: ".sx-brand", words: () => "Seam looks at the code of your systems every day and tells you, in plain words, what is not safe and what to do first. It never changes your code by itself." },
   { title: "Connect your repositories", places: ["systems"], target: '.sx-body .sx-actions a[rel="noopener noreferrer"]', words: (host) => `This button opens ${host}'s own page, where you pick the repositories Seam may read. The tour goes on at a system's page after Seam's first look.` },
-  { title: "The look and its number", places: ["home"], afterLook: true, target: ".sx-verdict-num", words: () => "The big number is how many critical problems Seam found, or all problems when none is critical. Seam looks again every day and marks what is new." },
-  { title: "What to do first", places: ["home"], afterLook: true, target: "#problems", words: (host) => `The worst come first: Fix this opens a pull request for a person to merge, and Open an issue writes it down on ${host}. Nothing changes until a person merges.` },
-  { title: "Ask for a change", places: ["home"], afterLook: true, target: '.sx-nav a[href$="/change"]', words: () => "Say a small change in your own words. An AI agent makes it, and Seam opens it as a pull request for a person to check." },
-  { title: "History and Settings", places: ["home"], afterLook: true, target: '.sx-nav a[href$="/history"], .sx-nav a[href$="/settings"]', words: () => "History lists what Seam did for this system. Settings holds its name and its people, and Show me around again starts this tour again." },
+  { title: "What needs you", places: ["home"], afterLook: true, target: ".sx-body.ls h1", words: () => "The first line says how many things need you. Seam looks again every day, and watches the rest." },
+  { title: "What to do first", places: ["home"], afterLook: true, target: "#problems", words: (host) => `The most urgent card comes first, and Prepare fix opens a pull request. Nothing changes until an owner or admin presses Approve and merge, or a person merges it on ${host}.` },
+  { title: "Ask for a change", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/change"]', words: () => "Say a small change in your own words, and Seam opens it as a pull request for a person to check. On a phone, press the menu button first." },
+  { title: "History and Settings", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/history"], .sh-nav a[href$="/settings"]', words: () => "History lists what Seam did here, and Settings holds the name and the people. On a phone, press the menu button first to find them." },
 ]);
 
 // The steps of this page, and the first from the stored one on; null when the page has no step for now.
@@ -136,17 +145,23 @@ export function howSeamWorks(f, c) {
 // --- The landing page and the plain page of an account off the list.
 
 export function landing(f, c) {
-  return base(f, c, {
-    title: "Seam: how old and how safe is your system?",
-    body: html`<div class="sx-body">
-  <div class="sx-head"><h1>Find out how old and how safe your system is.</h1><p class="sx-lead">${c.app ? "Free for you. Seam's first look takes a few minutes; then it looks every day." : "Free, read-only, about ten minutes."}</p></div>
+  const inner = html`<div class="sx-head"><h1>Find out how old and how safe your system is.</h1><p class="sx-lead">${c.app ? "Seam's first look takes a few minutes; then it looks every day." : "Free, read-only, about ten minutes."}</p></div>
   ${c.problem && html`<p class="sx-note">${c.problem}</p>`}
   ${
     c.turnstile
       ? html`<form method="post" action="/sign-in/start" class="sx-actions sx-signin-check">${csrf(f)}${c.next && html`<input type="hidden" name="next" value="${c.next}">`}<div class="cf-turnstile" data-sitekey="${c.turnstile}" data-action="signin"></div><button class="sx-btn sx-btn-primary" type="submit">Start with ${f.host}</button></form><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>`
       : html`<div class="sx-actions"><a class="sx-btn sx-btn-primary" href="/sign-in/start${c.next && html`?next=${quote(c.next, "")}`}">Start with ${f.host}</a></div>`
   }
-  <p class="sx-small sx-muted">${c.app ? html`Seam asks ${f.host} who you are and stores no password. On the repositories you pick, Seam's application reads the code and what each system is built from, and files issues and opens pull requests when you ask. It never merges and never writes to your main branch.` : html`Seam asks ${f.host} who you are. Seam stores no password, and never gets your code from ${f.host}: at most, if you choose, it sees the names of the repositories you show it.`}</p>
+  <p class="sx-small sx-muted">${c.app ? html`Seam asks ${f.host} who you are and stores no password. On the repositories you pick, Seam's application reads the code and what each system is built from, and files issues and opens pull requests when you ask. ${MERGE_WORDS}` : html`Seam asks ${f.host} who you are. Seam stores no password, and never gets your code from ${f.host}: at most, if you choose, it sees the names of the repositories you show it.`}</p>`;
+  return base(f, c, {
+    title: "Seam: how old and how safe is your system?",
+    // With the page shell, the sign-in page also shows the platform's four stages, as the product's left column draws them.
+    body: f.shell
+      ? html`<main class="sx-body sh-signin"><div class="sh-signin-main">
+  ${inner}
+</div><div class="sh-sign" role="group" aria-label="The four stages of Seam">${stageMap(f.shell.learn)}</div></main>`
+      : html`<div class="sx-body">
+  ${inner}
 </div>`,
   });
 }
@@ -170,26 +185,23 @@ export const firstSteps = (now) =>
 
 const problems = (look) => (look.critical ? html`<span class="sx-status sx-bad">${icon("bad")}${look.critical} critical, ${look.problems} problem${plural(look.problems)}</span>` : look.problems ? html`<span class="sx-status sx-warn">${icon("warn")}${look.problems} problem${plural(look.problems)}</span>` : html`<span class="sx-status sx-good">${icon("good")}No known problem</span>`);
 
-// SEAM-UX-3: Your systems, with Seam's application kept. One table of aligned columns: the system,
-// its health, its last look, and what it needs from the person. The old way (no application) keeps
-// the list below, byte for byte.
+// Your systems, with Seam's application kept (the lighter screens): one row for each system, with a status word, one line and the one
+// way in. The old way (no application) keeps the list below, byte for byte.
+const DIAMOND = html`<svg class="sx-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l5.5 6L8 14 2.5 8z"/></svg>`;
 function fleet(f, c) {
   const rows = c.rows;
-  const lastLook = (row) => (row.look ? (row.look.lost ? `No longer given to Seam on ${f.host}` : row.look.looking ? "Looking now" : row.look.finished ? dateFormat(new Date(row.look.finished), "j M Y, H:i") : "Not looked yet") : `Check-up · ${row.state.toLowerCase()}`);
-  const health = (row) => (row.look ? (row.look.lost ? html`<span class="sx-status sx-idle">${icon("idle")}Not watched</span>` : row.look.finished && !row.look.looking ? problems(row.look) : html`<span class="sx-status sx-wait">${icon("wait")}Looking now</span>`) : html`<span class="sx-status sx-idle">${icon("idle")}Not watched yet</span>`);
-  const needs = (row) => (row.look?.critical ? html`<span class="sx-needs-tag">Needs you: ${row.look.critical} critical problem${plural(row.look.critical)}</span>` : row.needs ? html`<span class="sx-needs-tag">Needs you: ${row.needs}</span>` : html`<span class="sx-muted">Nothing needed</span>`);
+  const needs = (row) => (row.look ? row.look.things > 0 : row.needs > 0);
+  const stat = (row) =>
+    row.look?.lost ? html`<span class="ls-stat">${icon("idle")}Not watched</span>` : needs(row) ? html`<span class="ls-stat is-warn">${DIAMOND}Needs you</span>` : row.look?.looking || (row.look && !row.look.finished) ? html`<span class="ls-stat">${icon("wait")}Looking</span>` : html`<span class="ls-stat is-good">${icon("tick")}Fine</span>`;
+  const line = (row) => (row.look ? row.look.line : row.needs ? "Open it to see what to do." : `Check-up: ${row.state.toLowerCase()}.`);
+  const first = rows.findIndex(needs);
   return base(f, c, {
     title: "Your systems · Seam",
-    body: html`<main class="sx-body">
-  <div class="sx-fleet-head"><div class="sx-head"><h1>Your systems</h1><p>${c.needing ? html`<b>${c.needing} need${plural(c.needing, "s,")} you</b> <span class="sx-muted">·</span> ` : ""}<span class="sx-muted">${rows.length} system${plural(rows.length)} · ${dateFormat(c.today, "l j M Y")}</span></p></div>
-  <div class="sx-actions">${rows.length ? html`<a class="sx-btn sx-btn-primary" href="${c.connect}" rel="noopener noreferrer">${icon("plus")}Connect Seam to your repositories</a>` : ""}<a class="sx-btn" href="/systems/connected">Check what ${f.host} gives Seam</a><a class="sx-btn sx-btn-quiet" href="/systems/add">Add a system by hand</a></div></div>
-  ${c.said && html`<p class="sx-note" role="status">${c.said}</p>`}
-  ${rows.length ? html`<div class="sx-fleet" role="table" aria-label="Your systems">
-    <div class="sx-fleet-row sx-fleet-cols" role="row"><span role="columnheader">System</span><span role="columnheader">Health</span><span role="columnheader">Last look</span><span role="columnheader">Needs</span></div>
-    ${rows.map((row) => html`<div class="sx-fleet-row" role="row"><div class="sx-fleet-name" role="cell"><a href="/systems/${row.system.id}/">${row.system.name}</a><span class="sx-small sx-muted">${row.system.repository}</span></div><div role="cell"><span class="sx-sys-lbl">Health</span>${health(row)}</div><div role="cell"><span class="sx-sys-lbl">Last look</span><span>${lastLook(row)}</span></div><div role="cell"><span class="sx-sys-lbl">Needs</span>${needs(row)}</div></div>`)}
-  </div>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}`}
-  <p class="sx-small sx-muted">Seam's daily look, its issues and "Fix this" cost you nothing. "Ask for a change" is paid by this Seam's operator.${rows.some((row) => !row.look) ? " For a system of the setup file, the quick check is free; AI work, in later stages, is paid to your own AI provider, and Seam never sees or marks up that bill." : ""}</p>
-  ${rows.length ? html`<div class="sx-foot-folds"><details class="sx-detail"><summary>${icon("open")}${f.host} did not send you back to Seam?</summary><div class="sx-wi-more"><p>If Seam's application is installed on ${f.host} already and your repository is still picked there, ${f.host} does not send you back to Seam. Then press Check what ${f.host} gives Seam: Seam reads the repositories you gave it and adds the ones it does not have.</p></div></details><details class="sx-detail"><summary>${icon("open")}What Seam can and cannot do with this access</summary><div class="sx-detail-body">${promise()}</div></details></div>` : ""}
+    body: html`<main class="sx-body ls">
+  <h1>${rows.length ? `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.` : "Your systems"}</h1>
+  ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
+  ${rows.length ? html`<ul class="ls-rows" aria-label="Your systems">${rows.map((row, at) => html`<li class="ls-row">${stat(row)}<div><a class="sname" href="/systems/${row.system.id}/">${row.system.name}</a><p>${line(row)}</p></div><a class="sx-btn${at === first ? " sx-btn-primary" : ""}" href="/systems/${row.system.id}/" aria-label="Open ${row.system.name}">Open</a></li>`)}</ul>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}`}
+  <p class="ls-tail"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}${rows.length ? "Add a system" : "Add a system by hand"}</a></p>
 </main>`,
   });
 }
@@ -262,6 +274,7 @@ export function add(f, c) {
   <div class="sx-head"><h1>Add a system</h1><p class="sx-lead">Connect Seam to your repositories on ${f.host}. You pick them on ${f.host}'s own page; each one becomes a system here, and Seam looks at it at once and then every day.</p></div>
   ${c.problem && html`<p class="sx-note" role="alert">${c.problem}</p>`}
   ${promisePanel(f, c.connect)}
+  <details class="sx-detail"><summary>${icon("open")}${f.host} did not send you back to Seam?</summary><div class="sx-wi-more"><p>If Seam's application is installed on ${f.host} already and your repository is still picked there, ${f.host} does not send you back to Seam. Then press <a href="/systems/connected">Check what ${f.host} gives Seam</a>: Seam reads the repositories you gave it and adds the ones it does not have.</p></div></details>
   <details class="sx-detail"${c.problem && html` open`}><summary>${icon("open")}The earlier way: add a setup file to the repository yourself</summary><div class="sx-detail-body">
   <p class="sx-small">Seam then runs inside your own ${f.host}, from a file you commit, and scans nothing by itself.</p>
   <div class="sx-actions"><a class="sx-btn" href="/systems/add/choose">Choose from my repositories</a></div>
@@ -325,7 +338,7 @@ export function choose(f, c) {
 const CAN_READ = (host) => html`<h2>What Seam can and cannot do with it</h2>
   <ul class="sx-stack-s">
     <li>${icon("tick", "sx-yes")}<span>Seam acts only on the repositories each person picks on ${host}'s own page, and only for a person who signed in here: an installation that Seam cannot tie to a signed-in person is never used. It reads what each system is built from, and files issues and opens pull requests when the person asks.</span></li>
-    <li>${icon("cross", "sx-no")}<span>Seam cannot change any setting, member, workflow or secret, and never writes to a main branch. Each job gets a token of its own, for one repository and the least it needs, that lasts at most an hour and is never kept.</span></li>
+    <li>${icon("cross", "sx-no")}<span>Seam cannot change any setting, member, workflow or secret. ${MERGE_WORDS} Each job gets a token of its own, for one repository and the least it needs, that lasts at most an hour and is never kept.</span></li>
   </ul>`;
 
 // SEAM-APP: the one button of connecting, with what Seam can and cannot do with that access.
@@ -1016,6 +1029,19 @@ export function history(f, c) {
   });
 }
 
+// SEAM-LEARN-1: the repositories of a system, each with the branch Seam reads and why, and the owner's two buttons.
+function repositoriesLine(f, c) {
+  const system = f.system;
+  const rows = c.learn.repositories;
+  return html`<ul class="sx-people">${rows.map(
+    (one) => html`<li><b>${one.repository}</b><span>${one.branch}${one.reason && html` · ${one.reason}`}</span>${one.staging && html`<span class="sx-small sx-muted">Staging branch: ${one.staging}</span>`}${
+      c.owner && one.id > 0
+        ? html`<details class="sx-detail"><summary class="sx-btn sx-btn-small">Change branch</summary><form method="post" action="/systems/${system.id}/settings/repositories/${one.id}/branch" class="sx-form">${csrf(f)}<label for="branch-${one.id}">Which branch is live in production?</label><input id="branch-${one.id}" name="branch" type="text" maxlength="100" required value="${one.branch}"><button class="sx-btn sx-btn-small" type="submit">Save</button></form></details>${rows.length > 1 ? html`<form method="post" action="/systems/${system.id}/settings/repositories/${one.id}/remove">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-danger" type="submit" aria-label="Remove ${one.repository} from this system">Remove</button></form>` : ""}`
+        : ""
+    }</li>`,
+  )}</ul><details class="sx-detail"><summary>${icon("open")}Details</summary><div class="sx-wi-more sx-stack-s"><span class="sx-small sx-muted">A system holds one to ${c.learn.most} repositories. Seam reads each one in its look, and an issue or a fix is made in the first one.</span><span class="sx-small sx-muted">Seam reads what this system is built from through its application on ${f.host}, and keeps none of your code: only what it found.</span></div></details>`; // the owner's direction of 2026-12-09: the outcome first, the detail behind Details
+}
+
 export function settings(f, c) {
   const system = f.system;
   const host = f.host;
@@ -1030,10 +1056,10 @@ export function settings(f, c) {
     <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">1</span>System name</span><div class="sx-set-val"><span>${system.name}</span></div>
       ${owner ? html`<details class="sx-detail"><summary class="sx-btn sx-btn-small">Change</summary><form method="post" action="/systems/${system.id}/settings/name" class="sx-form">${csrf(f)}<label for="name">What should we call this system?</label><input id="name" name="name" type="text" maxlength="80" required value="${system.name}"><button class="sx-btn sx-btn-small" type="submit">Save</button></form></details>` : html`<span></span>`}</li>
     <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">2</span>People and roles</span><div class="sx-set-val"><ul class="sx-people">${c.people.map(
-      (part) => html`<li><b>${part.roleDisplay}</b><span>${part.personId === f.person.id ? "You" : part.login}</span><span class="sx-small sx-muted">${part.role === "owner" ? "approve money, business rules and going live" : html`approves code changes on ${host} · accepted ${dateFormat(new Date(part.since), "j M")}`}</span></li>`,
+      (part) => html`<li><b>${part.roleDisplay}</b><span>${part.personId === f.person.id ? "You" : part.login}</span><span class="sx-small sx-muted">${part.role === "owner" ? "approve money, business rules and going live" : html`${part.role === "admin" ? "approves fixes and merges" : `approves code changes on ${host}`} · accepted ${dateFormat(new Date(part.since), "j M")}`}</span>${owner && system.via === "app" && (part.role === "reviewer" || part.role === "admin") ? html`<form method="post" action="/systems/${system.id}/settings/role">${csrf(f)}<input type="hidden" name="person" value="${part.personId}"><button class="sx-btn sx-btn-small" type="submit" name="role" value="${part.role === "admin" ? "reviewer" : "admin"}" aria-label="${part.role === "admin" ? "Make reviewer" : "Make admin"}: ${part.login}">${part.role === "admin" ? "Make reviewer" : "Make admin"}</button></form>` : ""}</li>`,
     )}</ul></div>
       ${owner ? html`<form method="post" action="/systems/${system.id}/settings/invite">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Invite someone</button></form>` : html`<span></span>`}</li>
-    <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">3</span>Repositories</span><div class="sx-set-val"><span>${system.repository}</span>${c.app ? html`<span class="sx-small sx-muted">Seam reads what this system is built from through its application on ${host}, and keeps none of your code: only what it found.</span>` : html`<span class="sx-small sx-muted">Seam works inside your ${host}; its website never holds your code. In AI stages, code goes to your own AI provider under your account's terms.</span>`}</div><span></span></li>
+    <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">3</span>Repositories</span><div class="sx-set-val">${c.learn ? repositoriesLine(f, c) : html`<span>${system.repository}</span>`}${c.learn ? "" : c.app ? html`<span class="sx-small sx-muted">Seam reads what this system is built from through its application on ${host}, and keeps none of your code: only what it found.</span>` : html`<span class="sx-small sx-muted">Seam works inside your ${host}; its website never holds your code. In AI stages, code goes to your own AI provider under your account's terms.</span>`}</div>${c.learn && owner && f.system.accessLost === null && c.learn.repositories.length < c.learn.most ? html`<a class="sx-btn sx-btn-small" href="/systems/connected?add=${system.id}">Add another repository</a>` : html`<span></span>`}</li>
     <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">4</span>AI account</span><div class="sx-set-val">${c.app ? html`<span class="sx-row-top"><span class="sx-status sx-idle">${icon("idle")}Not needed</span><span>Seam's daily look uses no AI</span></span><span class="sx-small sx-muted">Seam asks for no AI account and no key for this system. "Ask for a change" uses the AI account of this Seam's operator, with ${MODEL.agents.provider}.</span>` : html`<span class="sx-row-top"><span class="sx-status sx-idle">${icon("idle")}Not needed yet</span><span>The quick check uses no AI</span></span><span class="sx-small sx-muted">From the full check-up on, you paste the key into ${host}, not into Seam. Seam never sees it.</span>`}</div><span></span></li>
     <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">5</span>Budget</span><div class="sx-set-val">${c.app ? html`<span>No budget · $0 used</span><span class="sx-small sx-muted">Seam's daily look, the issues it files and "Fix this" cost nothing. "Ask for a change" is paid by this Seam's operator, at most $${(MODEL.agents.caps.job / 100).toFixed(2)} a change.</span>` : html`<span>First monthly budget $${c.budget}, written in the setup file · $0 used</span><span class="sx-small sx-muted">The monthly budget covers watching and upkeep; a plan budget covers Changes. Seam stops and asks at either. Changing one opens a change on ${host} for you to accept.</span>`}</div><span></span></li>
     <li class="sx-set"><span class="sx-set-name"><span class="sx-set-num">6</span>Messages</span><div class="sx-set-val"><span class="sx-row-top"><span class="sx-status sx-idle">${icon("idle")}Not needed yet</span><span>Seam sends no messages yet</span></span><span class="sx-small sx-muted">Later: email, weekly; at once only for a live problem, a spending limit reached, or work blocked for a day.</span></div><span></span></li>

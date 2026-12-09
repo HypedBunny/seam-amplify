@@ -36,6 +36,43 @@
       navigator.clipboard.writeText(from.textContent).then(function () { button.textContent = "Copied"; });
     }
   });
+  // The page shell. On a phone its left column is a drawer: the menu button opens it (without this
+  // script, the link to #sh-side does, by itself). The menus of the top bar close when one clicks away
+  // or presses Esc, and Esc closes the drawer; the page behind the open drawer is inert.
+  var shell = document.getElementById("sh");
+  if (shell) {
+    var burger = document.getElementById("sh-burger");
+    var side = document.getElementById("sh-side");
+    var column = shell.querySelector(".sh-col");
+    var setMenu = function (open) {
+      shell.classList.toggle("is-open", open);
+      if (burger) { burger.setAttribute("aria-expanded", open ? "true" : "false"); }
+      if (column) { column.inert = open; }
+    };
+    if (window.location.hash === "#sh-side" && window.history.replaceState) { window.history.replaceState(null, "", window.location.pathname + window.location.search); }
+    if (burger) { burger.setAttribute("aria-expanded", "false"); }
+    document.addEventListener("click", function (event) {
+      var hit = event.target.closest("#sh-burger, .sh-closer, .sh-scrim");
+      if (hit) {
+        event.preventDefault();
+        var open = hit.id === "sh-burger" && !shell.classList.contains("is-open");
+        setMenu(open);
+        var focus = open ? side.querySelector(".sh-closer") : burger;
+        if (focus) { focus.focus(); }
+        return;
+      }
+      var menus = shell.querySelectorAll(".sh-pop[open]");
+      for (var m = 0; m < menus.length; m++) { if (!menus[m].contains(event.target)) { menus[m].removeAttribute("open"); } }
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") { return; }
+      var menus = shell.querySelectorAll(".sh-pop[open]");
+      var closed = menus.length > 0 || shell.classList.contains("is-open");
+      for (var m = 0; m < menus.length; m++) { menus[m].removeAttribute("open"); menus[m].querySelector("summary").focus(); }
+      if (shell.classList.contains("is-open")) { setMenu(false); if (burger) { burger.focus(); } }
+      if (closed) { event.stopImmediatePropagation(); } // the tour's Esc (below) skips the tour: not when this closed a menu
+    });
+  }
   // The first-time tour (SEAM-ONBOARD-1). The page holds its steps; the first from the stored one whose
   // element is on this page shows, with a ring on that element and the focus on the step. Back, Next
   // and Skip post the tour's form; Esc skips. The tour presses no button of the page.
@@ -43,9 +80,15 @@
   if (!tour) { return; }
   var at = Number(tour.getAttribute("data-at")) || 0;
   var steps = tour.querySelectorAll("[data-step]");
+  // A ring goes only on what a person can reach now: not on a button that this screen hides, and not on a
+  // link in the drawer of a phone while the drawer is closed (it has no box or is hidden). The step names the
+  // menu button for a phone, and the button is the one that shows.
+  function reachable(el) { return el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== "hidden"; }
   var here = [];
   for (var s = 0; s < steps.length; s++) {
-    var rings = document.querySelectorAll(steps[s].getAttribute("data-target"));
+    var found = document.querySelectorAll(steps[s].getAttribute("data-target"));
+    var rings = [];
+    for (var f = 0; f < found.length; f++) { if (reachable(found[f])) { rings.push(found[f]); } }
     if (rings.length) { here.push({ el: steps[s], n: Number(steps[s].getAttribute("data-step")), rings: rings }); }
   }
   var shown = -1;
