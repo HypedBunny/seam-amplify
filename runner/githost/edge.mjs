@@ -357,13 +357,13 @@ export default {
   },
   "plain": {
    "metadata": "See the names of the repositories you pick, whether they are private, and their main branch.",
-   "contents": "Read the code of those repositories and what they are built from. When you ask, add a fix on its own branch. Merge it only when an owner or admin presses Approve and merge.",
+   "contents": "Read the code of those repositories and what they are built from. When you ask, add a fix on its own branch.",
    "issues": "Open an issue in a repository when you ask it to, to record a problem it found.",
    "pull_requests": "When you ask, propose a fix as a pull request. Seam merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
    "vulnerability_alerts": "Read the dependency alerts that the host already keeps for those repositories.",
    "secret_scanning_alerts": "Read the host's alerts about passwords and keys left in the code: the kind and the file, never the secret itself."
   },
-  "never": "It cannot change your settings, your members, your workflows or your secrets. Seam merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
+  "never": "It cannot change your settings, your members, your workflows or your secrets.",
   "scan": {
    "metadata": "read",
    "contents": "read",
