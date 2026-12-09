@@ -4,7 +4,7 @@ $ aws agent-toolkit list-installed-skills
         {
             "agent": "Claude Code",
             "name": "aws-amplify",
-            "path": "C:\\Users\\beuke/.claude/skills\\aws-amplify\\SKILL.md"
+            "path": "C:\\Users\\<user>/.claude/skills\\aws-amplify\\SKILL.md"
         }
     ]
 }

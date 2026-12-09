@@ -12,3 +12,6 @@ The skill then loaded in Claude Code as `aws-amplify`, and the move of Seam to A
 
 Note: in `02-list-installed.txt`, the second command (`get-skill-metadata`) failed because no
 AWS region was set in that shell. It is not part of the proof and is kept as it ran.
+
+Note: in both files the Windows user name in the skills path is replaced with `<user>`. Nothing else
+is changed.
