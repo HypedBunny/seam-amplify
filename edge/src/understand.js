@@ -196,7 +196,7 @@ export function claimModel(storage, learn, systemId, now, contact = "") {
   storage.run("UPDATE system_model SET asked = ?, done = NULL, cost = ? WHERE id = ?", now, (row.asked !== null && row.asked >= monthStart(now) ? row.cost : 0) + reserve, row.id);
   return { id: row.id, reserve };
 }
-export const RUNNING_WORDS = "Seam is asking Amazon Nova for the model of this system now. Look again in a moment.";
+export const RUNNING_WORDS = "Seam is asking Amazon Nova for the map of this system now. Look again in a moment.";
 
 // After the call: the answer and the true cost, or the reserve taken away when the call failed (it counts nothing).
 export function finishModel(storage, claimed, result, now, { correction = "", words = FAILED } = {}) {
@@ -305,7 +305,7 @@ export function stepRelink(ctx, system, row) {
     JSON.stringify(kept),
     row.id,
   );
-  if (changes.length > 0) note(ctx.storage, system.id, "Seam", `Your model changed: ${changes.length} change${changes.length === 1 ? "" : "s"} to check.`, ctx.now);
+  if (changes.length > 0) note(ctx.storage, system.id, "Seam", `Your map changed: ${changes.length} change${changes.length === 1 ? "" : "s"} to check.`, ctx.now);
 }
 
 // Is the ask step due for this row? Off without Learn's model; not while it waits to retry or has stopped.

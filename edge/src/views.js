@@ -690,6 +690,8 @@ export const connectedBackView = {
     const again = [];
     const already = [];
     const stopped = [];
+    const over = []; // repositories that did not fit in the system of this connection (it holds at most MOST_REPOSITORIES)
+    let grouped = null; // Learn on: the repositories picked in one connection join one system (the first new one makes it)
     const inSystem = []; // SEAM-LEARN-1: a repository that is one of the repositories of a system of this person
     const notTheirs = []; // repositories this person can read but does not administer: left alone
     let full = false;
@@ -720,6 +722,12 @@ export const connectedBackView = {
             scheduleScan(req, existing.id, req.now);
             again.push(one.repository);
           }
+        } else if (grouped !== null && grouped.installation === installation.id) {
+          if (grouped.names.length >= MOST_REPOSITORIES) over.push(one.repository);
+          else {
+            req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", grouped.id, one.repository, one.branch || "main", req.now);
+            grouped.names.push(one.repository);
+          }
         } else if (owned() >= req.settings.MAX_SYSTEMS) {
           full = true;
         } else {
@@ -739,7 +747,9 @@ export const connectedBackView = {
           req.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, ?, '', ?)", id, req.person.id, OWNER, req.now);
           note(req.storage, id, req.person.login, `Connected through Seam's application on ${HOST}.`, req.now);
           scheduleScan(req, id, req.now);
-          added.push({ id, repository: one.repository });
+          const names = [one.repository];
+          added.push({ id, repository: one.repository, names });
+          if (req.settings.learn) grouped = { id, installation: installation.id, names };
         }
       }
       // A repository no longer given to Seam: its system says so, and is not looked at again. Only
@@ -760,7 +770,9 @@ export const connectedBackView = {
       }
     }
     const said = [];
-    if (added.length) said.push(`Seam added ${added.length === 1 ? added[0].repository : `${added.length} systems`} and looks at ${added.length === 1 ? "it" : "each"} now.`);
+    if (added.length === 1 && added[0].names.length > 1) said.push(`Seam made one system of ${added[0].names.slice(0, -1).join(", ")} and ${added[0].names.at(-1)}, and looks at it now.`);
+    else if (added.length) said.push(`Seam added ${added.length === 1 ? added[0].repository : `${added.length} systems`} and looks at ${added.length === 1 ? "it" : "each"} now.`);
+    if (over.length) said.push(`Seam did not add ${over.slice(0, 5).join(", ")}${over.length > 5 ? ` and ${over.length - 5} more` : ""}: a system holds up to ${MOST_REPOSITORIES} repositories. Connect again to start a second system.`);
     if (again.length) said.push(`Seam looks again at ${again.join(", ")}.`);
     if (already.length) said.push(`${already.join(", ")} ${already.length === 1 ? "is" : "are"} in Seam already, through the setup file, and stay${already.length === 1 ? "s" : ""} as ${already.length === 1 ? "it is" : "they are"}.`);
     if (inSystem.length) said.push(`${inSystem.join(", ")} ${inSystem.length === 1 ? "is" : "are"} one of the repositories of a system of yours already.`);
@@ -769,8 +781,9 @@ export const connectedBackView = {
     if (full) said.push("You have as many systems as Seam takes for one person, so some repositories were not added.");
     if (c.found.some((one) => one.more)) said.push(`Seam read the first ${CONNECT_PAGE} repositories of an account; pick fewer on ${HOST} to choose which.`);
     if (!said.length) said.push("Nothing changed: every repository you gave Seam is here already.");
-    req.session.set(CONNECT_SAID, said.join(" "));
-    if (added.length === 1 && c.found.length === 1 && !already.length) return redirect(`/systems/${added[0].id}/`);
+    const toHome = added.length === 1 && c.found.length === 1 && !already.length;
+    req.session.set(toHome ? ISSUE_SAID : CONNECT_SAID, said.join(" ")); // the home of the new system shows it (what Seam made of the repositories); Your systems shows the others
+    if (toHome) return redirect(`/systems/${added[0].id}/`);
     return redirect("/systems/");
   }),
 };
@@ -918,7 +931,7 @@ export function appContext(req, system) {
     : { on: false, kept: new Map() };
   const model = req.settings.learn ? (req.storage.one("SELECT state FROM system_model WHERE system_id = ?", system.id)?.state ?? null) : null; // SEAM-LEARN-1, slice 3: the line that leads to the model page, once the repositories are linked (before it the page reads as it did)
   const outside = req.settings.learn && !isDemo(req.person) ? outsideOf(req.storage, system) : null; // SEAM-LEARN-1, slice 4: changes made outside Seam, seen by the daily look
-  return { now: req.now, repositories, model, modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
+  return { now: req.now, repositories, model, learning: req.settings.learn && !isDemo(req.person), modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
 }
 
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.

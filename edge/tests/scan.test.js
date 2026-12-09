@@ -37,7 +37,7 @@ test("right after connecting, Seam reads the host's SBOM, asks the advisory serv
   assert.deepEqual(
     found.map((one) => [one.severity, one.title, one.fix, one.mark, one.source]),
     [
-      ["critical", "Prototype Pollution in lodash", "Move lodash to version 4.17.12 or later.", "Checked", "the open advisory database (OSV)"],
+      ["critical", "Prototype Pollution in lodash", "Move lodash to version 4.17.12 or later.", "Checked", "the open advisory database (OSV), CVE-2019-10744"],
       ["high", "Prototype Pollution in lodash", "Move lodash to version 4.17.19 or later.", "Checked", "the open advisory database (OSV)"],
     ],
   );
@@ -165,7 +165,7 @@ test("the host's alerts: a dependency alert that Seam found too is one finding w
   await runScans(w);
   const found = findings(w, system.id);
   const lodash = found.find((one) => one.key.endsWith("GHSA-jf85-cpcp-j695"));
-  assert.equal(lodash.source, `the open advisory database (OSV); ${(await import("../src/facts.js")).HOST}'s dependency alerts`);
+  assert.equal(lodash.source, `the open advisory database (OSV), CVE-2019-10744; ${(await import("../src/facts.js")).HOST}'s dependency alerts`);
   const jinja = found.find((one) => one.key === "alert:2");
   assert.deepEqual([jinja.severity, jinja.fix, jinja.place], ["moderate", "Move jinja2 to version 3.1.3 or later.", "requirements.txt"]);
   const secret = found.find((one) => one.kind === "secret");
@@ -362,7 +362,8 @@ test("the system's home leads with the scan: worst first, each with what to do, 
   await runScans(w);
   const again = (await w.ada.get(`/systems/${system.id}/`)).text;
   assert.ok(again.includes("<span class=\"sx-tag\">New</span>"));
-  assert.ok(again.indexOf("lodash <span") < again.indexOf("http-kernel")); // POLISH-1: the critical first, though the other one is new
+  const cardsOnly = again.slice(again.indexOf('<div id="problems">'));
+  assert.ok(cardsOnly.indexOf("lodash <span") < cardsOnly.indexOf("http-kernel")); // POLISH-1: the critical first, though the other one is new
 });
 
 test("a system of the setup file keeps its home as it was", async () => {

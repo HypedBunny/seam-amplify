@@ -354,6 +354,8 @@ export function advisoryFinding(one, advisory) {
   }
   fixes.sort(compareVersions);
   const id = clip(advisory?.id, 60);
+  // The public CVE ids stay in the finding's source text (no new column): "the open advisory database (OSV), CVE-2019-10744".
+  const cves = (Array.isArray(advisory?.aliases) ? advisory.aliases : []).filter((alias) => typeof alias === "string" && /^CVE-[0-9]{4}-[0-9]{4,7}$/.test(alias)).slice(0, 3);
   return {
     key: `vuln:${one.ecosystem}:${one.name}:${id}`,
     kind: "vulnerability",
@@ -364,7 +366,7 @@ export function advisoryFinding(one, advisory) {
     why: WHY[rank],
     fix: fixes.length ? `Move ${one.name} to version ${clip(fixes[0], 60)} or later.` : `No fixed version of ${one.name} is out yet: watch it, or replace it.`,
     place: one.file || "what the system is built from",
-    source: SOURCES.advisories,
+    source: cves.length ? `${SOURCES.advisories}, ${cves.join(", ")}` : SOURCES.advisories,
     aliases: (Array.isArray(advisory?.aliases) ? advisory.aliases : []).filter((alias) => typeof alias === "string").slice(0, 20),
   };
 }

@@ -4,7 +4,7 @@
 
 import { dollars, LIMITS } from "./explain.js";
 import { html } from "./html.js";
-import { base, csrf, icon, more } from "./pages.js";
+import { base, csrf, icon, more, where } from "./pages.js";
 import { syncLine } from "./pages-app.js";
 import { dateFormat } from "./py.js";
 import { CORRECTION_MOST } from "./understand.js";
@@ -70,19 +70,19 @@ function waiting(c) {
   const row = c.row;
   if (c.state === "reading") return html`<p class="ls-line" role="status">Seam reads the code. The page shows how far it is.</p>`;
   if (c.state === "linking") return html`<p class="ls-line" role="status">Seam links the repositories now.</p>`;
-  if (row.state === "learning") return c.off ? html`<p class="sx-note ls-note" role="status">${c.offWords}</p>` : html`<p class="ls-line" role="status">${row.said || "Seam writes the model now. Look again in a moment."}</p>`;
+  if (row.state === "learning") return c.off ? html`<p class="sx-note ls-note" role="status">${c.offWords}</p>` : html`<p class="ls-line" role="status">${row.said || "Seam draws the map now. Look again in a moment."}</p>`;
   return "";
 }
 
 // The one decision: Yes, or Correct it. A confirmed model has Sync instead of Yes, and says it is up to date.
 function actions(f, c) {
   const row = c.row;
-  if (!c.owner || row === null) return f.role === "reviewer" || f.role === "admin" ? html`<p class="sx-small sx-muted ls-note">Only the owner can confirm or correct this model.</p>` : "";
+  if (!c.owner || row === null) return f.role === "reviewer" || f.role === "admin" ? html`<p class="sx-small sx-muted ls-note">Only the owner can confirm or correct this map.</p>` : "";
   const confirm = row.state === "ready" ? html`<form method="post" action="/systems/${f.system.id}/model/confirm">${csrf(f)}<button class="sx-btn sx-btn-primary" type="submit">Yes, this is my system</button></form>` : "";
   if (row.state === "learning") return c.stopped && !c.off ? html`<div class="ls-acts"><form method="post" action="/systems/${f.system.id}/model/correct">${csrf(f)}<button class="sx-btn" type="submit">Try again</button></form></div>` : "";
   const correct = html`<details class="ls-correct"><summary>Correct it</summary><form method="post" action="/systems/${f.system.id}/model/correct">${csrf(f)}<label for="model-correction" class="sx-small">${row.state === "ready" ? "What is wrong or missing?" : "Something changed, or is wrong? Say what."}</label><textarea id="model-correction" name="correction" rows="4" maxlength="${CORRECTION_MOST}" required></textarea><button class="sx-btn" type="submit"${c.off ? " disabled" : ""}>Ask again with my words</button></form></details>`;
   const sync = row.state === "confirmed" ? html`<form method="post" action="/systems/${f.system.id}/model/sync">${csrf(f)}<button class="sx-btn" type="submit"${c.updating ? " disabled" : ""}>Sync</button></form><span class="sx-small sx-muted">Changed the code outside Seam? Press Sync.</span>` : "";
-  return html`<div class="ls-acts" aria-label="Confirm or correct the model">${confirm}${sync}${correct}</div>`;
+  return html`<div class="ls-acts" aria-label="Confirm or correct the map">${confirm}${sync}${correct}</div>`;
 }
 
 export function model(f, c) {
@@ -96,20 +96,21 @@ export function model(f, c) {
   return base(f, c, {
     title: html`${confirmed ? "Your system" : "Is this your system?"} · ${system.name} · Seam`,
     body: html`<main class="sx-body sx-model ls">
+  ${where(f, "Your system")}
   <h1>${confirmed ? "This is your system." : "Is this your system?"}</h1>
   ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${ready && html`<p class="ls-purpose">${row.purpose}</p>`}
   <p class="ls-chips">${chip(f, c)}</p>
   ${waiting(c)}
   ${parted && html`<div class="ls-mapbox" id="model-map">${mapOf(c.repos, c.links, confirmed)}</div>${confirmed ? "" : html`<p class="ls-key">Dashed lines are links that Seam guessed.</p>`}`}
-  ${c.changes.length > 0 && html`<section class="ls-details-open" aria-labelledby="model-changes"><h2 id="model-changes">Your model changed: ${c.changes.length} change${c.changes.length === 1 ? "" : "s"} to check</h2><ul class="sx-rows">${c.changes.map((one) => html`<li><p>${one}</p></li>`)}</ul></section>`}
+  ${c.changes.length > 0 && html`<section class="ls-details-open" aria-labelledby="model-changes"><h2 id="model-changes">Your map changed: ${c.changes.length} change${c.changes.length === 1 ? "" : "s"} to check</h2><ul class="sx-rows">${c.changes.map((one) => html`<li><p>${one}</p></li>`)}</ul></section>`}
   ${state && html`<p class="ls-chips">${state}<span class="sx-small sx-muted">Seam updates this after each fix it merges.</span></p>`}
   ${actions(f, c)}
   ${syncLine(f, c)}
-  ${c.save && html`<p class="sx-changeline" role="status"><span>Seam's graph in the repository is out of date.</span><span class="sx-sync"><form method="post" action="/systems/${f.system.id}/model/save">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Save graph to repository</button></form></span></p>`}
+  ${c.save && html`<p class="sx-changeline" role="status"><span>The copy of the map in your repository is out of date.</span><span class="sx-sync"><form method="post" action="/systems/${f.system.id}/model/save">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Save the map to your repository</button></form></span></p>`}
   ${more(
     "Details",
-    html`<dl class="ls-facts">${c.repos.map((one) => html`<dt>${one.short}</dt><dd><code>${one.repository}</code>, branch ${one.branch}. ${one.stage}</dd>`)}${c.links.length > 0 && html`<dt>Links</dt><dd><ul class="sx-rows">${c.links.map((one) => html`<li>${inferred} ${one.words}: <span class="sx-ver">${one.via}</span></li>`)}</ul></dd>`}${(c.services.length > 0 || c.shared.length > 0) && html`<dt>Outside</dt><dd>${c.services.length > 0 && html`<p>Outside services: ${c.services.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}${c.shared.length > 0 && html`<p>Settings that more than one repository reads (their names only, never their values): ${c.shared.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}</dd>`}${c.questions.length > 0 && html`<dt>Seam asks</dt><dd><ul class="sx-rows">${c.questions.map((one) => html`<li>${one.text}</li>`)}</ul></dd>`}<dt>Built from</dt><dd>The names of your files, never from your code. ${confirmed ? "Seam's actions use this model." : "Until you confirm it, no action of Seam uses this model."}${c.dropped > 0 && ` Seam left out ${c.dropped} statement${c.dropped === 1 ? "" : "s"} of ${c.modelName || "the AI"} that no file supports.`}</dd><dt>Cost</dt><dd>Correcting it uses part of the AI budget of this Seam. Explain and Learn share ${dollars(LIMITS.allCost)} a month.</dd></dl>
+    html`<dl class="ls-facts">${c.repos.map((one) => html`<dt>${one.short}</dt><dd><code>${one.repository}</code>, branch ${one.branch}. ${one.stage}</dd>`)}${c.links.length > 0 && html`<dt>Links</dt><dd><ul class="sx-rows">${c.links.map((one) => html`<li>${inferred} ${one.words}: <span class="sx-ver">${one.via}</span></li>`)}</ul></dd>`}${(c.services.length > 0 || c.shared.length > 0) && html`<dt>Outside</dt><dd>${c.services.length > 0 && html`<p>Outside services: ${c.services.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}${c.shared.length > 0 && html`<p>Settings that more than one repository reads (their names only, never their values): ${c.shared.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}</dd>`}${c.questions.length > 0 && html`<dt>Seam asks</dt><dd><ul class="sx-rows">${c.questions.map((one) => html`<li>${one.text}</li>`)}</ul></dd>`}<dt>Built from</dt><dd>The names of your files, never from your code. ${confirmed ? "Seam's actions use this map." : "Until you confirm it, no action of Seam uses this map."}${c.dropped > 0 && ` Seam left out ${c.dropped} statement${c.dropped === 1 ? "" : "s"} of ${c.modelName || "the AI"} that no file supports.`}</dd><dt>Cost</dt><dd>Correcting it uses part of the AI budget of this Seam. Explain and Learn share ${dollars(LIMITS.allCost)} a month.</dd></dl>
 ${parted && html`<div class="sx-stack"><h3>The parts</h3>${c.repos.filter((one) => one.parts.length).map((repo) => html`<div class="sx-stack-s"><b>${repo.repository}</b><ul class="sx-rows">${repo.parts.map((part) => html`<li><p><b>${part.name || part.label}</b>${part.name && html` <span class="sx-small sx-muted">(${part.label}: ${part.files} files, ${part.tests} with tests)</span>`}</p>${part.job ? html`<p>${part.job}</p>${sourceList(c, part.sources)}` : html`<p class="sx-small sx-muted">${ready ? "Seam has no description of this part that its files support." : `${part.files} files, ${part.tests} with tests.`}</p>`}</li>`)}</ul></div>`)}</div>`}
 ${c.flows.length > 0 && html`<div class="sx-stack"><h3>What it does</h3>${c.flows.map((flow) => html`<div class="sx-stack-s"><b>${flow.name}</b><ol>${flow.steps.map((step) => html`<li>${step}</li>`)}</ol>${sourceList(c, flow.sources)}</div>`)}</div>`}`,
     true,

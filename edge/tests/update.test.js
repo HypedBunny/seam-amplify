@@ -168,9 +168,9 @@ test("4.0c: an update that changes the shape of the system shows its changes to 
   assert.ok(changes.length >= 1 && changes.every((one) => /^A part was added to ada\/shop: /.test(one)), JSON.stringify(changes));
   assert.equal(JSON.parse(l.row().parts).length, partsBefore, "Nova's words for the parts that are there are kept");
   const page = await l.page(l.w.ada, "/model");
-  assert.match(page, new RegExp(`Your model changed: ${changes.length} change${changes.length === 1 ? "" : "s"} to check`));
+  assert.match(page, new RegExp(`Your map changed: ${changes.length} change${changes.length === 1 ? "" : "s"} to check`));
   assert.ok(page.includes("A part was added to ada/shop:"));
-  assert.ok(l.w.p.storage.all("SELECT what FROM event").some((one) => /Your model changed: \d+ changes? to check\./.test(one.what)));
+  assert.ok(l.w.p.storage.all("SELECT what FROM event").some((one) => /Your map changed: \d+ changes? to check\./.test(one.what)));
   await l.w.ada.post(`/systems/${l.system.id}/model/confirm`, {});
   assert.equal(l.row().state, "confirmed");
   assert.deepEqual(JSON.parse(l.row().model).changes, []);
