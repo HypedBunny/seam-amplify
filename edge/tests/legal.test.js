@@ -15,7 +15,7 @@ import { MIGRATIONS } from "../src/storage.js";
 import { readLegal } from "../src/views.js";
 import { Fields } from "../src/py.js";
 import { connect, makeApp, runScans, setUp } from "./madeuphost.mjs";
-import { changeReady } from "./madeupagents.mjs";
+import { changeReady, CHECK_ON } from "./madeupagents.mjs";
 import { world } from "./fixworld.mjs";
 import { browser, plane, SETTINGS } from "./plane.mjs";
 
@@ -154,6 +154,7 @@ const CHANGE_PRIVACY = [
   "filing an issue, asking for a fix, asking for a change, inviting someone.",
   `For a change you asked for: the words of your request until the job ends, and then no longer; the numbers of its issue and its pull request; what it cost; what went wrong, in words, if it failed; and the number ${AI.provider} gave the job, until Seam has deleted the job's copy there. If the AI agent changed nothing, Seam keeps what it said, to show you why.`,
   "For a change, Seam reads the files the AI agent wrote, checks them and writes them to your repository; it does not keep them.",
+  "<b>Amazon Bedrock</b>, for a change: before Seam sends a request to the AI provider, it sends the words of the request, and nothing else, to Amazon Nova in AWS's regions in the European Union, to check that the request is safe. AWS does not keep these words or use them to train its models.",
   `<b>${AI.provider}</b>, the AI provider: only when the owner of a system asks for a change and ticks the box to agree. It receives a copy of that repository's code, the words of the request, and what its AI agent writes, and runs the agent in a sandbox of its own, in the United States. It keeps them until Seam deletes the job's session and its files there: 7 days after the job ends, or within minutes when the system is removed. Until this Seam's operator switches changes on, Seam sends nothing to ${AI.provider}.`,
   `Of a change, Seam keeps only what it cost, because that counts against this Seam's AI budget, and the number ${AI.provider} gave the job, until Seam has deleted the job's copy there, within minutes.`,
   `for reading only, for one hour, and gives it to the sandbox at ${AI.provider} to copy the code. Nothing in the sandbox can write to your repository: Seam itself writes the change on a branch of its own and opens the pull request, with the pass of a fix. The key of this Seam's operator at ${AI.provider} is kept as a secret of Seam's hosting, and is never shown or written to a log.`,
@@ -173,6 +174,7 @@ function bodyOf(page) {
 
 test("SEAM-JOBS-1, slice 3: the terms and the policy name the AI provider, say what a change sends and keeps, and are the same with the AI key and without it", async () => {
   const off = await setUp();
+  off.p.context.settings = { ...off.p.context.settings, ...CHECK_ON }; // the same Bedrock values on both sides: the AI key is the only difference
   const on = await changeReady();
   assert.equal(AI.caps.keepDays, 7);
   assert.equal(AI.caps.job, 300);
