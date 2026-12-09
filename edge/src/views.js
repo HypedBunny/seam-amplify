@@ -10,7 +10,7 @@ import { actionsPage, AI_PATHS, editPage, filePage, HOST, HOST_WEB, ISSUER, mani
 import { convert, credentials, current as currentApp, exchange, HostError, installationsOf, listing, repositoriesOf, signInValues } from "./hostapp.js";
 import { compareVersions, VIA_APP, scheduleScan, supportOfPackage } from "./scan.js";
 import { claimFindings, FILE_ALL_MOST, fileIssues } from "./issues.js";
-import { aiSpent, CHANGE_OFF, claimChange, claimPin, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
+import { aiSpent, CHANGE_OFF, claimChange, OPERATOR_ONLY, operatorOnly, claimPin, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
 import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote } from "./later.js";
@@ -879,7 +879,7 @@ export function appContext(req, system) {
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.
 function changeOf(req, system, most) {
   const jobs = req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind = 'change' ORDER BY id DESC LIMIT ?", system.id, most);
-  return { on: Boolean(req.settings.aiKey), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
+  return { on: Boolean(req.settings.aiKey), operatorOnly: Boolean(req.settings.aiKey) && operatorOnly(req.settings, req.person), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
 }
 
 // The page's list: the known problems of one package in one file are one entry, the worst first,
@@ -1146,6 +1146,10 @@ export const askChange = {
     if (system.accessLost !== null) return redirect(back);
     if (!req.settings.aiKey) {
       tell(req.session, at, CHANGE_OFF);
+      return redirect(back);
+    }
+    if (operatorOnly(req.settings, req.person)) {
+      tell(req.session, at, OPERATOR_ONLY);
       return redirect(back);
     }
     const form = req.form();

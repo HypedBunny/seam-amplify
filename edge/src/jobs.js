@@ -615,6 +615,9 @@ export async function endLate(ctx, most = 5) {
 const AI = MODEL.agents;
 export const REQUEST_MOST = 2000;
 export const CHANGE_OFF = "This Seam has not switched on changes yet: its operator has not put in the AI key.";
+// SEAM-AMPLIFY-1: on a Seam that anyone may sign in to, the operator's AI budget is the operator's alone.
+export const OPERATOR_ONLY = "On this public Seam, only its operator can ask for a change. Fix this, Explain this and the daily look still work for you.";
+export const operatorOnly = (settings, person) => Boolean(settings.openSignIn) && (settings.operator === null || person?.hostId !== settings.operator);
 export const DAY_USED = "This Seam has used its AI budget for today. Try again tomorrow.";
 export const ALL_USED = "This Seam has used its AI budget in all. Its operator decides whether to give it more.";
 export const AGENT_BUSY = "Seam is making another change now. Ask again when it is done.";

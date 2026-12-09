@@ -164,6 +164,7 @@ export function appChange(f, c) {
   const caps = html`<p class="sx-small sx-muted">One change costs this Seam's operator at most ${money(ch.caps.job)}. Spent on changes today: ${money(ch.spent.today)} of ${money(ch.caps.day)}. In all: ${money(ch.spent.all)} of ${money(ch.caps.all)}.${active ? ` A change that is running counts as ${money(ch.caps.job)} until it ends; then Seam shows what it really cost.` : ""}</p>`; // POLISH-1: said beside the spent line
   let ask;
   if (!ch.on) ask = html`<p class="sx-note">This Seam has not switched on changes yet: its operator has not put in the AI key. Ask this Seam's operator to put it in.</p>`;
+  else if (ch.operatorOnly) ask = html`<p class="sx-note">On this public Seam, only its operator can ask for a change. Fix this, Explain this and the daily look still work for you.</p>`;
   else if (system.accessLost !== null) ask = html`<p class="sx-note">This repository is no longer given to Seam on ${f.host}, so Seam cannot change it.</p>`;
   else if (active) ask = html`<p class="sx-ask-busy" role="status"><span class="sx-status sx-wait">${icon("wait")}A change is running</span> ${stepWords(jobs[0], ch)} You can ask for the next change when it ends.</p>${caps}`;
   else if (f.role !== "owner") ask = html`<p class="sx-small sx-muted">Only the owner of this system can ask for a change.</p>`;
