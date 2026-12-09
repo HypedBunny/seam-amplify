@@ -237,6 +237,12 @@ test("after a press the page opens at what was pressed, with the note there; a r
   w.p.storage.run("UPDATE scan SET finished = ? WHERE system_id = ?", at + 2000, system.id);
   const again = unescape(await r.home());
   assert.ok(cardOf(again, "requests").includes(">Prepare fix</button>"));
+  // the only fix is being made: the heading does not say "Nothing needs you" (found in the first live test)
+  w.p.storage.run("DELETE FROM job WHERE system_id = ? AND target NOT LIKE '%PyPI:requests:%'", system.id);
+  w.p.storage.run("DELETE FROM finding WHERE system_id = ? AND key NOT LIKE '%requests%'", system.id);
+  w.p.storage.run("UPDATE job SET state = 'running', step = 'started', finished = NULL WHERE target LIKE '%PyPI:requests:%'");
+  const only = unescape(await r.home());
+  assert.match(only, /<h1>Seam is preparing a fix\.<\/h1>/, only.slice(only.indexOf("<h1"), only.indexOf("<h1") + 200));
 });
 
 test("Ask for a change is a page of its own in the system's navigation; when it is off it says whom to ask", async () => {

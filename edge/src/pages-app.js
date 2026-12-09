@@ -126,6 +126,7 @@ export function appHome(f, c) {
   const placedHere = Boolean(c.saidAt) && placed.includes(c.saidAt);
   const modelAsk = c.model === "ready";
   const needing = cards.filter(needsYou).length + (modelAsk && f.role === "owner" ? 1 : 0);
+  const preparing = cards.filter((card) => card.kind === "job" && card.job.state === "running").length; // not "Nothing needs you" while Seam makes a fix
   const merged = [...(c.jobs?.values() ?? [])].map((job) => JSON.parse(job.detail || "{}").merged?.at ?? 0).reduce((a, b) => Math.max(a, b), 0);
   const said = scan === null ? [] : JSON.parse(scan.said || "[]");
   let head;
@@ -134,7 +135,7 @@ export function appHome(f, c) {
   } else if (looking) {
     head = html`<h1>${system.name}</h1><section class="sx-verdict is-looking" aria-labelledby="verdict"><div class="sx-verdict-text"><h2 id="verdict">Seam is looking at this system</h2><p role="status"><span class="sx-status sx-wait">${icon("wait")}Looking now</span> ${progressWords(host, scan)} What Seam finds appears here in a few minutes.${scan.error ? html` One step did not work this time; Seam tries it again at ${dateFormat(new Date(scan.next_at), "H:i")}.` : ""}</p>${progressBar(scan)}</div></section>`;
   } else if (looked) {
-    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}.</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
+    head = html`<h1>${needing ? `${needing} thing${plural(needing)} ${needing === 1 ? "needs" : "need"} you.` : preparing ? `Seam is preparing ${preparing === 1 ? "a fix" : `${preparing} fixes`}.` : findings.length ? "Nothing needs you." : "No known problem."}</h1><p class="ls-sub">${watch.length ? `Seam is watching the other ${watch.length}.` : "Seam looks again every day."}</p><div class="ls-meta"><span>${scan.error ? html`<span class="sx-status sx-warn">${icon("warn")}Look not finished</span> ` : ""}Looked ${today(scan.finished, c.now ?? Date.now()) ? "today" : short(scan.finished)} at ${dateFormat(new Date(scan.finished), "H:i")}.</span>${owner ? html`<form method="post" action="/systems/${system.id}/look-again">${csrf(f)}<button class="sx-btn sx-btn-quiet" type="submit">Look again</button></form>` : ""}</div>`;
   } else {
     head = html`<h1>${system.name}</h1><p class="ls-sub"><span class="sx-status sx-idle">${icon("idle")}Not looked yet</span> Seam looks at it soon.</p>`;
   }
