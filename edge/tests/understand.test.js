@@ -100,7 +100,7 @@ test("3.3: the validator drops an unknown part id, a source that is not in the g
       { id: "no_such_part", name: "Ghost", job: "Does nothing.", sources: [first.id] }, // an unknown part id
       { ...second, sources: ["invented_source", "../../etc/passwd"] }, // sources that are not in the graph
       { id: first.id, name: "Again", job: "A part twice.", sources: [first.id] }, // the same part twice
-      { id: good.parts[2].id, name: "No source", job: "A sentence with no source.", sources: [] },
+      { id: good.parts[2].id, name: "No source", job: "A part that cites nothing: its own Part line is its source.", sources: [] },
     ],
     flows: [
       { name: "Supported", steps: ["One."], sources: [first.id, "invented_source"] }, // keeps the source that is real
@@ -110,12 +110,25 @@ test("3.3: the validator drops an unknown part id, a source that is not in the g
     questions: ["Is this right?", 42, ""],
   };
   const kept = validate(JSON.stringify(answer), b);
-  assert.deepEqual(kept.parts.map((one) => one.id), [first.id]);
+  assert.deepEqual(kept.parts.map((one) => [one.id, one.sources]), [[first.id, first.sources], [good.parts[2].id, [good.parts[2].id]]]);
   assert.deepEqual(kept.flows.map((one) => [one.name, one.sources]), [["Supported", [first.id]]]);
   assert.deepEqual(kept.questions, ["Is this right?"]);
-  assert.equal(kept.dropped, 6, "the four parts and two flows that were left out are counted, to be said to the owner");
+  assert.equal(kept.dropped, 5, "the three parts and two flows that were left out are counted, to be said to the owner");
   // an answer with no purpose, no part that the graphs support, or not the expected shape, or not JSON: the learn fails
   for (const bad of ["not json", "[]", "{}", JSON.stringify({ ...answer, purpose: "" }), JSON.stringify({ ...answer, parts: [answer.parts[1]] }), JSON.stringify({ purpose: "x", parts: "no", flows: [], questions: [] })]) assert.throws(() => validate(bad, b), BadAnswer, bad);
+});
+
+test("3.3: a system with one part: Nova names the part and cites nothing for it, as it did for a small real repository; the part's own line is its source", async () => {
+  const graph = await graphOf("acme/tiny-shop", { "server.js": ["const express = require('express');", "const app = express();", "app.get('/api/products', (req, res) => res.json([]));", "app.listen(process.env.PORT || 3000);", ""].join(String.fromCharCode(10)), "package.json": JSON.stringify({ name: "tiny-shop", scripts: { start: "node server.js" }, dependencies: { express: "4.16.0" } }) });
+  const b = buildPrompt([{ repository: "acme/tiny-shop", graph }]);
+  const [part] = [...b.partIds];
+  const route = [...b.known].find((id) => id.includes("_route_"));
+  const answer = { purpose: "A tiny web shop.", parts: [{ id: part, name: "Top folder", job: "Holds the main server file.", sources: [] }], flows: [{ name: "Get products", steps: ["Receive a request for the products."], sources: [route] }], questions: [] };
+  const kept = validate(["```json", JSON.stringify(answer), "```"].join(String.fromCharCode(10)), b);
+  assert.deepEqual(kept.parts.map((one) => [one.id, one.sources]), [[part, [part]]]);
+  assert.equal(kept.dropped, 0);
+  // break: a part that cites only invented ids is still dropped, and with no part left the learn fails
+  assert.throws(() => validate(JSON.stringify({ ...answer, parts: [{ ...answer.parts[0], sources: ["invented_source"] }] }), b), /no part of the answer has a source/);
 });
 
 test("3.3: text that tries to give instructions is data: dropped when it has no source, shown as text when it has one, and no part of it is read as markup", async () => {

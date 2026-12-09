@@ -124,7 +124,10 @@ export function validate(raw, built) {
   const parts = [];
   for (const one of value.parts.slice(0, 40)) {
     const id = typeof one?.id === "string" ? one.id : "";
-    const found = sources(one?.sources);
+    // A part's own Part line is its source. Nova often cites nothing for a part, so with no citation at all the part's id is the
+    // source. A part that cites only ids that are not in the input is still dropped: those citations were invented.
+    const cited = strings(one?.sources, 200, 12);
+    const found = cited.length === 0 && built.known.has(id) ? [id] : sources(cited);
     const name = clip(one?.name, 80);
     const job = clip(one?.job, 400);
     if (!built.partIds.has(id) || taken.has(id) || found.length === 0 || !name || !job) {
