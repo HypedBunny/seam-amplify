@@ -172,7 +172,7 @@ export function approve(f, c) {
   const parts = job.kind === "change" ? [] : packagesOf(d);
   const major = d.major === true;
   const asked = job.kind === "change" ? (d.request ?? "") : "";
-  const title = job.kind === "change" ? `Change: ${asked.length > 80 ? `${asked.slice(0, 79)}…` : asked}` : titleOf(parts, major);
+  const title = job.kind === "change" ? changeTitle(asked, d.issue) : titleOf(parts, major);
   const groups = (c.groups ?? []).map((entry) => (entry.single ? entry.package : entry)).filter((group) => group && parts.some((one) => one.name === group.name && one.from === group.version));
   const items = groups.flatMap((group) => group.items.map((one) => [one, `${group.name} ${group.version}`]));
   const files = job.kind === "lock" ? [d.file, d.manifest].filter(Boolean) : job.kind === "pin" ? [FILE] : [];
@@ -198,6 +198,9 @@ ${items.length ? html`<div><h3>The ${items.length} problem${plural(items.length)
 }
 
 // Beside a change of "Ask for a change": the one way to its screen of approval.
+// A change's name: its words while it runs; after it ends Seam keeps only the issue that holds them (endChange).
+export const changeTitle = (asked, issue) => (asked ? `Change: ${asked.length > 80 ? `${asked.slice(0, 79)}…` : asked}` : issue ? `The change asked in issue #${issue}` : "A change");
+
 export function approveLink(f, job) {
   if (!mayAct(f) || !mergeable(job)) return "";
   const state = mergeState(job);

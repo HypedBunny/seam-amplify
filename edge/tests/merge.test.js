@@ -237,6 +237,12 @@ test("a pull request of a requested change is merged the same way, on the commit
   const d = JSON.parse(job.detail);
   assert.deepEqual([d.head, d.base], ["commit-made-1", "main"]);
   const url = `/systems/${r.system.id}/change`;
+  // found in the live test: the home shows the change that waits, and the approve screen names it (Seam keeps only the issue)
+  const home = (await r.w.ada.get(`/systems/${r.system.id}/`)).text;
+  assert.match(home, /The change is ready in pull request #/);
+  assert.doesNotMatch(home, /<h1>Nothing needs you\./);
+  const screen = (await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`)).text;
+  assert.doesNotMatch(screen, /<h1>Change: <\/h1>/);
   assert.ok((await r.w.ada.get(url)).text.includes(">Approve and merge</a>"));
   assert.ok(!(await r.w.reviewer.get(url)).text.includes(">Approve and merge</a>")); // a reviewer reads the change and cannot merge it
   assert.equal((await r.w.reviewer.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, { back: "change" })).status, 403);

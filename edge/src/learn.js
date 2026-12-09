@@ -571,7 +571,7 @@ async function graphAt(ctx, token, repo, row, ref, kept, findings) {
 // A pull request of Seam that is open gets one more commit on its own branch: the graph, updated for its files. Once for each pull request.
 async function carryGraph(ctx, system, repo, row, job, { rule = mayPush } = {}) {
   const detail = JSON.parse(job.detail);
-  const keep = (graph) => ctx.storage.run("UPDATE job SET detail = ? WHERE id = ?", JSON.stringify({ ...detail, graph }), job.id);
+  const keep = (graph, extra = {}) => ctx.storage.run("UPDATE job SET detail = ? WHERE id = ?", JSON.stringify({ ...detail, ...extra, graph }), job.id);
   const kept = ctx.storage.one("SELECT facts FROM repo_facts WHERE repo_graph_id = ?", row.id)?.facts;
   const findings = ctx.storage.all("SELECT id, key, kind, severity, title, place FROM finding WHERE system_id = ? AND repository_id = ? AND gone IS NULL ORDER BY id", system.id, repo.id);
   const token = await jobToken(ctx, { installation: system.installation_id, repository: repo.repository, permissions: REPOSITORY_APP.branchRead }); // reads only
@@ -589,12 +589,15 @@ async function carryGraph(ctx, system, repo, row, job, { rule = mayPush } = {}) 
     const text = await graphAt(ctx, token, repo, row, head, kept, findings);
     if (text === null) return { skip: "unknown" };
     const there = await fileOn(ask, repo.repository, job.branch);
-    return there !== null && there.text === text ? { skip: "same" } : { text, there };
+    return there !== null && there.text === text ? { skip: "same" } : { text, there, head };
   });
   if (plan.skip) return keep(plan.skip === "same" ? { done: true } : { skip: plan.skip });
   const writer = await hostAsk(ctx, await jobToken(ctx, { installation: system.installation_id, repository: repo.repository, permissions: REPOSITORY_APP.lock })); // the one write: contents, on the pull request's own branch
-  await away(ctx, () => writer(REPOSITORY_APP.contents(repo.repository, GRAPH_FILE), { method: "PUT", body: JSON.stringify({ message: "Seam: update Seam's graph of this repository", content: ENCODE(plan.text), branch: job.branch, ...(plan.there ? { sha: plan.there.sha } : {}) }) }));
-  keep({ done: true });
+  const written = await away(ctx, () => writer(REPOSITORY_APP.contents(repo.repository, GRAPH_FILE), { method: "PUT", body: JSON.stringify({ message: "Seam: update Seam's graph of this repository", content: ENCODE(plan.text), branch: job.branch, ...(plan.there ? { sha: plan.there.sha } : {}) }) }));
+  // Seam's own commit moves the head that Approve and merge checks (merge.js). Record it, but only when the branch was still at the
+  // recorded head: a commit of someone else before it keeps the old head, so the merge still refuses.
+  const moved = written?.commit?.sha;
+  keep({ done: true }, detail.head && plan.head === detail.head && typeof moved === "string" && SHA.test(moved) ? { head: moved } : {});
   note(ctx.storage, system.id, "Seam", `Seam added its updated graph of ${repo.repository} to pull request #${job.pr_number}.`, ctx.now);
 }
 
