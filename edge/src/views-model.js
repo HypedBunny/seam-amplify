@@ -20,7 +20,7 @@ const methods = (allowed, run) => (req) => (allowed.includes(req.method) ? run(r
 const back = (system) => `/systems/${system.id}/model`;
 const say = (req, words) => req.session.set(SAID, words);
 
-const STEP_WORDS = { fetch: "Fetching the code.", layers: "Building the graph.", condense: "Making the graph short.", done: "Read." };
+const STEP_WORDS = { fetch: "Fetching the code.", layers: "Drawing the map.", condense: "Making the map short.", done: "Read." };
 
 // What the page says of one repository's graph, in a founder's words.
 function stageOf(row) {
@@ -108,11 +108,11 @@ export const modelConfirm = {
     const { storage, system } = req;
     const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
     if (row === null || row.state !== "ready") {
-      say(req, "There is no model to confirm now. Look at the page again.");
+      say(req, "There is no map to confirm now. Look at the page again.");
       return redirect(back(system));
     }
     storage.run("UPDATE system_model SET state = 'confirmed', confirmed = ?, confirmed_by = ?, model = ? WHERE id = ? AND state = 'ready'", req.now, req.person.id, JSON.stringify({ ...metaOf(row), changes: [] }), row.id); // the changes of an update are checked now
-    note(storage, system.id, req.person.login, "Confirmed the model of this system.", req.now);
+    note(storage, system.id, req.person.login, "Confirmed the map of this system.", req.now);
     return redirect(back(system));
   }),
 };
@@ -139,7 +139,7 @@ export const modelSave = {
     if (!learnOn(req)) return notFound();
     const stale = staleGraphs(req.storage, req.system);
     for (const one of stale) req.storage.run("UPDATE repo_graph SET saved = ? WHERE id = ?", JSON.stringify({ ...one.saved, want: true }), one.row.id);
-    say(req, stale.length === 0 ? "The repositories hold Seam's graph as it is." : "Seam will open the pull request within minutes. It shows in History, and on the host.");
+    say(req, stale.length === 0 ? "The repositories hold the map as it is." : "Seam will open the pull request within minutes. It shows in History, and on the host.");
     return redirect(back(req.system));
   }),
 };
@@ -168,7 +168,7 @@ export const modelCorrect = {
       return redirect(back(system));
     }
     if (retry && words !== "") {
-      say(req, "Seam has no model of this system yet, so there is nothing to correct. Press Try again.");
+      say(req, "Seam has no map of this system yet, so there is nothing to correct. Press Try again.");
       return redirect(back(system));
     }
     const claimed = claimModel(storage, learn, system.id, req.now, contactOf(storage));
@@ -180,8 +180,8 @@ export const modelCorrect = {
     const ctx = { storage, now: req.now, converse: req.converseLearn };
     req.afterwards = async () => {
       const worked = await performModel(ctx, learn, system.id, claimed, words);
-      if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the model of this system again." : "Corrected the model of this system, and Amazon Nova wrote it again.", req.now);
-      session.set(SAID, worked ? (retry ? "Seam has a model of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new model.") : `${FAILED} The model is as it was.`);
+      if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the map of this system again." : "Corrected the map of this system, and Amazon Nova drew it again.", req.now);
+      session.set(SAID, worked ? (retry ? "Seam has a map of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new map.") : `${FAILED} The map is as it was.`);
       return redirect(back(system));
     };
     return redirect(back(system));

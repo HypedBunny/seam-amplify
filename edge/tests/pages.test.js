@@ -155,9 +155,9 @@ test("Your systems says how many systems need you, with one row for each: a stat
 test("the first run reads as three steps with the current one marked, and one primary button", async () => {
   const { empty, looking } = await looked();
   assert.ok(empty.includes('aria-label="Your first steps"'));
-  assert.match(empty, /<li class="is-now" aria-current="step"><span class="sx-st-dot">2<\/span><span class="sx-st-name">Connect a repository<\/span><span class="sx-st-sub">Now<\/span>/);
+  assert.match(empty, /<li class="is-now" aria-current="step"><span class="sx-st-dot">2<\/span><span class="sx-st-name">Pick your repositories<\/span><span class="sx-st-sub">Now<\/span>/);
   assert.equal(empty.split("sx-btn-primary").length - 1, 1);
-  assert.match(unescape(looking), /<li class="is-now" aria-current="step"><span class="sx-st-dot">3<\/span><span class="sx-st-name">Seam's first look<\/span>/);
+  assert.match(unescape(looking), /<li class="is-now" aria-current="step"><span class="sx-st-dot">3<\/span><span class="sx-st-name">Seam looks and learns<\/span>/);
 });
 
 test("with Seam's application kept, the landing page and the operator page say what the application does; without it, the landing page reads as before", async () => {

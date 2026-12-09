@@ -48,10 +48,18 @@ export const plural = (count, arg) => pluralize(count, arg);
 const dmy = (when) => dateFormat(when, "j M Y");
 const hm = (when) => dateFormat(when, "H:i");
 
+// The line above a page's title: which system, and which page of it (the page's own words).
+export const where = (f, page) => html`<p class="ls-where">${f.system.name} · ${page}</p>`;
+
+// The demo's note on every page, and on the home page what to try (the visitor presses nothing that writes).
+const DEMO_STEPS = Object.freeze(["Read the first line: it says how many things need you.", "Press Details on a card to see the problems.", "Open Your system to see how Seam learned the application."]);
+const demoNote = (c) => html`<p class="sx-note" role="note">${DEMO_WORDS} <a class="sx-btn sx-btn-small" href="/">Back to the home page</a></p>
+${c.place === "home" && html`<section class="ls-try" aria-labelledby="try-title"><h2 id="try-title">What to try in the demo</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></section>
+`}`;
+
 export function base(f, c, { title, top, nav, body }) {
   if (f.shell) {
-    const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && html`<p class="sx-note" role="note">${DEMO_WORDS} <a class="sx-btn sx-btn-small" href="/">Back to the home page</a></p>
-`}${c.contactAsk === true && contactCard(f)}`;
+    const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && demoNote(c)}${c.contactAsk === true && contactCard(f)}`;
     return shellPage(f, c, { title, top: top && html`<div class="sh-strip">${top}</div>`, plain: nav === "", body, notes, tail: tourNote(f, c), card: tourCard(f, c) });
   }
   const person = f.person;
@@ -84,8 +92,7 @@ export function base(f, c, { title, top, nav, body }) {
 ${topBlock}
 <div class="sx-top-end">${person && html`<span class="sx-chip"><span class="sx-chip-lbl">This month</span><b>$0</b></span><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">${icon("account")}Sign out</button></form>`}</div></header>
 ${navBlock}
-${person && person.hostId === DEMO_HOST_ID && html`<p class="sx-note" role="note">${DEMO_WORDS} <a class="sx-btn sx-btn-small" href="/">Back to the home page</a></p>
-`}${c.contactAsk === true && contactCard(f)}${body}${tourNote(f, c)}
+${person && person.hostId === DEMO_HOST_ID && demoNote(c)}${c.contactAsk === true && contactCard(f)}${body}${tourNote(f, c)}
 </div></section>${tourCard(f, c)}</div>
 </body>
 </html>
@@ -99,11 +106,12 @@ ${person && person.hostId === DEMO_HOST_ID && html`<p class="sx-note" role="note
 // on the page; the earlier ones are there for Back. Back, Next and Skip
 // post the form: the policy lets a page call nothing, and the state is the person's, on the server.
 export const TOUR = Object.freeze([
-  { title: "Welcome to Seam", places: ["systems", "home"], target: ".sx-brand", words: () => "Seam looks at the code of your systems every day and tells you, in plain words, what is not safe and what to do first. It never changes your code by itself." },
-  { title: "Connect your repositories", places: ["systems"], target: '.sx-body .sx-actions a[rel="noopener noreferrer"]', words: (host) => `This button opens ${host}'s own page, where you pick the repositories Seam may read. The tour goes on at a system's page after Seam's first look.` },
-  { title: "What needs you", places: ["home"], afterLook: true, target: ".sx-body.ls h1", words: () => "The first line says how many things need you. Seam looks again every day, and watches the rest." },
-  { title: "What to do first", places: ["home"], afterLook: true, target: "#problems", words: (host) => `The most urgent card comes first, and Prepare fix opens a pull request. Nothing changes until an owner or admin presses Approve and merge, or a person merges it on ${host}.` },
-  { title: "Ask for a change", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/change"]', words: () => "Say a small change in your own words, and Seam opens it as a pull request for a person to check. On a phone, press the menu button first." },
+  { title: "Start here", places: ["systems", "home"], target: ".sx-brand", words: () => "Seam looks at your systems every day and tells you, in plain words, what is not safe. Press Next to see how to start." },
+  { title: "Connect your repositories", places: ["systems"], target: '.sx-body .sx-actions a[rel="noopener noreferrer"]', words: (host) => `Press Connect Seam to your repositories, pick the repositories of one system on ${host}, and press Install. The tour goes on after Seam's first look.` },
+  { title: "Read the headline", places: ["home"], afterLook: true, target: ".sx-body.ls h1", words: () => "The first line says how many things need you. Seam looks again every day, and watches the rest." },
+  { title: "Do the first card", places: ["home"], afterLook: true, target: "#problems", words: (host) => `The most urgent card comes first: press Prepare fix and Seam opens a pull request. Nothing changes until an owner or admin presses Approve and merge, or a person merges it on ${host}.` },
+  { title: "Ask for a change", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/change"]', words: () => "Press Ask for a change, say a small change in your own words, and Seam opens a pull request for a person to check. On a phone, press the menu button first." },
+  { title: "See how your system fits together", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/model"]', words: () => "Seam learns how your repositories fit together. When it is ready, open Your system and check it; on a phone, press the menu button first." },
   { title: "History and Settings", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/history"], .sh-nav a[href$="/settings"]', words: () => "History lists what Seam did here, and Settings holds the name and the people. On a phone, press the menu button first to find them." },
 ]);
 
@@ -132,7 +140,7 @@ ${here.map((step) => html`<div class="sx-tour-step" data-step="${step.n}" data-t
 export function howSeamWorks(f, c) {
   const s = c.system;
   const home = s ? [[`/systems/${s.id}/`, `Open ${s.name}`]] : [["/systems/", "Connect a repository first, on Your systems"]];
-  const links = [[], [["/systems/", "Open Your systems"]], home, home, s ? [[`/systems/${s.id}/change`, "Open Ask for a change"]] : home, s ? [[`/systems/${s.id}/history`, "Open History"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
+  const links = [[], [["/systems/", "Open Your systems"]], home, home, s ? [[`/systems/${s.id}/change`, "Open Ask for a change"]] : home, s ? [[`/systems/${s.id}/model`, "Open Your system"]] : home, s ? [[`/systems/${s.id}/history`, "Open History"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
   return base(f, c, {
     title: "How Seam works · Seam",
     body: html`<main class="sx-body">
@@ -144,8 +152,11 @@ export function howSeamWorks(f, c) {
 
 // --- The landing page and the plain page of an account off the list.
 
+// What follows the sign-in, in the founder's order (the sign-in page, in the application's way).
+export const nextSteps = (host) => [`Sign in with ${host}.`, "Pick the repositories of your system.", "Seam looks and learns. You decide."];
+
 export function landing(f, c) {
-  const inner = html`<div class="sx-head"><h1>Find out how old and how safe your system is.</h1><p class="sx-lead">${c.app ? "Seam's first look takes a few minutes; then it looks every day." : "Free, read-only, about ten minutes."}</p></div>
+  const inner = html`<div class="sx-head"><h1>${c.app ? `Sign in with ${f.host} to start.` : "Find out how old and how safe your system is."}</h1><p class="sx-lead">${c.app ? "Then you pick the repositories of your system. Seam looks at them at once." : "Free, read-only, about ten minutes."}</p></div>
   ${c.problem && html`<p class="sx-note">${c.problem}</p>`}
   ${
     c.turnstile
@@ -159,7 +170,7 @@ export function landing(f, c) {
     body: f.shell
       ? html`<main class="sx-body sh-signin"><div class="sh-signin-main">
   ${inner}
-</div><div class="sh-sign" role="group" aria-label="The four stages of Seam">${stageMap(f.shell.learn)}</div></main>`
+</div>${c.app ? html`<div class="sh-sign sh-next" role="group" aria-labelledby="next-title"><h2 id="next-title">What happens next</h2><ol>${nextSteps(f.host).map((step) => html`<li>${step}</li>`)}</ol></div>` : html`<div class="sh-sign" role="group" aria-label="The four stages of Seam">${stageMap(f.shell.learn)}</div>`}</main>`
       : html`<div class="sx-body">
   ${inner}
 </div>`,
@@ -181,7 +192,7 @@ export function notListed(f, c) {
 
 // SEAM-UX-1: the first run as three steps, the current one marked in words (2: connect, 3: the first look).
 export const firstSteps = (now) =>
-  html`<ol class="sx-stages sx-steps" aria-label="Your first steps">${["Sign in", "Connect a repository", "Seam's first look"].map((name, at) => html`<li class="${at + 1 < now ? "is-done" : at + 1 === now ? "is-now" : "is-future"}"${at + 1 === now && html` aria-current="step"`}><span class="sx-st-dot">${at + 1}</span><span class="sx-st-name">${name}</span><span class="sx-st-sub">${at + 1 < now ? "Done" : at + 1 === now ? "Now" : "Next"}</span></li>`)}</ol>`;
+  html`<ol class="sx-stages sx-steps" aria-label="Your first steps">${["Sign in", "Pick your repositories", "Seam looks and learns"].map((name, at) => html`<li class="${at + 1 < now ? "is-done" : at + 1 === now ? "is-now" : "is-future"}"${at + 1 === now && html` aria-current="step"`}><span class="sx-st-dot">${at + 1}</span><span class="sx-st-name">${name}</span><span class="sx-st-sub">${at + 1 < now ? "Done" : at + 1 === now ? "Now" : "Next"}</span></li>`)}</ol>`;
 
 const problems = (look) => (look.critical ? html`<span class="sx-status sx-bad">${icon("bad")}${look.critical} critical, ${look.problems} problem${plural(look.problems)}</span>` : look.problems ? html`<span class="sx-status sx-warn">${icon("warn")}${look.problems} problem${plural(look.problems)}</span>` : html`<span class="sx-status sx-good">${icon("good")}No known problem</span>`);
 
@@ -198,7 +209,7 @@ function fleet(f, c) {
   return base(f, c, {
     title: "Your systems · Seam",
     body: html`<main class="sx-body ls">
-  <h1>${rows.length ? `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.` : "Your systems"}</h1>
+  <h1>${rows.length ? `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.` : "Connect your first system."}</h1>
   ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${rows.length ? html`<ul class="ls-rows" aria-label="Your systems">${rows.map((row, at) => html`<li class="ls-row">${stat(row)}<div><a class="sname" href="/systems/${row.system.id}/">${row.system.name}</a><p>${line(row)}</p></div><a class="sx-btn${at === first ? " sx-btn-primary" : ""}" href="/systems/${row.system.id}/" aria-label="Open ${row.system.name}">Open</a></li>`)}</ul>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}`}
   <p class="ls-tail"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}${rows.length ? "Add a system" : "Add a system by hand"}</a></p>
@@ -271,7 +282,7 @@ export function add(f, c) {
     return base(f, c, {
       title: "Add a system · Seam",
       body: html`<div class="sx-body">
-  <div class="sx-head"><h1>Add a system</h1><p class="sx-lead">Connect Seam to your repositories on ${f.host}. You pick them on ${f.host}'s own page; each one becomes a system here, and Seam looks at it at once and then every day.</p></div>
+  <div class="sx-head"><h1>Add a system</h1><p class="sx-lead">Pick the repositories that belong to one system, up to 5. Seam makes one system of them, looks at it at once, and then looks every day. For a second system, connect again.</p></div>
   ${c.problem && html`<p class="sx-note" role="alert">${c.problem}</p>`}
   ${promisePanel(f, c.connect)}
   <details class="sx-detail"><summary>${icon("open")}${f.host} did not send you back to Seam?</summary><div class="sx-wi-more"><p>If Seam's application is installed on ${f.host} already and your repository is still picked there, ${f.host} does not send you back to Seam. Then press <a href="/systems/connected">Check what ${f.host} gives Seam</a>: Seam reads the repositories you gave it and adds the ones it does not have.</p></div></details>
@@ -343,19 +354,21 @@ const CAN_READ = (host) => html`<h2>What Seam can and cannot do with it</h2>
 
 // SEAM-APP: the one button of connecting, with what Seam can and cannot do with that access.
 const promisePanel = (f, connect) => html`<div class="sx-panel sx-stack-s">
-  <h2>Connect Seam to your repositories</h2>
-  <p>${f.host} opens its own page: you pick the repositories there, and press Install. You come back here, and each repository you picked is a system in Seam. Nothing to copy, no file to add.</p>
+  <h2>Pick the repositories of your system</h2>
+  <p>Pick the repositories that belong to one system, up to 5. Press the button, pick them on ${f.host}'s own page, and press Install. You come back here. Seam makes one system of them and starts to look.</p>
   <div class="sx-actions"><a class="sx-btn sx-btn-primary" href="${connect}" rel="noopener noreferrer">Connect Seam to your repositories</a></div>
+  ${agreeLine}
   <h3>What Seam can and cannot do with this access</h3>
-  ${promise()}
+  ${promise(false)}
   <p class="sx-small sx-muted">You can take this access away at any time on ${f.host}, for one repository or for all: Seam then says so and stops.</p>
 </div>`;
 
 // SEAM-APP: what Seam's application may do, a sentence for each permission, and what it never does.
-export const promise = () =>
+const agreeLine = html`<p class="sx-small">By connecting, you agree to Seam's <a href="/terms">terms of use</a> and its <a href="/privacy">privacy policy</a>.</p>`;
+export const promise = (agree = true) =>
   html`<ul class="sx-stack-s sx-can" aria-label="What Seam can do">${Object.keys(REPOSITORY_APP.permissions).map((scope) => html`<li>${icon("tick", "sx-yes")}<span>${REPOSITORY_APP.plain[scope]}</span></li>`)}</ul>
   <ul class="sx-stack-s sx-can" aria-label="What Seam cannot do"><li>${icon("cross", "sx-no")}<span>${REPOSITORY_APP.never}</span></li></ul>
-  <p class="sx-small">By connecting, you agree to Seam's <a href="/terms">terms of use</a> and its <a href="/privacy">privacy policy</a>.</p>`;
+  ${agree && agreeLine}`;
 
 // SEAM-ONBOARD-1: the operator's page of who signed in and when. Times are UTC.
 export function people(f, c) {

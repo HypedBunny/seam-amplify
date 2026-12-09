@@ -35,7 +35,7 @@ test("F7: connecting makes a system of each repository but not of the jobs repos
   const offered = await listed(w);
   assert.ok(!offered.text.includes("seam-jobs") && offered.text.includes("ada/site"));
   // break: with the guard gone (a Seam with no jobs repository set), the same host makes a system of it
-  const open = await jobsWorld({ jobs: "" });
+  const open = await jobsWorld({ jobs: "", learn: false });
   await connect(open);
   assert.deepEqual(systemsOf(open), ["ada/shop", JOBS]);
 });
@@ -54,7 +54,7 @@ test("F7: Add another repository does not offer it, a name kept in the session i
   assert.ok(![...(await w.ada.get(`/systems/${system}/settings`)).text.matchAll(/seam-jobs/g)].length);
   assert.equal(w.p.storage.all("SELECT * FROM system_repository WHERE system_id = ? AND repository = ?", system, JOBS).length, 0, `status ${forced.status}`);
   // a system made before the fix stays: it is not removed and not marked as lost when the installation is read again
-  const open = await jobsWorld({ jobs: "" });
+  const open = await jobsWorld({ jobs: "", learn: false });
   await connect(open);
   open.p.context.settings = { ...open.p.context.settings, SEAM_JOBS_REPOSITORY: JOBS };
   await connect(open, open.ada, { setupAction: "update" });

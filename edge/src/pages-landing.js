@@ -7,7 +7,7 @@
 // landing.css, and it draws the platform's four stages with the same parts as the product's left column
 // (shell.js STAGES), so that the site and the product read as one thing. The page loads no other font.
 
-import { MERGE_WORDS } from "./facts.js";
+import { HOST, MERGE_WORDS } from "./facts.js";
 import { html } from "./html.js";
 import { stagesOf, STATE } from "./shell.js";
 
@@ -42,7 +42,7 @@ export function home(f) {
 <section class="ln-hero" aria-labelledby="ln-title"><div class="ln-hero-in">
 <h1 id="ln-title">Your software, looked after.</h1>
 <p class="ln-lead">Seam finds what is unsafe, prepares the fix, and waits for your yes.</p>
-<nav class="ln-doors ln-hero-doors" aria-label="Get started here"><a class="sx-btn sx-btn-primary" href="/try">Try it yourself now</a><a class="sx-btn ln-quiet" href="/demo">See the demo</a></nav>
+<div class="ln-doors ln-hero-doors" role="group" aria-label="Get started here"><div class="ln-door"><a class="sx-btn sx-btn-primary" href="/try">Try it yourself now</a><p>Sign in with ${HOST}, then pick the repositories of your system. Seam starts to look at once.</p></div><div class="ln-door"><a class="sx-btn ln-quiet" href="/demo">See the demo</a><p>A made-up bakery. No sign-in.</p></div></div>
 <p class="ln-for">Made for the people who run a business on software.</p>
 </div></section>
 <section class="ln-sign" aria-label="An example of the Seam home screen, with made-up data">
@@ -111,7 +111,9 @@ body.ln { margin: 0; background: var(--sx-bg); }
 .ln-page .ln-hero h1 { max-width: 12ch; margin: 0 0 22px; color: var(--sx-rail-text); font-size: clamp(42px, 6.4vw, 84px); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance; }
 .ln-page .ln-lead { margin: 0 0 30px; max-width: 34em; color: var(--sx-rail-text); font-size: clamp(18px, 2vw, 22px); line-height: 1.5; }
 .ln-page .ln-for { margin: 22px 0 0; color: var(--sx-rail-muted); font-size: 15px; }
-.ln-page .ln-hero-doors { margin: 0; }
+.ln-page .ln-hero-doors { margin: 0; align-items: flex-start; gap: 20px 28px; }
+.ln-page .ln-door { display: grid; gap: 10px; max-width: 280px; }
+.ln-page .ln-door p { margin: 0; color: var(--sx-rail-muted); font-size: 15px; line-height: 1.4; }
 .ln-page .ln-film { max-width: 1120px; margin: 0 auto; padding: clamp(56px, 8vw, 104px) clamp(16px, 4vw, 48px) 0; }
 .ln-page .ln-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; border: 1.5px solid var(--sx-head); border-radius: 10px; box-shadow: 0 14px 36px var(--sx-shadow); }
 .ln-page .ln-sign { position: relative; max-width: 1024px; margin: calc(-1 * clamp(96px, 11vw, 140px)) auto 0; background: var(--sx-panel); border: 1px solid var(--sx-rule); border-radius: 14px; box-shadow: 0 18px 44px var(--sx-shadow); overflow: hidden; }

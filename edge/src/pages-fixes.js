@@ -27,6 +27,22 @@ const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -
 const advisory = (one) => one.key.split(":").pop();
 const isNew = (entry) => (entry.single ? entry.single.isNew : entry.isNew);
 
+// The kind of a card, for the security view: the kind of its worst entry, in the founder's words (the page of a CDN library is an HTML file).
+export function kindOf(one) {
+  const worst = one.entries.reduce((a, b) => (rankOf(b) > rankOf(a) ? b : a));
+  const item = worst.single ?? worst.items[0];
+  if (item.kind === "support") return "End of support";
+  if (item.kind === "secret") return "Alert";
+  return /\.html?$/.test(item.place) ? "CDN library" : "Package problem";
+}
+const KIND_NOUN = { "Package problem": ["package problem", "package problems"], "End of support": ["end of support", "end of support"], "CDN library": ["CDN library", "CDN libraries"], Alert: ["alert", "alerts"] };
+// "2 package problems, 1 end of support." The kinds of the cards that need a person, in a fixed order; "" when there is none.
+export function kindLine(cards) {
+  const parts = Object.entries(KIND_NOUN).map(([kind, [one, many]]) => [cards.filter((card) => kindOf(card) === kind).length, one, many]).filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  return parts.length ? `${parts.join(", ")}.` : "";
+}
+const kindChip = (one) => html`<span class="ls-kind">${kindOf(one)}</span>`;
+
 // What a card says it does, from the packages it moves: [{ name, from, to, problems }].
 function titleOf(parts, major) {
   const problems = parts.reduce((sum, one) => sum + (one.problems ?? 0), 0);
@@ -136,7 +152,7 @@ function card(f, c, one, at) {
     title = group ? html`${group.name} ${ver(group.version)} has ${group.items.length} known problem${plural(group.items.length)}` : entry.single.title;
     const failed = group && group.acts !== false && c.jobs?.get(c.packageKey(group)); // the jobs are of the first repository
     line = failed?.state === "failed" && failed.said ? failed.said : (group?.person || (group ? html`Seam cannot prepare this fix${group.fixVersion ? html`. Move ${group.name} to ${ver(group.fixVersion)} or later` : ""}.` : entry.single.what));
-    chips = html`${sev(severityOf(worst))}<span class="sx-status sx-warn">${icon("warn")}Needs a person</span>${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
+    chips = html`${kindChip(one)}${sev(severityOf(worst))}<span class="sx-status sx-warn">${icon("warn")}Needs a person</span>${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
   } else {
     const { parts, major } = partsOf(one);
     title = titleOf(parts, major);
@@ -149,7 +165,7 @@ function card(f, c, one, at) {
           : mergeState(one.job) === "merged"
             ? html`<span class="sx-status sx-good">${icon("good")}Merged</span>`
             : html`<span class="sx-status sx-good">${icon("good")}Fix ready</span>`;
-    chips = html`${sev(severityOf(worst))}${state}${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
+    chips = html`${kindChip(one)}${sev(severityOf(worst))}${state}${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
   }
   // the latest try of this fix that did not work: in words, beside a status that is not colour alone
   const tried = one.kind === "fix" ? one.rec.packages.map((p) => c.jobs?.get(c.packageKey(p))).find((job) => job?.state === "failed" && job.said) : undefined;
