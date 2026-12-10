@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
+import { MERGE_PLAIN, MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
 import { escape } from "../src/html.js";
 import { DRAFT_OF } from "../src/pages-legal.js";
 import { MIGRATIONS } from "../src/storage.js";
@@ -225,7 +225,7 @@ test("3.6: the policy says Learn keeps the names and paths of the files, never t
   assert.match(both, /Amazon Nova 2 Lite answers from AWS's regions in the European Union/);
   assert.match(both, /never the value of a setting/);
   assert.match(both, /the names and line numbers that Seam read in each file/); // slice 4: the facts that an update starts from
-  assert.match(both, /only in a pull request, as the file <code>\.seam\/graph\.json<\/code>: names, paths and counts, no code\. Seam merges only/);
+  assert.match(both, /only in a pull request, as the file <code>\.seam\/graph\.json<\/code>: names, paths and counts, no code\. Seam merges a pull request only/);
   assert.ok(both.includes(MERGE_WORDS));
   const switchOnly = await read({ SEAM_LEARN: "1" });
   assert.match(switchOnly, /the names and paths of the system's files, never its code/);
@@ -237,10 +237,10 @@ test("3.6: the policy says Learn keeps the names and paths of the files, never t
 
 // SEAM-FIXES-2: the promise is one sentence everywhere. "Seam never merges" is gone from every page and from the pull request's text;
 // each says when Seam merges. A page that kept the old promise would be a lie told to a founder.
-test("SEAM-FIXES-2: Seam merges only when an owner or admin presses Approve and merge, on the terms, the policy, the pages and the pull request", async () => {
+test("SEAM-FIXES-2: Seam merges a pull request only when an owner or admin presses Yes, put it live, on the terms, the policy, the pages and the pull request", async () => {
   const x = await world();
-  await x.approve("Update 2 parts to close 2 problems (requirements.txt)");
-  await x.approve("Move django to a new major version").catch(() => null); // a second job is refused while one runs: no matter
+  await x.approve("pyyaml");
+  await x.approve("django").catch(() => null); // a second job is refused while one runs: no matter
   const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
   const pages = {
     landing: (await browser(await plane({ settings: { ...SETTINGS, SEAM_LANDING: "1" } })).get("/")).text, // the landing page is a switch (SEAM_LANDING=1)
@@ -249,16 +249,16 @@ test("SEAM-FIXES-2: Seam merges only when an owner or admin presses Approve and 
     howSeamWorks: (await x.w.ada.get("/how-seam-works")).text,
     systems: (await x.w.ada.get("/systems/")).text,
     home: await x.page(),
-    approve: (await x.w.ada.get(`/systems/${x.system.id}/jobs/${x.jobs()[0].id}/approve`)).text, // the screen where Approve and merge is decided
-    change: (await x.w.ada.get(`/systems/${x.system.id}/change`)).text,
     settings: (await x.w.ada.get(`/systems/${x.system.id}/settings`)).text,
   };
   for (const [name, page] of Object.entries(pages)) assert.doesNotMatch(unescape(page), /never merges?|does not merge|merges nothing on its own|never writes? to (a|your) main branch/i, name);
   assert.ok(pages.terms.includes(MERGE_WORDS), "terms");
-  assert.ok(unescape(pages.landing).includes(MERGE_WORDS), "landing");
-  assert.ok(unescape(pages.howSeamWorks).includes("Nothing changes until an owner or admin presses Approve and merge"), "how Seam works");
-  assert.ok(unescape(pages.approve).includes(MERGE_WORDS), "the screen of Approve and merge");
-  assert.ok(pages.privacy.includes("who approved the merge and when") && pages.privacy.includes("Approve and merge"), "privacy");
+  assert.ok(unescape(pages.landing).includes(MERGE_PLAIN) && !unescape(pages.landing).includes(MERGE_WORDS), "landing: the plain words, with no pull request on its face");
+  assert.ok(unescape(pages.howSeamWorks).includes("Nothing goes live until an owner or admin says yes"), "how Seam works");
+  assert.ok(unescape(pages.home).includes(MERGE_PLAIN), "the founder's home says it in plain words, in the detail of a card"); // the precise sentence stays in the terms, the privacy page and the pull request
+  assert.ok(!unescape(pages.home).includes(MERGE_WORDS) && /^Seam puts a change live only when you say yes, and only if \S+ shows it ready\.$/.test(MERGE_PLAIN));
+  assert.ok(pages.privacy.includes("who approved the merge and when") && pages.privacy.includes("presses Yes, put it live"), "privacy");
+  assert.ok(!pages.terms.includes("Approve and merge") && !pages.privacy.includes("Approve and merge") && !pages.landing.includes("Approve and merge"), "the old name of the button is gone");
   assert.ok(REPOSITORY_APP.plain.pull_requests.includes(MERGE_WORDS)); // the promise panel's own sentence, from the manifest's table
   assert.ok(unescape(pages.systems).includes(REPOSITORY_APP.plain.pull_requests) || unescape((await x.w.ada.get("/systems/add")).text).includes(REPOSITORY_APP.plain.pull_requests));
   for (const pull of x.w.host.pulls) {

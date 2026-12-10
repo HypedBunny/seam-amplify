@@ -3,7 +3,7 @@
 // Settings is in pages.js. Every name here came from the host: it is shown as text, through html.js.
 
 import { html } from "./html.js";
-import { base, csrf, icon } from "./pages.js";
+import { base, csrf, icon, speak } from "./pages.js";
 import { urlencode } from "./py.js";
 
 export function addList(f, c) {
@@ -44,18 +44,18 @@ export function connectWhere(f, c) {
   const many = c.repositories.length > 1;
   return base(f, c, {
     title: html`Where do these repositories belong? · Seam`,
-    body: html`<div class="sx-body">
-  <div class="sx-head"><h1>Where do these repositories belong?</h1><p class="sx-lead">You gave Seam ${many ? "these repositories" : "this repository"} on ${f.host}. ${many ? "They are" : "It is"} in no system yet. Pick the system ${many ? "they join" : "it joins"}, or start a new system.</p></div>
+    body: html`<main class="sx-body fx">
+  ${speak("plus", "Where do these repositories belong?", html`You gave Seam ${many ? "these repositories" : "this repository"} on ${f.host}. ${many ? "They are" : "It is"} in no system yet.`)}
   ${c.problem && html`<p class="sx-note" role="alert">${c.problem}</p>`}
-  <ul class="sx-panel sx-rows">${c.repositories.map((one) => html`<li><span class="sx-row-top"><span>${one.repository}</span></span></li>`)}</ul>
-  <form method="post" action="/systems/connected/where" class="sx-form">${csrf(f)}
-    <fieldset><legend>Where they belong</legend>
+  <section class="fx-grp" aria-labelledby="where-h"><h2 class="fx-h" id="where-h">Seam asks you</h2><form method="post" action="/systems/connected/where" class="fx-card is-ask" aria-labelledby="where-q">${csrf(f)}
+    <h3 class="fx-q" id="where-q">Which system ${many ? "do they" : "does it"} join?</h3>
+    <ul class="fx-plain">${c.repositories.map((one) => html`<li>${one.repository}</li>`)}</ul>
+    <fieldset class="fx-pick"><legend class="sx-vh">Where they belong</legend>
       ${c.rooms.map((room) => html`<p><label><input type="radio" name="where" value="${room.id}"${room.id === c.pick && html` checked`}> ${room.name} <span class="sx-small sx-muted">(${room.held.join(", ")})</span></label></p>`)}
       <p><label><input type="radio" name="where" value="new"${c.pick === "new" && html` checked`}> A new system</label></p>
     </fieldset>
-    <button class="sx-btn sx-btn-primary" type="submit">Continue</button>
-  </form>
-  <p><a href="/systems/">Back to Your systems</a></p>
-</div>`,
+    <div class="fx-acts"><button class="sx-btn sx-btn-primary" type="submit">Continue</button><a class="sx-btn sx-btn-quiet" href="/systems/">Back to Your systems</a></div>
+  </form></section>
+</main>`,
   });
 }

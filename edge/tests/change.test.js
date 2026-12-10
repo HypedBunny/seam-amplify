@@ -19,6 +19,7 @@ import { WORKFLOWS } from "./madeuphost.mjs";
 const AI = MODEL.agents;
 const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 const sees = async (r, words) => assert.ok(unescape(await r.page()).includes(words), words);
+const seesCost = async (r, words) => assert.ok(unescape(await r.settings()).includes(words), words); // Limits and cost: on Settings
 const nothingLeft = (r) => {
   assert.equal(r.w.host.pulls.length, 0);
   assert.deepEqual(Object.keys(r.w.host.repo("ada/shop").branches), []);
@@ -28,7 +29,7 @@ test("without the AI key the box says so, has no button, and a press sends nothi
   const r = await changeReady({ key: "" });
   const page = unescape(await r.page());
   assert.ok(page.includes(CHANGE_OFF));
-  assert.ok(!page.includes(">Ask for a change</button>"));
+  assert.ok(!page.includes(">Ask Seam</button>"));
   const [host, agents] = [r.w.host.calls.length, r.agents.calls.length];
   await r.press();
   await r.alarm();
@@ -41,10 +42,11 @@ test("without the AI key the box says so, has no button, and a press sends nothi
 test("a change: the issue, a session that can only read, the alarm, Seam's own check, the commit and the pull request that closes the issue, and the true cost", async () => {
   const r = await changeReady();
   const page = unescape(await r.page());
-  assert.ok(page.includes(">Ask for a change</button>"));
+  assert.ok(page.includes(">Ask Seam</button>"));
   assert.ok(page.includes(`I agree that Seam sends this repository's code and my request to ${AI.provider}, which makes the change. It keeps them until Seam deletes them, 7 days after the job ends.`));
-  assert.ok(page.includes("The operator of this Seam pays. One change costs at most $3.00."));
-  assert.ok(page.includes("Today: $0.00 of $5.00. In all: $0.00 of $10.00."));
+  const limits = unescape(await r.settings());
+  assert.ok(limits.includes("The operator of this Seam pays. One change costs at most $3.00.") && !page.includes("Who pays"));
+  assert.ok(limits.includes("Today: $0.00 of $5.00. In all: $0.00 of $10.00."));
   // the box not ticked: nothing is sent
   const before = r.agents.calls.length;
   await r.press("Add a SECURITY.md", "");
@@ -75,7 +77,7 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   const [issue] = r.w.host.issued;
   assert.ok(issue.title.startsWith("Seam: a change asked: "));
   await sees(r, `Filed as issue #${issue.number} on`);
-  await sees(r, "The AI agent is making this change now.");
+  await sees(r, "Step 1 of 2: making the change.");
   // the alarm: the session ends, its result is checked and written by the Worker
   await r.alarm();
   job = r.job();
@@ -90,9 +92,9 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   for (const words of [`Closes #${issue.number}`, "## What was asked", "## What changed", "- SECURITY.md", "## What the AI agent says it did (its own words, not checked by Seam)", "## What Seam did not check", "Seam did not run your tests", "An AI agent wrote this change, and it can be wrong.", "## Before you merge"]) assert.ok(pull.body.includes(words), words);
   assert.ok(!pull.body.includes("$0.42")); // the cost is Seam's to show, not the pull request's
   assert.ok(!pull.body.includes("The main branch moved"));
-  await sees(r, `Pull request #${pull.number} on`);
-  await sees(r, "$0.42");
-  await sees(r, "Today: $0.42 of $5.00. In all: $0.42 of $10.00.");
+  await sees(r, `pull request #${pull.number} on`);
+  await seesCost(r, "$0.42");
+  await seesCost(r, "Today: $0.42 of $5.00. In all: $0.42 of $10.00.");
   assert.deepEqual(JSON.parse(job.detail), { issue: issue.number, head: "commit-made-1", base: "main" }); // SEAM-FIXES-2: Seam also keeps the commit it wrote and the branch it targets, for Approve and merge; the request's text is dropped when the job ends, as the privacy policy says
   // a second change: the environment and the agent are not made again
   await r.press("Add a CODE_OF_CONDUCT.md for @everyone");
@@ -104,7 +106,7 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   const said = "Add a CODE_OF_CONDUCT.md for @" + String.fromCharCode(0x2060) + "everyone";
   assert.equal(r.w.host.issued.at(-1).title, `Seam: a change asked: ${said}`);
   assert.equal(r.w.host.pulls[1].title, `Seam: ${said}`);
-  await sees(r, "Today: $0.84 of $5.00.");
+  await seesCost(r, "Today: $0.84 of $5.00.");
 });
 
 test("a changed definition makes a new version of the same agent, never a second agent", async () => {
@@ -187,9 +189,9 @@ test("failures in words: the key refused, the provider busy three times; each fr
 for (const [behaviour, words, extra] of [
   ["cap", CAP_WORDS],
   ["refuse", DECLINED_WORDS],
-  ["empty", "The AI agent wrote no result, so Seam made no pull request."],
+  ["empty", "The AI agent wrote no result, so Seam has nothing to put live."],
   ["clone", CLONE_WORDS],
-  ["nothing", "The AI agent changed nothing, so there is no pull request. It said:", (r) => (r.agents.result = { summary: "The request asks for nothing I can do here.", files: [] })],
+  ["nothing", "The AI agent changed nothing, so there is nothing to put live. It said:", (r) => (r.agents.result = { summary: "The request asks for nothing I can do here.", files: [] })],
 ]) {
   test(`failure in words: ${behaviour}; the job is freed and nothing is left at the host`, async () => {
     const r = await changeReady();
@@ -202,7 +204,7 @@ for (const [behaviour, words, extra] of [
     assert.equal(r.job().cost, 42);
     nothingLeft(r);
     await sees(r, words.replace(/ It said:$/, "")); // SEAM-UX-3: the agent's own words fold under this sentence
-    await sees(r, "$0.42");
+    await seesCost(r, "$0.42");
   });
 }
 
@@ -340,8 +342,8 @@ test("fix 1: the issue promises no pull request, and a change with one gets no c
 });
 
 for (const [behaviour, words, brief] of [
-  ["nothing", "The AI agent changed nothing, so there is no pull request. It said:", "The AI agent changed nothing, so there is no pull request"],
-  ["cap", CAP_WORDS, "This change reached its cap of 3 dollars before it was done, so Seam made no pull request"],
+  ["nothing", "The AI agent changed nothing, so there is nothing to put live. It said:", "The AI agent changed nothing, so there is nothing to put live"],
+  ["cap", CAP_WORDS, "This change reached its cap of 3 dollars before it was done, so Seam has nothing to put live"],
 ]) {
   test(`fix 1: an end without a pull request (${behaviour}): one comment on its issue, the issue left open, one note with the cost`, async () => {
     const r = await changeReady();
@@ -374,7 +376,7 @@ test("fix 1: no comment without an issue or for a removed system; a failed comme
   await r.alarm();
   assert.equal(r.w.host.commented.length, 0);
   assert.ok(!r.w.host.calls.some((call) => call.address.includes("/comments")), "no call for a comment at all");
-  assert.ok(unsaid(await history(r)).includes("The change asked was not made: This change reached its cap of 3 dollars before it was done, so Seam made no pull request. It cost $0.42"));
+  assert.ok(unsaid(await history(r)).includes("The change asked was not made: This change reached its cap of 3 dollars before it was done, so Seam has nothing to put live. It cost $0.42"));
   // a comment that fails: the end and its note are as without it
   const s = await changeReady();
   s.w.host.repo("ada/shop").comments = false;
@@ -418,10 +420,10 @@ test("F8: on a Seam that anyone may sign in to, an owner who is not the operator
   const r = await changeReady();
   r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada owns the system and is not the operator
   const page = unescape(await r.page());
-  assert.ok(page.includes(">Ask for a change</button>") && page.includes("0 of 2 this month") && !page.includes("only its operator"));
+  assert.ok(page.includes(">Ask Seam</button>") && page.includes("0 of 2 this month") && !page.includes("only its operator"));
   await r.press();
   assert.equal(r.job().state, "running");
-  assert.ok(unescape(await r.page()).includes("A change is running"));
+  assert.ok(unescape(await r.page()).includes("Seam is making a change now."));
   assert.ok(PERSON_CHANGES === 2);
 });
 
@@ -452,7 +454,7 @@ test("F8: the third change of a month is refused in words (the operator's contac
   assert.equal(r.agents.calls.length, calls);
   assert.equal(r.w.p.storage.all("SELECT * FROM job WHERE kind = 'change' AND state = 'running'").length, 0);
   let page = unescape(await r.page());
-  assert.ok(page.includes(USED) && !page.includes(">Ask for a change</button>") && !page.includes("To get more now"));
+  assert.ok(page.includes(USED) && !page.includes(">Ask Seam</button>") && !page.includes("To get more now"));
   const asPerson = r.w.p.context.settings;
   r.w.p.context.settings = { ...asPerson, SEAM_ALLOWED_ACCOUNTS: SETTINGS.SEAM_ALLOWED_ACCOUNTS }; // only the operator sets the contact
   await r.w.ada.post("/operator/legal", { name: "Acme", contact: "help@acme.example", law: "The law of Utopia" });

@@ -12,18 +12,19 @@ import { groupFindings } from "../src/views.js";
 import { REQUIREMENTS } from "./madeuphost.mjs";
 import { callSeam, runJob, world } from "./fixworld.mjs";
 
-// The button of a fix names its file in its label, so a test finds the group of a file by it.
-const LOCK_TITLE = "Update 2 parts to close 2 problems (package-lock.json)";
-const PIN_TITLE = "Update 2 parts to close 2 problems (requirements.txt)";
-const prepares = (page) => (page.match(/<button[^>]*aria-label="Prepare fix:/g) ?? []).length;
+// A card of a fix names its packages in its detail, so a test finds the group of a file by one of them.
+const LOCK_PART = "lodash";
+const PIN_PART = "pyyaml";
+const prepares = (page) => (page.match(/name="fix" value="/g) ?? []).length;
 
 test("Seam recommends fixes and groups the compatible ones: two of a lock file, two pins, and each major move alone; it opens nothing by itself", async () => {
   const x = await world();
   const page = await x.page();
   assert.equal(prepares(page), 4, "four fixes to prepare");
-  assert.equal((page.match(/<h2 id="card-\d+">Update 2 parts to close 2 problems<\/h2>/g) ?? []).length, 2); // the group of a lock file, and the group of the pins
-  for (const words of ["(package-lock.json)", "(requirements.txt)", "Move express to a new major version", "Move django to a new major version"]) assert.ok(page.includes(words), words);
-  assert.ok(page.includes("A new major version can break the system, so a person must test it.")); // a major move says so before the press
+  assert.equal((page.match(/In 2 building blocks your system uses\./g) ?? []).length, 2); // the group of a lock file, and the group of the pins
+  assert.equal((page.match(/In 1 building block your system uses\./g) ?? []).length, 2); // each major move alone
+  for (const words of ["package-lock.json", "requirements.txt", "<td>express</td>", "<td>django</td>"]) assert.ok(page.includes(words), words); // the files and the packages are in the details
+  assert.ok(page.includes("This is a big move, so a person must test it.")); // a major move says so before the press
   assert.equal(x.w.host.pulls.length + x.w.host.dispatches.length, 0); // nothing starts by itself
   assert.equal(x.jobs().length, 0);
   // the detail is behind a disclosure and names each package
@@ -32,8 +33,8 @@ test("Seam recommends fixes and groups the compatible ones: two of a lock file, 
 
 test("an owner approves a group of a lock file with one press: ONE pull request moves both packages, and both entries show it", async () => {
   const x = await world();
-  const answer = await x.approve(LOCK_TITLE);
-  assert.equal(answer.headers.get("location"), `/systems/${x.system.id}/#recommended`);
+  const answer = await x.approve(LOCK_PART);
+  assert.equal(answer.headers.get("location"), `/systems/${x.system.id}/#card-${x.jobs()[0].id}`); // the press comes back to the card of the fix
   const [job] = x.jobs();
   assert.equal(job.kind, "lock");
   assert.match(job.target, /^group:package-lock\.json:[0-9a-f]{16}$/);
@@ -52,16 +53,16 @@ test("an owner approves a group of a lock file with one press: ONE pull request 
   const [done] = x.jobs();
   assert.deepEqual([done.state, done.pr_number], ["done", pull.number]);
   const page = await x.page();
-  assert.equal((page.match(/Fix ready/g) ?? []).length, 1); // one card for the group of lodash and minimist
-  assert.ok(page.includes(`href="/systems/${x.system.id}/jobs/${done.id}/approve"`));
-  assert.ok(!page.includes(LOCK_TITLE)); // a package whose fix is open is not recommended again
+  assert.equal((page.match(/class="fx-q"/g) ?? []).length, 1); // one question for the group of lodash and minimist
+  assert.ok(page.includes(`action="/systems/${x.system.id}/jobs/${done.id}/merge"`));
+  assert.equal(x.idOf(page, LOCK_PART), null); // a package whose fix is open is not recommended again
   assert.equal(prepares(page), 3);
   assert.match((await x.w.ada.get(`/systems/${x.system.id}/history`)).text, /move 2 packages in package-lock\.json/);
 });
 
 test("a group of pins moves every pin line in one write of requirements.txt and no other byte", async () => {
   const x = await world();
-  await x.approve(PIN_TITLE);
+  await x.approve(PIN_PART);
   assert.equal(x.w.host.pulls.length, 1);
   const [write] = x.w.host.writes;
   assert.equal(x.w.host.writes.length, 1);
@@ -71,7 +72,7 @@ test("a group of pins moves every pin line in one write of requirements.txt and 
   const [row] = x.jobs();
   assert.deepEqual([row.kind, row.state], ["pin", "done"]);
   const page = await x.page();
-  assert.equal((page.match(/Fix ready/g) ?? []).length, 1);
+  assert.equal((page.match(/class="fx-q"/g) ?? []).length, 1);
 });
 
 test("break: a group whose pins change another line is caught, and nothing is written", async () => {
@@ -106,19 +107,19 @@ test("break: a group with a new major version, a package that needs a person, or
 
 test("a major move stands alone: its own recommendation and its own pull request, and the group of the others does not hold it", async () => {
   const x = await world();
-  await x.approve("Move django to a new major version");
+  await x.approve("django");
   const [row] = x.jobs();
   assert.equal(row.target, "PyPI:django:2.2.0:5.2.17"); // one package: the same job as "Fix this"
   assert.equal(x.w.host.pulls.length, 1);
   assert.ok(x.w.host.pulls[0].body.includes("This is a new major version of django"));
-  assert.ok((await x.page()).includes(PIN_TITLE)); // the pins of requests and pyyaml are still a group of their own
+  assert.ok(x.idOf(await x.page(), PIN_PART)); // the pins of requests and pyyaml are still a group of their own
 });
 
 test("one job at a time for a system, also for a group: a second approval says so and starts nothing", async () => {
   const x = await world();
-  await x.approve(LOCK_TITLE); // the lock job runs; no end yet
+  await x.approve(LOCK_PART); // the lock job runs; no end yet
   const html = await x.page();
-  const id = x.idOf(html, PIN_TITLE);
+  const id = x.idOf(html, PIN_PART);
   assert.ok(id);
   await x.w.ada.post(`/systems/${x.system.id}/fixes`, { fix: id });
   assert.equal(x.jobs().length, 1);
@@ -128,7 +129,7 @@ test("one job at a time for a system, also for a group: a second approval says s
 
 test("break: the end check holds every target of a group, so a job script that moved only one package ends with no pull request and no branch", async () => {
   const x = await world();
-  await x.approve(LOCK_TITLE);
+  await x.approve(LOCK_PART);
   const { ended } = await runJob(x.w, { moved: { lodash: "4.17.19" } }); // an older script: it moved the first package only
   assert.equal(ended.status, 200);
   assert.equal(x.w.host.pulls.length, 0);
@@ -140,7 +141,7 @@ test("break: the end check holds every target of a group, so a job script that m
 
 test("break: a group job that touches another file than the lock file and its manifest ends with no pull request and no branch", async () => {
   const x = await world();
-  await x.approve(LOCK_TITLE);
+  await x.approve(LOCK_PART);
   const { ended } = await runJob(x.w, { files: { "package.json": "x\n", "package-lock.json": x.repo.files["package-lock.json"].replace('"4.17.15"', '"4.17.19"').replace('"1.2.0"', '"1.2.6"'), "index.js": "evil()\n" } });
   assert.equal(ended.status, 200);
   assert.equal(x.w.host.pulls.length, 0);
@@ -150,7 +151,7 @@ test("break: a group job that touches another file than the lock file and its ma
 
 test("a group names the package that needs a person, and ends with no pull request", async () => {
   const x = await world();
-  await x.approve(LOCK_TITLE);
+  await x.approve(LOCK_PART);
   const { ended } = await runJob(x.w, { outcome: "unkept", extra: { quote: "latest", package: "minimist" } });
   assert.equal(ended.status, 200);
   const [row] = x.jobs();
@@ -158,12 +159,12 @@ test("a group names the package that needs a person, and ends with no pull reque
   assert.ok(row.said.startsWith('package.json gives minimist as "latest".'), row.said); // the package the job named, one of the job's own
   // a name that is not one of the job's own is not taken: the first package is named
   const y = await world();
-  await y.approve(LOCK_TITLE);
+  await y.approve(LOCK_PART);
   await runJob(y.w, { outcome: "unkept", extra: { quote: "x", package: "express" } });
   assert.ok(y.jobs()[0].said.startsWith('package.json gives lodash as "x".'));
   // the call's body is bounded and in form
   const z = await world();
-  await z.approve(LOCK_TITLE);
+  await z.approve(LOCK_PART);
   const sent = z.w.host.dispatches.at(-1).body.client_payload;
   assert.equal((await callSeam(z.w, "begin", { job: sent.job, code: sent.code })).status, 200);
   assert.equal((await callSeam(z.w, "end", { job: sent.job, outcome: "unkept", quote: "x", package: "p".repeat(500) })).status, 400);
@@ -172,10 +173,10 @@ test("a group names the package that needs a person, and ends with no pull reque
 test("the people who may approve: the owner and an admin do; a reviewer and a stranger do not, and nothing starts", async () => {
   const x = await world();
   const html = await x.page();
-  const id = x.idOf(html, LOCK_TITLE);
+  const id = x.idOf(html, LOCK_PART);
   // a reviewer reads the list and has no button
   const asReviewer = (await x.w.reviewer.get(`/systems/${x.system.id}/`)).text;
-  assert.ok(prepares(asReviewer) === 0 && asReviewer.includes("An owner or an admin prepares it.") && !asReviewer.includes(`value="${id}"`));
+  assert.ok(prepares(asReviewer) === 0 && asReviewer.includes("An owner or an admin starts it.") && !asReviewer.includes(`value="${id}"`));
   assert.equal((await x.w.reviewer.post(`/systems/${x.system.id}/fixes`, { fix: id })).status, 403);
   assert.equal((await x.w.stranger.post(`/systems/${x.system.id}/fixes`, { fix: id })).status, 404);
   assert.equal((await x.w.nobody.post(`/systems/${x.system.id}/fixes`, { fix: id })).status, 403);
@@ -184,7 +185,7 @@ test("the people who may approve: the owner and an admin do; a reviewer and a st
   assert.equal((await x.w.ada.post(`/systems/${x.system.id}/settings/role`, { person: String(x.w.p.storage.one("SELECT id FROM person WHERE login = 'ben'").id), role: "admin" })).status, 302);
   const asAdmin = (await x.w.reviewer.get(`/systems/${x.system.id}/`)).text;
   assert.ok(asAdmin.includes(`value="${id}"`));
-  assert.ok(asAdmin.includes(`<li><a href="/systems/${x.system.id}/" aria-current="true">`) && asAdmin.includes(`href="/systems/${x.system.id}/change"`)); // the shell lists the system and offers Ask for a change to an admin
+  assert.ok(asAdmin.includes(`<li><a href="/systems/${x.system.id}/" aria-current="true">`) && asAdmin.includes('name="fix"')); // the shell lists the system, and the admin has the buttons
   assert.equal((await x.w.reviewer.post(`/systems/${x.system.id}/fixes`, { fix: id })).status, 302);
   assert.equal(x.jobs().length, 1);
   assert.equal(x.jobs()[0].asked_by, x.w.p.storage.one("SELECT id FROM person WHERE login = 'ben'").id);
@@ -235,7 +236,7 @@ test("a title of a group is bounded text from Seam's own file name, and a single
 
 test("break: a package that an open group pull request already moves is not fixed a second time by a hand-made single press", async () => {
   const x = await world();
-  await x.approve(PIN_TITLE); // requests and pyyaml, in one pull request
+  await x.approve(PIN_PART); // requests and pyyaml, in one pull request
   assert.equal(x.w.host.pulls.length, 1);
   await x.w.ada.post(`/systems/${x.system.id}/findings/${x.lead("requests")}/fix`, {});
   assert.equal(x.w.host.pulls.length, 1);
@@ -245,7 +246,7 @@ test("break: a package that an open group pull request already moves is not fixe
   const y = await world();
   await y.w.ada.post(`/systems/${y.system.id}/findings/${y.lead("pyyaml")}/fix`, {});
   assert.equal(y.w.host.pulls.length, 1);
-  assert.ok(!(await y.page()).includes(PIN_TITLE)); // one pin left: no group of two
+  assert.equal(((await y.page()).match(/In 2 building blocks your system uses\./g) ?? []).length, 1); // one pin left: the pins are no group of two any more (the lock file's group is the one)
   const d = JSON.parse(y.jobs()[0].detail);
   assert.equal(d.name, "pyyaml");
 });

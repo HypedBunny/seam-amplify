@@ -108,9 +108,9 @@ function tourRun(found, script = SCRIPT) {
   const rings = Object.fromEntries(Object.entries(found).map(([name, how]) => [name, element(name, how)]));
   const step = { hidden: true, getAttribute: (n) => ({ "data-target": ".go", "data-step": "0" })[n], querySelector: () => ({ focus: () => {} }) };
   const button = { hidden: false, value: "", textContent: "" };
-  const tour = { hidden: true, setAttribute: () => {}, addEventListener: () => {}, getAttribute: (n) => ({ "data-at": "0", "data-last": "5" })[n] ?? null, querySelectorAll: () => [step], querySelector: () => button };
+  const tour = { hidden: true, offsetHeight: 0, setAttribute: () => {}, addEventListener: () => {}, getAttribute: (n) => ({ "data-at": "0", "data-last": "5" })[n] ?? null, querySelectorAll: () => [step], querySelector: () => button };
   const window = { location: { hash: "" }, setTimeout: () => {}, history: {}, getComputedStyle: (el) => ({ visibility: el.visibility }) };
-  const document = { body: { getAttribute: () => null, classList: { add: () => {} } }, addEventListener: () => {}, getElementById: (id) => (id === "sx-tour" ? tour : null), querySelectorAll: (selector) => (selector === ".go" ? Object.values(rings) : []), activeElement: null };
+  const document = { body: { getAttribute: () => null, classList: { add: () => {} }, style: { setProperty: () => {} } }, addEventListener: () => {}, getElementById: (id) => (id === "sx-tour" ? tour : null), querySelectorAll: (selector) => (selector === ".go" ? Object.values(rings) : []), activeElement: null };
   vm.runInNewContext(script, { window, document, navigator: {} });
   return calls.filter(([what]) => what === "add").map(([, name]) => name);
 }

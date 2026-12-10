@@ -10,7 +10,9 @@ import { pyStrip, quote, quotePlus, urlencode } from "./py.js";
 
 export const HOST = host.name;
 // SEAM-FIXES-2: the promise, in the words of the pull request, the pages and the terms (legal.test.js holds them to each other).
-export const MERGE_WORDS = `Seam merges only when an owner or admin presses Approve and merge, and only if ${HOST} shows the pull request ready to merge.`;
+export const MERGE_WORDS = `Seam merges a pull request only when an owner or admin presses Yes, put it live, and only if ${HOST} shows the pull request ready to merge.`;
+// The same promise in the plain words of the founder's screens, where no pull request shows on the face.
+export const MERGE_PLAIN = `Seam puts a change live only when you say yes, and only if ${HOST} shows it ready.`;
 export const MODEL = model;
 export const SETUP_PATH = host.setup.path;
 export const AI_PATHS = host.setup.aiPaths;
@@ -237,7 +239,7 @@ export const REPOSITORY_APP = Object.freeze({
   refDelete: (repository, ref) => fill(app.refDelete, { repository, ref }),
   pulls: (repository) => fill(app.pulls, { repository }),
   pullPage: (repository, number) => fill(app.pullPage, { repository, number: String(number) }),
-  // SEAM-FIXES-2: "Approve and merge" (merge.js): one pull request (page D28), and its merge (D29)
+  // SEAM-FIXES-2: "Yes, put it live" (merge.js): one pull request (page D28), and its merge (D29)
   pull: (repository, number) => fill(app.pull, { repository, number: String(number) }),
   pullMerge: (repository, number) => fill(app.pullMerge, { repository, number: String(number) }),
   merge: Object.freeze({ ...app.merge }),

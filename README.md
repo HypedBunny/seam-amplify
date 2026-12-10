@@ -17,17 +17,23 @@ environments and infrastructure.
 | Stage | What it means | Status |
 |---|---|---|
 | Check | Seam reads a system's lock files and the pages of a static site. It finds known security problems and versions that no longer get security fixes, and explains each one in plain words. | Live now |
-| Fix and change | Seam groups the fixes that fit together. "Prepare fix" opens one pull request for a group. An owner or an admin presses "Approve and merge", and Seam merges it only if GitHub shows the pull request ready to merge. "Ask for a change" turns a request in plain words into a pull request. Each person can ask for 2 changes a month. | Live now |
-| Learn the application | Seam reads each repository and draws one graph of it. Nova names the parts. The owner confirms that the model is right. A system holds up to five repositories. | Being built (a switch, `SEAM_LEARN`) |
+| Fix and change | Seam groups the fixes that fit together. When a fix is ready, Seam asks "Can it put the fix live?". An owner or an admin presses "Yes, put it live", and Seam does it only if GitHub shows the change ready. "Ask Seam" turns a request in plain words into a change. Each person can ask for 2 changes a month. | Live now |
+| Learn the application | Seam reads each repository and draws one picture of the system: what it does, the tools it depends on, and how the parts fit together. Nova names the parts. The owner says if the picture is right. A system holds up to five repositories. | Being built (a switch, `SEAM_LEARN`) |
 | Look after it | Seam keeps the pipelines, environments and infrastructure current, and does the upgrades. | Coming next |
 
 Seam never gets a password. It asks GitHub who you are, and it sees only the repositories that you
 choose to show it.
 
-The screens are light: the outcome comes first, with little text. The home of a system says how many
-things need you, with one card for each. The detail is behind "Details". An owner can make a reviewer
-an admin. An owner or an admin can approve and merge; a reviewer can only read. Seam writes to the
-main branch of a repository only when an owner or an admin presses "Approve and merge".
+The screens are made for people who are not technical. Seam speaks first, in one sentence: "1 thing is
+waiting for your yes.", "Seam is working on 1 thing.", or "All good." What needs a person is a
+question with a yes, and the person answers in place. One line shows how far each thing is: Found,
+Seam is fixing, Ready for you, Live. The technical detail is behind "What exactly changes?", under
+"For your developer".
+
+There are three places: Home (what Seam asks, makes, suggests and has done, with the box "Ask Seam"),
+Your system (what you run and the tools it depends on) and Settings (the people, the limits and cost,
+and the full log). A short tour of five steps shows the way. Seam puts a change live only when you say
+yes, and only if GitHub shows it ready.
 
 ## How Seam runs on AWS Amplify Gen 3
 

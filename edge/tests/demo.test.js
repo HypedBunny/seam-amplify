@@ -40,21 +40,23 @@ test("a visitor with no sign-in opens the demo system: Seam's own findings, crit
   const home = await visitor.get(where);
   assert.equal(home.status, 200);
   assert.ok(home.text.includes(DEMO_WORDS));
-  assert.ok(home.text.includes('<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>')); // the way home from every demo page
+  assert.ok(home.text.includes('<a class="sx-btn" href="/">Back to the home page</a>')); // the way home from every demo page
   assert.ok(home.text.includes("Prototype Pollution in lodash"));
   assert.ok(home.text.includes(DEMO_DATA.system.name));
   assert.ok(!home.text.includes("{HOST}") && !(await visitor.get(`${where}history`)).text.includes("{HOST}")); // the host's name is put in
-  for (const page of ["history", "settings", "change"]) {
+  for (const page of ["history", "settings"]) {
     const one = await visitor.get(`${where}${page}`);
     assert.equal(one.status, 200, page);
     assert.ok(one.text.includes(DEMO_WORDS), page);
   }
   const history = await visitor.get(`${where}history`);
   assert.ok(history.text.includes("Opened pull request #102"), "the change asked and made is in the history");
-  const change = await visitor.get(`${where}change`);
-  assert.ok(change.text.includes("#102"));
-  assert.ok(!(home.text + history.text + change.text).includes('href=""')); // no link to nowhere
-  assert.ok(!/href="https:\/\/[^"]*(mila-bakes|bakery-orders)/.test(home.text + history.text + change.text)); // no link to the demo's made-up names on the real host
+  const change = await visitor.get(`${where}change`); // the page of Ask for a change is Home now: the old address leads to the box
+  assert.equal(change.status, 302);
+  assert.equal(change.headers.get("location"), `${where}#ask`);
+  assert.ok(home.text.includes("pull request #102"), "the change asked and made is on Home, in the detail of its card");
+  assert.ok(!(home.text + history.text).includes('href=""')); // no link to nowhere
+  assert.ok(!/href="https:\/\/[^"]*(mila-bakes|bakery-orders)/.test(home.text + history.text)); // no link to the demo's made-up names on the real host
   const list = await visitor.get("/systems/");
   assert.equal(list.status, 200);
   assert.equal(outbound(), 0);

@@ -306,7 +306,7 @@ test("2: a result that keeps the repository's own hook opens a pull request; one
   ]) {
     const r = await run(files, base);
     assert.equal(r.job().state, "failed", name);
-    assert.ok(r.job().said.includes(HOOK_WORDS) && r.job().said.includes("opened no pull request"), name);
+    assert.ok(r.job().said.includes(HOOK_WORDS) && r.job().said.includes("made no change"), name);
     assert.equal(r.w.host.pulls.length, 0, name);
     assert.equal(r.job().cost, 42, name);
   }
@@ -345,7 +345,7 @@ test("2: a result that holds a refused file ends the change with no pull request
     await r.alarm();
     const job = r.job();
     assert.equal(job.state, "failed", bad.path);
-    assert.ok(job.said.includes("Seam's check of the AI agent's result failed") && job.said.includes("opened no pull request"), job.said);
+    assert.ok(job.said.includes("Seam's check of the AI agent's result failed") && job.said.includes("made no change"), job.said);
     assert.equal(r.w.host.pulls.length, 0);
     assert.deepEqual(Object.keys(r.w.host.repo("ada/shop").branches), []);
     assert.equal(job.cost, 42); // what the provider charged stays counted

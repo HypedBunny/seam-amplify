@@ -52,42 +52,31 @@
     toast.addEventListener("focusout", arm);
     arm();
   }
-  // The page shell. On a phone its left column is a drawer: the menu button opens it (without this
-  // script, the link to #sh-side does, by itself). The menus of the top bar close when one clicks away
-  // or presses Esc, and Esc closes the drawer; the page behind the open drawer is inert.
+  // The page shell. The menus of the top bar (the system selector and the account) close when one clicks away or presses Esc.
   var shell = document.getElementById("sh");
   if (shell) {
-    var burger = document.getElementById("sh-burger");
-    var side = document.getElementById("sh-side");
-    var column = shell.querySelector(".sh-col");
-    var setMenu = function (open) {
-      shell.classList.toggle("is-open", open);
-      if (burger) { burger.setAttribute("aria-expanded", open ? "true" : "false"); }
-      if (column) { column.inert = open; }
-    };
-    if (window.location.hash === "#sh-side" && window.history.replaceState) { window.history.replaceState(null, "", window.location.pathname + window.location.search); }
-    if (burger) { burger.setAttribute("aria-expanded", "false"); }
     document.addEventListener("click", function (event) {
-      var hit = event.target.closest("#sh-burger, .sh-closer, .sh-scrim");
-      if (hit) {
-        event.preventDefault();
-        var open = hit.id === "sh-burger" && !shell.classList.contains("is-open");
-        setMenu(open);
-        var focus = open ? side.querySelector(".sh-closer") : burger;
-        if (focus) { focus.focus(); }
-        return;
-      }
       var menus = shell.querySelectorAll(".sh-pop[open]");
       for (var m = 0; m < menus.length; m++) { if (!menus[m].contains(event.target)) { menus[m].removeAttribute("open"); } }
     });
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape") { return; }
       var menus = shell.querySelectorAll(".sh-pop[open]");
-      var closed = menus.length > 0 || shell.classList.contains("is-open");
       for (var m = 0; m < menus.length; m++) { menus[m].removeAttribute("open"); menus[m].querySelector("summary").focus(); }
-      if (shell.classList.contains("is-open")) { setMenu(false); if (burger) { burger.focus(); } }
-      if (closed) { event.stopImmediatePropagation(); } // the tour's Esc (below) skips the tour: not when this closed a menu
+      if (menus.length > 0) { event.stopImmediatePropagation(); } // the tour's Esc (below) skips the tour: not when this closed a menu
     });
+  }
+  // The box of "Ask Seam": its agreement and count show while the box has focus or words (or the agreement is ticked). Without this script they always show.
+  var ask = document.getElementById("ask");
+  if (ask && ask.tagName === "FORM") {
+    var field = ask.querySelector("input[type=text]");
+    var agree = ask.querySelector("input[type=checkbox]");
+    var sync = function () { ask.classList.toggle("is-open", ask.contains(document.activeElement) || field.value !== "" || agree.checked); };
+    ask.classList.add("has-js");
+    ask.addEventListener("focusin", sync);
+    ask.addEventListener("focusout", function () { window.setTimeout(sync, 0); });
+    ask.addEventListener("input", sync);
+    sync();
   }
   // The first-time tour (SEAM-ONBOARD-1). The page holds its steps; the first from the stored one whose
   // element is on this page shows, with a ring on that element and the focus on the step. Back, Next
@@ -122,7 +111,8 @@
     var step = here[shown];
     step.el.hidden = false;
     tour.hidden = false;
-    body.classList.add("sx-has-tour"); // the page keeps room to scroll past the card (seam.css, on a phone)
+    body.classList.add("sx-has-tour"); // the page keeps room to scroll past the card, and a toast sits above it (seam.css, on a phone)
+    body.style.setProperty("--sx-tour-h", tour.offsetHeight + "px");
     tour.setAttribute("aria-labelledby", "tour-" + step.n);
     for (var r = 0; r < step.rings.length; r++) { step.rings[r].classList.add("sx-tour-ring"); }
     step.rings[0].scrollIntoView({ block: "start" }); // its top in view, above the card, however tall it is

@@ -37,11 +37,14 @@ async function scanned({ requirements = REQUIREMENTS, more = {} } = {}) {
 
 const job = (w) => w.p.storage.all("SELECT * FROM job ORDER BY id");
 
+// A card of a fix to start, by a package that its detail names.
+const fixFormFor = (page, name) => page.split('<section class="fx-card').some((card) => card.includes(name) && card.includes('name="fix"'));
+
 test("Fix this on the django entry opens one pull request that changes only its line, on a branch of Seam's own, with a token of one repository that may write contents and pull requests", async () => {
   const { w, system, lead, press, home } = await scanned();
   const page = await home();
-  assert.ok(page.includes("Move django to a new major version")); // django: 2.2.0 to 5.2.17
-  assert.ok(page.includes(">Prepare fix</button>")); // pyyaml 5.1 to 5.4, the same major version
+  assert.ok(page.includes("This is a big move, so a person must test it.")); // django: 2.2.0 to 5.2.17
+  assert.ok(page.includes(">Let Seam do it</button>")); // pyyaml 5.1 to 5.4, the same major version
   assert.ok(page.includes("Its line 2.2 no longer gets security fixes."));
   const before = w.host.calls.length;
   const answer = await press("django");
@@ -74,8 +77,8 @@ test("Fix this on the django entry opens one pull request that changes only its 
   const [row] = job(w);
   assert.deepEqual([row.kind, row.state, row.target, row.pr_number, row.pr_url, row.branch], ["pin", "done", "PyPI:django:2.2.0:5.2.17", pull.number, REPOSITORY_APP.pullPage("ada/shop", pull.number), pull.head]);
   const after = await home();
-  assert.ok(after.includes(`Opened pull request #${pull.number} on`));
-  assert.ok(after.includes(`<a href="${REPOSITORY_APP.pullPage("ada/shop", pull.number)}" rel="noopener noreferrer">Pull request ${pull.number} on`)); // behind Details on the card
+  assert.ok(after.includes("Can it put the fix live?")); // the fix is ready, and Seam asks
+  assert.ok(after.includes(`<a href="${REPOSITORY_APP.pullPage("ada/shop", pull.number)}" rel="noopener noreferrer">pull request #${pull.number} on`)); // behind "What exactly changes?", under "For your developer"
 });
 
 test("pressed twice, or twice at once: one pull request, and the second press says Seam is on it already", async () => {
@@ -118,7 +121,7 @@ test("what Seam cannot fix is said in words, with no pull request and no branch 
   // pull requests refused for the installation: the branch is deleted again
   repo.pullsOff = true;
   await press("django");
-  assert.ok((await home()).includes("Seam may not open pull requests in this repository: on"));
+  assert.ok((await home()).includes("Seam may not make changes in this system: on"));
   assert.deepEqual(Object.keys(repo.branches), []);
   repo.pullsOff = false;
   // the host down
@@ -151,13 +154,13 @@ test("no button where Seam cannot pick a safe version or cannot change the file;
   await press("django"); // sent anyway: refused before any call
   assert.equal(job(w).length, 0);
   // lock files on a Seam with no jobs repository (slice 2, task 2.4): words, never a dead button
-  assert.ok(!page.includes("Prepare fix: Update lodash") && !page.includes("Prepare fix: Update minimist")); // no jobs repository: a lock file has no button
+  assert.ok(!fixFormFor(page, "lodash") && !fixFormFor(page, "minimist")); // no jobs repository: a lock file has no button
   assert.ok(!page.includes("comes next"));
   assert.ok(!page.includes("Fix this · coming"));
   // a reviewer
   w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, (SELECT id FROM person WHERE login = 'ben'), 'reviewer', '', 1)", system.id);
   const minted = w.host.minted.length;
-  assert.ok(!(await home(w.reviewer)).includes(">Prepare fix"));
+  assert.ok(!(await home(w.reviewer)).includes(">Let Seam do it<") && !(await home(w.reviewer)).includes('name="fix"'));
   assert.ok(!String((await press("requests", w.reviewer)).headers.get("location")).startsWith(`/systems/${system.id}/`)); // not the owner's way back, with or without its anchor
   assert.equal(w.host.minted.length, minted);
 });

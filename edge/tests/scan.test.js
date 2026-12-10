@@ -317,7 +317,7 @@ test("F4: a call of the alerts step with no answer is tried again; the page goes
   assert.equal(done.state, "done");
   assert.equal(done.error, "");
   const looked = (await w.ada.get(`/systems/${system.id}/`)).text;
-  assert.ok(looked.includes("Looked") && looked.includes("dependency alerts are off") && looked.includes("secret scanning is off") && !looked.includes("did not work"));
+  assert.ok(looked.includes("Seam checked your software") && looked.includes("dependency alerts are off") && looked.includes("secret scanning is off") && !looked.includes("did not work"));
 });
 
 test("what is kept is the findings: no code, no lock file, no SBOM and no token in any row once a scan ends", async () => {
@@ -343,16 +343,16 @@ test("the system's home leads with the scan: worst first, each with what to do, 
   assert.ok(looking.includes("Looking now") && looking.includes("Asking"));
   await runScans(w);
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
-  assert.ok(page.includes("<h1>1 thing needs you.</h1>")); // the one package, with its two problems: its card needs a person (no fix of lock files here)
-  // the two problems of the one package are one card: the worst leads; the highest of their fixes is the move, each problem is behind Details
-  assert.ok(page.includes('lodash <span class="sx-ver">4.17.11</span> has 2 known problems'));
-  assert.ok(page.includes('Move lodash to <span class="sx-ver">4.17.19</span> or later'));
-  assert.ok(page.includes("The 2 problems"));
+  assert.ok(page.includes("<h1>Nothing is waiting for your yes. Seam can fix 1 thing.</h1>")); // the one package, with its two problems: its card needs a person (no fix of lock files here)
+  // the two problems of the one package are one card: the worst leads; the highest of their fixes is the move; each problem and the versions are in the detail
+  assert.ok(page.includes('<h3 class="fx-t" id="s-finding-') && /2 (urgent )?security gaps/.test(page));
+  assert.ok(page.includes('<dt>Part</dt><dd>lodash <span class="sx-ver">4.17.11</span></dd><dt>Move to</dt><dd><span class="sx-ver">4.17.19</span></dd>'));
+  assert.ok(page.includes("The 2 known problems"));
+  assert.ok(!/<h3[^>]*>[^<]*4\.17/.test(page), "no version on the face of a card");
   assert.ok(page.indexOf("Critical</span>") < page.indexOf("High</span>"));
   assert.ok(page.includes("From the open advisory database (OSV)"));
-  assert.ok(page.includes("Looked today at ") && page.includes("Looks next") && page.includes("and every day after"));
+  assert.match(page, /Seam checked your software today at \d\d:\d\d\. It checks again tomorrow\./);
   assert.ok(page.includes("What Seam checked") && page.includes("nobody is watching for passwords and keys"));
-  assert.ok(!page.includes("<span class=\"sx-tag\">New</span>")); // nothing is new at the first look
   // Look again now: the owner only, and the look starts at once
   const reviewerAsked = await w.reviewer.post(`/systems/${system.id}/look-again`, {});
   assert.notEqual(reviewerAsked.status, 302);
@@ -361,8 +361,7 @@ test("the system's home leads with the scan: worst first, each with what to do, 
   w.host.repo("ada/shop").sbom = ["wait", sbom([["npm", "lodash", "4.17.11"], ["composer", "symfony/http-kernel", "4.4.0"]])];
   await runScans(w);
   const again = (await w.ada.get(`/systems/${system.id}/`)).text;
-  assert.ok(again.includes("<span class=\"sx-tag\">New</span>"));
-  const cardsOnly = again.slice(again.indexOf('<div id="problems">'));
+  const cardsOnly = again.slice(again.indexOf('id="suggests"'));
   assert.ok(cardsOnly.indexOf("lodash <span") < cardsOnly.indexOf("http-kernel")); // POLISH-1: the critical first, though the other one is new
 });
 

@@ -45,8 +45,9 @@ export const ROUTES = [
   route("file-critical", "systems/<int:system>/findings/critical/issues", views.fileCritical),
   route("fix-package", "systems/<int:system>/findings/<int:finding>/fix", views.fixPackage),
   route("fix-group", "systems/<int:system>/fixes", fixes.fixGroup), // SEAM-FIXES-2: approve a recommended fix
-  route("approve-pull", "systems/<int:system>/jobs/<int:job>/approve", fixes.approvePull), // the screen of Approve and merge
-  route("merge-pull", "systems/<int:system>/jobs/<int:job>/merge", fixes.mergePull), // SEAM-FIXES-2: Approve and merge
+  route("approve-pull", "systems/<int:system>/jobs/<int:job>/approve", fixes.approvePull), // the old screen of approval: it leads to the card on the home
+  route("merge-pull", "systems/<int:system>/jobs/<int:job>/merge", fixes.mergePull), // SEAM-FIXES-2: "Yes, put it live"
+  route("later-pull", "systems/<int:system>/jobs/<int:job>/later", fixes.laterPull), // "Not now" and "Look at it now"
   route("explain-finding", "systems/<int:system>/findings/<int:finding>/explain", views.explainFinding),
   route("ask-change", "systems/<int:system>/change", views.askChange),
   route("prepare-change", "systems/<int:system>/findings/<int:finding>/prepare", views.prepareChange),
@@ -94,7 +95,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {

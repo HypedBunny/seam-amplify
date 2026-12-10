@@ -432,12 +432,12 @@ async function resolveMerges(ctx, token, repository, jobs) {
       const pull = await getJson(ctx, token, `${pulls}/${job.pr_number}`);
       if (pull?.merged === true) {
         const commits = await getJson(ctx, token, `${pulls}/${job.pr_number}/commits?per_page=100`);
-        // `outside` and `at` are what merge.js records when a person presses Approve and merge on a pull request that was merged on the host already (MERGED_OUTSIDE): the page then stops offering the button, and "Last merge on" has its day
+        // `outside` and `at` are what merge.js records when a person presses Yes, put it live on a pull request that was merged on the host already (MERGED_OUTSIDE): the page then stops offering the button, and "Last merge on" has its day
         merged = { by: "", at: Date.parse(pull.merged_at) || ctx.now, sha: typeof pull.merge_commit_sha === "string" ? pull.merge_commit_sha : "", outside: true, shas: [pull.merge_commit_sha, pull.head?.sha, ...(Array.isArray(commits) ? commits.map((one) => one?.sha) : [])].filter((sha) => typeof sha === "string" && SHA.test(sha)) };
       } else if (pull?.state === "closed") merged = false;
       if (merged !== undefined) updates.push({ id: job.id, detail: JSON.stringify({ ...detail, merged }) });
     }
-    for (const sha of merged ? (merged.shas ?? [merged.sha]) : []) if (typeof sha === "string" && sha !== "") shas.add(sha); // a press of Approve and merge records one sha, the watch records a list
+    for (const sha of merged ? (merged.shas ?? [merged.sha]) : []) if (typeof sha === "string" && sha !== "") shas.add(sha); // a press of Yes, put it live records one sha, the watch records a list
   }
   return { shas, updates };
 }
@@ -636,7 +636,7 @@ async function carryGraph(ctx, system, repo, row, job, { rule = mayPush } = {}) 
   if (plan.skip) return keep(plan.skip === "same" ? { done: true } : { skip: plan.skip });
   const writer = await hostAsk(ctx, await jobToken(ctx, { installation: system.installation_id, repository: repo.repository, permissions: REPOSITORY_APP.lock })); // the one write: contents, on the pull request's own branch
   const written = await away(ctx, () => writer(REPOSITORY_APP.contents(repo.repository, GRAPH_FILE), { method: "PUT", body: JSON.stringify({ message: "Seam: update Seam's graph of this repository", content: ENCODE(plan.text), branch: job.branch, ...(plan.there ? { sha: plan.there.sha } : {}) }) }));
-  // Seam's own commit moves the head that Approve and merge checks (merge.js). Record it, but only when the branch was still at the
+  // Seam's own commit moves the head that Yes, put it live checks (merge.js). Record it, but only when the branch was still at the
   // recorded head: a commit of someone else before it keeps the old head, so the merge still refuses.
   const moved = written?.commit?.sha;
   keep({ done: true }, detail.head && plan.head === detail.head && typeof moved === "string" && SHA.test(moved) ? { head: moved } : {});

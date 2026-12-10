@@ -6,7 +6,8 @@
 // after Seam stopped asking is the same press as a correction, with no words.
 
 import { isDemo } from "./demo.js";
-import { SERVICE_KINDS, serviceKind } from "./link.js";
+import { homeOf } from "./fixes.js";
+import { SERVICE_KINDS, SERVICES, serviceKind, serviceWords } from "./link.js";
 import { CORRECTION_MOST, FAILED, graphsOf, claimModel, contactOf, metaOf, OFF, performModel } from "./understand.js";
 import { note, OWNER, systemRepositories } from "./model.js";
 import * as pages from "./pages-model.js";
@@ -15,6 +16,7 @@ import { learnOn } from "./repos.js";
 import { MEMBERS, OWNER_ONLY } from "./roles.js";
 import { outsideOf, staleGraphs, sync, updating } from "./update.js";
 import { notAllowed, notFound, redirect } from "./web.js";
+import { appContext } from "./views.js"; // views.js imports this file: used at call time only
 
 const SAID = "model_said";
 const methods = (allowed, run) => (req) => (allowed.includes(req.method) ? run(req) : notAllowed(allowed));
@@ -25,7 +27,7 @@ const say = (req, words, kind = "info") => {
   req.session.set(SAID_KIND, kind);
 };
 
-const STEP_WORDS = { fetch: "Fetching the code.", layers: "Drawing the map.", condense: "Making the map short.", done: "Read." };
+const STEP_WORDS = { fetch: "Fetching the code.", layers: "Drawing the picture.", condense: "Making the picture short.", done: "Read." };
 
 // What the page says of one repository's graph, in a founder's words.
 function stageOf(row) {
@@ -72,6 +74,20 @@ function connectsOf(loaded, said) {
   return SERVICE_KINDS.map(([kind, label]) => ({ kind, label, items: [...found.values()].filter((one) => one.kind === kind).sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1)) })).filter((one) => one.items.length > 0);
 }
 
+// The tools that an open item of Home is about, as name -> number of items. The bridge from a building block to a tool is the table of
+// graph.js (the SDK's name to the service's name); an item whose building block is in no row touches no tool.
+function touched(req, system) {
+  const home = homeOf(appContext(req, system));
+  const count = new Map();
+  for (const { card } of [...home.asks, ...home.working, ...home.suggests]) {
+    if (!card) continue;
+    const blocks = card.entries.map((entry) => (entry.single ? entry.package : entry)?.name).filter(Boolean);
+    const names = new Set(blocks.flatMap((name) => SERVICES.filter(([pattern]) => pattern.test(name)).map(([, service]) => serviceKind(service).name)));
+    for (const name of names) count.set(name, (count.get(name) ?? 0) + 1);
+  }
+  return count;
+}
+
 export function modelContext(req, system) {
   const { storage } = req;
   const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
@@ -98,6 +114,8 @@ export function modelContext(req, system) {
     return { ...one, words: `${one.from.repo} ${KIND_WORDS[one.kind] ?? "is linked to"} ${one.to.repo}`, fromPart, toPart, fromName: nameOf(fromPart), toName: nameOf(toPart) };
   });
   const connects = connectsOf(loaded, said);
+  const open = connects.length > 0 ? touched(req, system) : new Map();
+  const tools = connects.flatMap((group) => group.items.map((one) => ({ ...one, ...serviceWords(one), open: open.get(one.name) ?? 0 })));
   const person = row?.confirmed_by ? storage.one("SELECT login FROM person WHERE id = ?", row.confirmed_by) : null;
   return {
     place: "model",
@@ -106,6 +124,8 @@ export function modelContext(req, system) {
     repos: repos.map(({ graph, ...rest }) => rest),
     links,
     connects,
+    tools,
+    homeHref: isDemo(req.person) ? "/demo" : `/systems/${system.id}/`,
     shared: meta.settings ?? [],
     questions: [...JSON.parse(row?.questions || "[]").map((text) => ({ text, from: "Amazon Nova" })), ...(meta.questions ?? []).map((one) => ({ text: one.text, from: "Seam" }))],
     flows: JSON.parse(row?.flows || "[]"),
@@ -139,11 +159,11 @@ export const modelConfirm = {
     const { storage, system } = req;
     const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
     if (row === null || row.state !== "ready") {
-      say(req, "There is no map to confirm now. Look at the page again.", "error");
+      say(req, "There is no picture to confirm now. Look at the page again.", "error");
       return redirect(back(system));
     }
     storage.run("UPDATE system_model SET state = 'confirmed', confirmed = ?, confirmed_by = ?, model = ? WHERE id = ? AND state = 'ready'", req.now, req.person.id, JSON.stringify({ ...metaOf(row), changes: [] }), row.id); // the changes of an update are checked now
-    note(storage, system.id, req.person.login, "Confirmed the map of this system.", req.now);
+    note(storage, system.id, req.person.login, "Confirmed the picture of this system.", req.now);
     return redirect(back(system));
   }),
 };
@@ -170,7 +190,7 @@ export const modelSave = {
     if (!learnOn(req)) return notFound();
     const stale = staleGraphs(req.storage, req.system);
     for (const one of stale) req.storage.run("UPDATE repo_graph SET saved = ? WHERE id = ?", JSON.stringify({ ...one.saved, want: true }), one.row.id);
-    say(req, stale.length === 0 ? "The repositories hold the map as it is." : "Seam will open the pull request within minutes. It shows in History, and on the host.");
+    say(req, stale.length === 0 ? "Your repository holds the picture as it is." : "Seam will save the picture to your repository within minutes. It shows in the full log.");
     return redirect(back(req.system));
   }),
 };
@@ -185,7 +205,7 @@ export const modelCorrect = {
     const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
     const learn = req.settings.learnModel;
     if (row === null) {
-      say(req, "Seam has not linked the repositories of this system yet.", "error");
+      say(req, "Seam has not put the parts of this system together yet.", "error");
       return redirect(back(system));
     }
     if (!learn || typeof req.converseLearn !== "function") {
@@ -199,7 +219,7 @@ export const modelCorrect = {
       return redirect(back(system));
     }
     if (retry && words !== "") {
-      say(req, "Seam has no map of this system yet, so there is nothing to correct. Press Try again.", "error");
+      say(req, "Seam has no picture of this system yet, so there is nothing to correct. Press Try again.", "error");
       return redirect(back(system));
     }
     const claimed = claimModel(storage, learn, system.id, req.now, contactOf(storage));
@@ -211,8 +231,8 @@ export const modelCorrect = {
     const ctx = { storage, now: req.now, converse: req.converseLearn };
     req.afterwards = async () => {
       const worked = await performModel(ctx, learn, system.id, claimed, words);
-      if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the map of this system again." : "Corrected the map of this system, and Amazon Nova drew it again.", req.now);
-      session.set(SAID, worked ? (retry ? "Seam has a map of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new map.") : `${FAILED} The map is as it was.`);
+      if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the picture of this system again." : "Corrected the picture of this system, and Amazon Nova drew it again.", req.now);
+      session.set(SAID, worked ? (retry ? "Seam has a picture of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new picture.") : `${FAILED} The picture is as it was.`);
       session.set(SAID_KIND, worked ? "info" : "error");
       return redirect(back(system));
     };

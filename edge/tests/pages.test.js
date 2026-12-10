@@ -88,11 +88,12 @@ async function looked({ ai = false } = {}) {
   await connect(w);
   const system = w.p.storage.one("SELECT * FROM system WHERE via = 'app'");
   const home = async () => (await w.ada.get(`/systems/${system.id}/`)).text;
+  const settings = async () => (await w.ada.get(`/systems/${system.id}/settings`)).text; // Limits and cost
   const looking = await home();
   await runScans(w);
   const lead = (name) => w.p.storage.one("SELECT id FROM finding WHERE system_id = ? AND key LIKE ? ORDER BY rank DESC, id LIMIT 1", system.id, `vuln:%:${name}:%`).id;
   const count = w.p.storage.one("SELECT count(*) AS n, sum(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) AS c FROM finding WHERE system_id = ? AND gone IS NULL", system.id);
-  return { w, system, home, looking, empty: empty.text, lead, count };
+  return { w, system, home, settings, looking, empty: empty.text, lead, count };
 }
 
 test("the checks of the access rule each catch a page made to break them", () => {
@@ -122,7 +123,7 @@ test("controls are at least 44 px high on a phone, and every text and status col
 test("every page a founder reaches has one h1, ordered headings, a label for each control and a name of its own for each action button", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
-  const pages = { empty: r.empty, looking: r.looking, home: await r.home(), list: (await w.ada.get("/systems/")).text, change: (await w.ada.get(`/systems/${system.id}/change`)).text };
+  const pages = { empty: r.empty, looking: r.looking, home: await r.home(), list: (await w.ada.get("/systems/")).text };
   pages.fixed = (await w.ada.get((await w.ada.post(`/systems/${system.id}/findings/${r.lead("pyyaml")}/fix`, {})).headers.get("location"))).text;
   for (const path of ["/systems/add", `/systems/${system.id}/settings`, `/systems/${system.id}/history`, "/operator/repository-app", "/operator/legal", "/operator/people", "/how-seam-works"]) pages[path] = (await w.ada.get(path)).text;
   for (const path of ["/", "/terms", "/privacy"]) pages[`out ${path}`] = (await w.nobody.get(path)).text;
@@ -132,39 +133,44 @@ test("every page a founder reaches has one h1, ordered headings, a label for eac
     assert.deepEqual(labelProblems(html), [], name);
     assert.deepEqual(nameProblems(html), [], name);
   }
-  assert.ok(pages.change.includes('<textarea id="change-request"'), "the change box is on the change page");
-  assert.ok(pages.list.includes('id="sx-tour"') && pages.home.includes('id="sx-tour"'), "SEAM-ONBOARD-1: the tour's card is on the pages checked"); // with the AI key: its form is checked too
+  assert.ok(pages.home.includes('<label for="ask-text" class="sx-vh">') && pages.home.includes('<input id="ask-text"'), "the box of Ask Seam is on Home, with its label");
+  assert.ok(pages.home.includes('id="sx-tour"'), "SEAM-ONBOARD-1: the tour's card is on the pages checked"); // with the AI key: its form is checked too
 });
 
 test("Your systems says how many systems need you, with one row for each: a status word, one line and the way in", async () => {
-  const { w, system } = await looked();
+  const { w, system, lead } = await looked();
+  // Seam can fix things, and nothing waits for a yes: the row says so, and the system still needs the person
+  const calm = unescape((await w.ada.get("/systems/")).text);
+  assert.ok(calm.includes("<h1>1 of 1 system needs you.</h1>") && /Seam can fix \d+ things\./.test(calm));
+  // a fix that is ready waits for a yes
+  await w.ada.post(`/systems/${system.id}/findings/${lead("pyyaml")}/fix`, {});
   const page = unescape((await w.ada.get("/systems/")).text);
   assert.ok(page.includes("<h1>1 of 1 system needs you.</h1>"));
-  const row = page.slice(page.indexOf('<li class="ls-row">'), page.indexOf("</li>", page.indexOf('<li class="ls-row">')));
-  assert.ok(row.includes("Needs you") && row.includes(`href="/systems/${system.id}/"`) && row.includes(">Open</a>"), row);
-  assert.match(row, /\d+ things? needs? you\.|Approve a fix\.|Prepare a fix\./);
+  const row = page.slice(page.indexOf('<section class="fx-card is-ask"'), page.indexOf("</section>", page.indexOf('<section class="fx-card is-ask"')));
+  assert.ok(row.includes(`href="/systems/${system.id}/"`) && row.includes(">Open</a>"), row);
+  assert.match(row, /1 thing is waiting for your yes\./);
   assert.ok(!row.includes("Fine"));
   assert.ok(page.includes("Add a system</a>")); // one quiet link
-  assert.ok(!page.includes("cost you nothing") && !page.includes("The quick check is free.")); // the cost is in Details of Ask for a change, not here
-  assert.ok(page.includes('<main class="sx-body ls">'));
-  // a system with nothing open is "Fine"
+  assert.ok(!page.includes("cost you nothing") && !page.includes("The quick check is free.")); // the cost is under Limits and cost on Settings, not here
+  assert.ok(page.includes('<main class="sx-body fx">'));
+  // a system with nothing open is "All good"
   w.p.storage.run("UPDATE finding SET gone = 1 WHERE system_id = ?", system.id);
-  const calm = unescape((await w.ada.get("/systems/")).text);
-  assert.ok(calm.includes("<h1>0 of 1 system needs you.</h1>") && calm.includes("Fine") && calm.includes("Nothing for you to do."));
+  const none = unescape((await w.ada.get("/systems/")).text);
+  assert.ok(none.includes("<h1>All good. Nothing needs you.</h1>") && none.includes('<p class="fx-s">All good.</p>'));
 });
 
 test("the first run reads as three steps with the current one marked, and one primary button", async () => {
   const { empty, looking } = await looked();
   assert.ok(empty.includes('aria-label="Your first steps"'));
-  assert.match(empty, /<li class="is-now" aria-current="step"><span class="sx-st-dot">2<\/span><span class="sx-st-name">Pick your repositories<\/span><span class="sx-st-sub">Now<\/span>/);
+  assert.match(empty, /<li class="did">Sign in<\/li><li class="now" aria-current="step">Pick your repositories<\/li><li class="">Seam looks and learns<\/li>/);
   assert.equal(empty.split("sx-btn-primary").length - 1, 1);
-  assert.match(unescape(looking), /<li class="is-now" aria-current="step"><span class="sx-st-dot">3<\/span><span class="sx-st-name">Seam looks and learns<\/span>/);
+  assert.match(unescape(looking), /<li class="did">Pick your repositories<\/li><li class="now" aria-current="step">Seam looks and learns<\/li>/);
 });
 
 test("with Seam's application kept, the landing page and the operator page say what the application does; without it, the landing page reads as before", async () => {
   const w = await setUp();
   const before = unescape((await w.nobody.get("/")).text);
-  assert.ok(before.includes("Free, read-only, about ten minutes."));
+  assert.ok(before.includes("About ten minutes.") && !/free|read-only/i.test(before.replace(/<head>[\s\S]*<\/head>/, "")), "no word of free or read-only, with the application or without it");
   await makeApp(w);
   const after = unescape((await w.nobody.get("/")).text);
   assert.ok(!after.includes("never gets your code"));
@@ -175,30 +181,31 @@ test("with Seam's application kept, the landing page and the operator page say w
   assert.ok(operator.includes("files what it finds as issues, and opens pull requests that fix it, when they ask."));
 });
 
-test("the system's page leads with what needs you, as cards with one action each; the rest is behind Details", async () => {
+test("Home leads with one sentence, then what Seam suggests, as cards with one action each; the rest is behind what exactly", async () => {
   const r = await looked();
   const page = unescape(await r.home());
-  assert.match(page, /<h1>\d+ things? needs? you\.<\/h1><p class="ls-sub">/);
-  assert.ok(page.includes('id="problems"'));
-  assert.ok(page.includes('<h2 id="card-0">'));
-  assert.ok(page.includes('aria-label="Prepare fix: Update 2 parts to close 2 problems (requirements.txt)"')); // the group of the pins of requirements.txt
-  assert.ok(page.includes("Move django to a new major version"));
-  const first = page.indexOf(">Prepare fix</button>");
+  assert.match(page, /<h1>Nothing is waiting for your yes\. Seam can fix \d+ things\.<\/h1>/);
+  assert.match(page, /<p>Seam checked your software today at \d\d:\d\d\. It checks again (today|tomorrow)\.<\/p>/);
+  assert.ok(page.includes('id="suggests"') && !page.includes('id="problems"'));
+  assert.ok(page.includes('<h3 class="fx-t"'));
+  assert.ok(page.includes('aria-label="Let Seam do it: 2 urgent security gaps"')); // the group of the pins of requirements.txt
+  assert.ok(page.includes("<td>django</td>") && page.includes("This is a big move, so a person must test it."));
+  const first = page.indexOf(">Let Seam do it</button>");
   const fileAll = page.indexOf(">File every critical problem as an issue");
-  assert.ok(first > 0 && fileAll > first); // the decision is on the card; the mass filing is behind Details, at the foot
+  assert.ok(first > 0 && fileAll > first); // the decision is on the card; the mass filing is behind a disclosure, at the foot
   const said = `can be read by everyone who can read this repository's issues on ${HOST}.`;
   assert.ok(page.indexOf(said) > fileAll, "said beside the button of the mass filing");
-  assert.ok(!page.includes("opens a pull request for a person to review") && !page.includes("never merges")); // the promise is on the screen of Approve and merge
-  const card = page.slice(page.indexOf('<section class="ls-card"'), page.indexOf("</section>"));
-  assert.ok(card.includes('<details class="ls-more">') && card.includes('<div class="ls-acts">') && card.indexOf('<div class="ls-acts">') < card.indexOf("<details"), "the action, then Details");
-  assert.ok(page.includes(`id="entry-${r.lead("pyyaml")}"`)); // each problem, one by one, behind Details
-  assert.ok(page.includes('<main class="sx-body ls">'));
+  assert.ok(!page.includes("opens a pull request for a person to review") && !page.includes("never merges"));
+  const card = page.slice(page.indexOf('<section class="fx-card"'), page.indexOf("</section>"));
+  assert.ok(card.includes('<details class="fx-more">') && card.includes('<div class="fx-act">') && card.indexOf('<div class="fx-act">') < card.indexOf("<details"), "the action, then the detail");
+  assert.ok(page.includes(`id="entry-${r.lead("pyyaml")}"`)); // each problem, one by one, in the detail
+  assert.ok(page.includes('<main class="sx-body fx">'));
   assert.ok(!page.includes("data-refresh"), "a page with nothing running does not reload");
   // a calm system: nothing is open
   r.w.p.storage.run("UPDATE finding SET gone = 1 WHERE system_id = ?", r.system.id);
-  assert.ok(unescape(await r.home()).includes("<h1>No known problem.</h1>"));
+  assert.ok(unescape(await r.home()).includes("<h1>All good. Nothing needs you.</h1>"));
   r.w.p.storage.run("UPDATE finding SET gone = NULL WHERE system_id = ?", r.system.id);
-  // a look that could not finish is not just "Looked"
+  // a look that could not finish is not just "checked"
   r.w.p.storage.run("UPDATE scan SET error = 'Seam could not finish this look (made up).' WHERE system_id = ?", r.system.id);
   assert.ok((await r.home()).includes("Look not finished</span>"));
 });
@@ -212,120 +219,121 @@ test("after a press the page opens at what was pressed, with the note there; a r
   // the card that holds a problem: from its opening tag to its end
   const cardOf = (page, name) => {
     const at = page.indexOf(`id="entry-${r.lead(name)}"`);
-    return page.slice(page.lastIndexOf('<section class="ls-card"', at), page.indexOf("</section>", at));
+    return page.slice(page.lastIndexOf('<section class="fx-card', at), page.indexOf("</section>", at));
   };
   const page = (await w.ada.get(fixed.headers.get("location"))).text;
   // the note is one toast above the page (not a line in the card): calm, it names the card, and the card is where the page opens
   const toast = page.slice(page.indexOf('<div class="sx-toasts">'), page.indexOf("</button>", page.indexOf('<div class="sx-toasts">')));
-  assert.ok(toast.includes('role="status"') && toast.includes("Opened pull request #") && toast.includes(`href="#entry-${r.lead("pyyaml")}"`), toast);
-  assert.ok(!cardOf(page, "pyyaml").includes("Opened pull request #"), "the card does not repeat it");
+  assert.ok(toast.includes('role="status"') && toast.includes("Ready for you: change #") && toast.includes(`href="#entry-${r.lead("pyyaml")}"`), toast);
+  assert.ok(!cardOf(page, "pyyaml").includes("Ready for you: change #"), "the card does not repeat it");
   const issued = await w.ada.post(`/systems/${system.id}/findings/${r.lead("requests")}/issue`, {});
   assert.equal(issued.headers.get("location"), `/systems/${system.id}/#entry-${r.lead("requests")}`);
   const filed = toastOf((await w.ada.get(issued.headers.get("location"))).text);
   assert.match(filed, /^<div id="sx-toast" class="sx-toast" role="status" data-seconds="10"><p>Filed as issue #\d+ on /, filed); // a filing is a calm toast
-  assert.equal((await w.ada.post(`/systems/${system.id}/findings/critical/issues`, {})).headers.get("location"), `/systems/${system.id}/#problems`);
+  assert.equal((await w.ada.post(`/systems/${system.id}/findings/critical/issues`, {})).headers.get("location"), `/systems/${system.id}/#suggests`);
   // a fix running, then failed
   const at = w.p.state.now;
   w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step) VALUES (?, 'pin', 'PyPI:requests:2.19.0:2.20.0', 1, ?, 'running', 'started')", system.id, at);
   const running = unescape(await r.home());
   assert.ok(running.includes('data-refresh="60"'));
-  assert.ok(running.includes("Making the fix</span>") && running.includes("Seam is making this fix now. It usually takes one to five minutes."));
+  assert.ok(running.includes("Seam is working on") && running.includes("Step 1 of 2: making the change. Nothing for you to do.")); // the fix is under "Seam is working on"
   w.p.storage.run("UPDATE job SET state = 'failed', said = 'So this move needs a person.' WHERE target LIKE 'PyPI:requests:%'");
   const failed = await r.home();
   assert.ok(!failed.includes("data-refresh"));
-  assert.match(failed, /Not done<\/span> So this move needs a person\./);
+  assert.match(failed, /Not done: So this move needs a person\./);
   // POLISH-1: a refusal takes the button away (it would give the same answer); the reason stays on the card; Seam's next look gives the button back
-  assert.ok(cardOf(failed, "requests").includes(">Prepare fix</button>"), "a failure that a new press can mend keeps the button");
+  assert.ok(cardOf(failed, "requests").includes(">Try again</button>"), "a failure that a new press can mend keeps the button");
   w.p.storage.run("UPDATE job SET step = 'refused', finished = ? WHERE target LIKE '%PyPI:requests:%'", at + 1000);
   const refused = unescape(await r.home());
-  assert.ok(!cardOf(refused, "requests").includes(">Prepare fix</button>") && cardOf(refused, "requests").includes("So this move needs a person."), cardOf(refused, "requests"));
+  assert.ok(!cardOf(refused, "requests").includes('name="fix"') && cardOf(refused, "requests").includes("So this move needs a person."), cardOf(refused, "requests"));
   w.p.storage.run("UPDATE scan SET finished = ? WHERE system_id = ?", at + 2000, system.id);
   const again = unescape(await r.home());
-  assert.ok(cardOf(again, "requests").includes(">Prepare fix</button>"));
+  assert.ok(cardOf(again, "requests").includes('name="fix"'));
   // the only fix is being made: the heading does not say "Nothing needs you" (found in the first live test)
   w.p.storage.run("DELETE FROM job WHERE system_id = ? AND target NOT LIKE '%PyPI:requests:%'", system.id);
   w.p.storage.run("DELETE FROM finding WHERE system_id = ? AND key NOT LIKE '%requests%'", system.id);
   w.p.storage.run("UPDATE job SET state = 'running', step = 'started', finished = NULL WHERE target LIKE '%PyPI:requests:%'");
   const only = unescape(await r.home());
-  assert.match(only, /<h1>Seam is preparing a fix\.<\/h1>/, only.slice(only.indexOf("<h1"), only.indexOf("<h1") + 200));
+  assert.match(only, /<h1>Nothing needs you\. Seam is working on 1 thing\.<\/h1>/, only.slice(only.indexOf("<h1"), only.indexOf("<h1") + 200));
 });
 
-test("Ask for a change is a page of its own in the system's navigation; when it is off it says whom to ask", async () => {
+test("Ask for a change is a box on Home, not a place of its own; the old address leads to the box; when changes are off the box says whom to ask", async () => {
   const r = await looked();
   const home = unescape(await r.home());
-  assert.ok(home.includes(`<a class="sh-link" href="/systems/${r.system.id}/change"><span class="sh-tile">`) && home.includes('Ask for a change</span>'));
-  assert.ok(!home.includes("<textarea"), "the form is on the change page, not on the system's page");
-  const page = unescape((await r.w.ada.get(`/systems/${r.system.id}/change`)).text);
-  assert.ok(page.includes("<h1>Ask for a change</h1>"));
-  assert.ok(page.includes(`<a class="sh-link" href="/systems/${r.system.id}/change" aria-current="page">`));
-  assert.ok(page.includes("Ask this Seam's operator to put it in."));
-  assert.ok(page.includes("No change asked yet."));
+  assert.ok(!home.includes(`href="/systems/${r.system.id}/change"`), "no place of its own in the bar");
+  assert.ok(home.includes('id="ask"') && home.includes("Ask this Seam's operator to put it in."));
+  assert.ok(!home.includes("<textarea"), "no form while changes are off");
+  const old = await r.w.ada.get(`/systems/${r.system.id}/change`);
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get("location"), `/systems/${r.system.id}/#ask`);
+  // from a card, the old address opens that card's own step
+  assert.equal((await r.w.ada.get(`/systems/${r.system.id}/change?finding=7`)).headers.get("location"), `/systems/${r.system.id}/?finding=7#finding-7`);
   // the old way has no change page
-  const old = await r.w.ada.get(`/systems/${r.w.system ?? 1}/change`).catch(() => null);
-  assert.ok(old === null || old.status >= 300);
+  const old2 = await r.w.ada.get(`/systems/${r.w.system ?? 1}/change`).catch(() => null);
+  assert.ok(old2 === null || old2.status >= 300);
 });
 
-test("the change page opens for the owner and the reviewer, as Home does; the reviewer reads it with no form and cannot press; the invited person and a stranger are refused", async () => {
+test("the box of Ask Seam is for the owner; a reviewer reads the changes as questions with no button; the invited person and a stranger are refused", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
   w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) SELECT ?, person_id, role, task, since FROM membership WHERE system_id = ? AND role IN ('reviewer', 'invited')", system.id, w.system);
-  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, pr_number, pr_url, detail) VALUES (?, 'change', 'change:a', 1, ?, 'done', 'done', 7, 21, 'https://example.com/pull/21', ?)", system.id, w.p.state.now - 3600e3, JSON.stringify({ request: "Add a SECURITY.md" }));
-  const read = await w.reviewer.get(`/systems/${system.id}/change`);
-  assert.equal(read.status, 200);
-  const page = unescape(read.text);
-  assert.ok(page.includes("Only the owner of this system can ask for a change."));
-  assert.ok(!page.includes("<textarea") && !page.includes('name="consent"') && !page.includes("sx-btn-primary"), "no form for a reviewer");
-  assert.ok(page.includes("Pull request #21 on"), "the reviewer sees the changes");
-  const home = unescape((await w.reviewer.get(`/systems/${system.id}/`)).text);
-  assert.ok(home.includes(`<a class="sh-link" href="/systems/${system.id}/change"><span class="sh-tile">`), "the link in the system's links");
-  assert.ok(!home.includes("Need something else changed")); // the way to it is the left column
+  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, pr_number, pr_url, detail, branch) VALUES (?, 'change', 'change:a', 1, ?, 'done', 'done', 7, 21, 'https://example.com/pull/21', ?, 'seam/change/1')", system.id, w.p.state.now - 3600e3, JSON.stringify({ request: "Add a SECURITY.md", head: "abc", base: "main" }));
+  const page = unescape((await w.reviewer.get(`/systems/${system.id}/`)).text);
+  const main = page.slice(page.indexOf("<main"), page.indexOf("</main>"));
+  assert.ok(main.includes("The change you asked for is ready. Can Seam put it live?") && main.includes("An owner or an admin answers this."));
+  assert.ok(!main.includes("<textarea") && !main.includes('name="consent"') && !main.includes("sx-btn-primary") && !main.includes("<button"), "no form and no button for a reviewer");
+  assert.ok(page.includes("pull request #21 on"), "the reviewer sees the change, in its detail");
+  assert.ok(unescape((await w.ada.get(`/systems/${system.id}/`)).text).includes('id="ask-text"'), "the owner has the box");
   const jobs = () => w.p.storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change'").n;
   assert.equal((await w.reviewer.post(`/systems/${system.id}/change`, { request: "Add a file", consent: "yes" })).status, 403);
   assert.equal(jobs(), 1, "a reviewer's press starts nothing");
   for (const who of [w.invited, w.stranger]) {
     const refused = await who.get(`/systems/${system.id}/change`);
-    assert.notEqual(refused.status, 200);
+    assert.notEqual(refused.status, 302);
     assert.equal(refused.status, (await who.get(`/systems/${system.id}/`)).status, "refused as Home refuses");
   }
 });
 
-test("on the change page the consent sits at its tick box and the cost at the button; a press answers there; the changes are a dated list, newest first", async () => {
+test("the box: one input, the consent in full under it with its tick box, the count, and the cost under Limits and cost on Settings; a refused press answers at the box and keeps the words", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
-  const page = unescape((await w.ada.get(`/systems/${system.id}/change`)).text);
+  const page = unescape((await w.ada.get(`/systems/${system.id}/`)).text);
   // here ada is the operator of this Seam, who may ask for 20 changes a month (model.js OPERATOR_CHANGES)
-  assert.match(page, /<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<div class="ls-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask for a change<\/button><span class="ls-counter">0 of 20 this month<\/span><\/div>/);
-  assert.ok(page.includes("The operator of this Seam pays. One change costs at most $3.00.")); // the cost is behind Details
-  assert.ok(page.includes('placeholder="For example: Add a page that lists our opening hours."'));
-  assert.equal(page.split("sx-btn-primary").length - 1, 1, "one primary action");
+  assert.match(page, /<form method="post" action="\/systems\/\d+\/change" class="fx-ask" id="ask">[^]*<input id="ask-text" type="text" name="request" maxlength="\d+" required autocomplete="off" placeholder="Need something changed\? Tell Seam in your own words…" value=""><button class="sx-btn sx-btn-primary" type="submit">Ask Seam<\/button>/);
+  assert.match(page, /<div class="fx-consent"><label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<p class="fx-count">0 of 20 this month<\/p>/);
+  assert.ok(!page.includes("The operator of this Seam pays.") && unescape(await r.settings()).includes("The operator of this Seam pays. One change costs at most $3.00."), "the cost is under Limits and cost, on Settings, not on Home");
+  assert.equal(page.split('type="submit">Ask Seam</button>').length - 1, 1, "one box");
   const sent = await w.ada.post(`/systems/${system.id}/change`, { request: "Add a SECURITY.md" }); // no tick: nothing is sent
-  assert.equal(sent.headers.get("location"), `/systems/${system.id}/change`);
-  assert.ok(unescape((await w.ada.get(sent.headers.get("location"))).text).includes("Seam sent nothing: tick the box first"));
+  assert.equal(sent.headers.get("location"), `/systems/${system.id}/#ask`);
+  const again = unescape((await w.ada.get(sent.headers.get("location"))).text);
+  assert.ok(again.includes("Seam sent nothing: tick the box first") && again.includes('value="Add a SECURITY.md"'), "the words stay in the box");
   const day = 24 * 3600e3;
-  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, pr_number, pr_url, detail) VALUES (?, 'change', 'change:a', 1, ?, 'done', 'done', 7, 21, 'https://example.com/pull/21', ?)", system.id, w.p.state.now - 2 * day, JSON.stringify({ request: "Add a SECURITY.md" }));
-  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, said) VALUES (?, 'change', 'change:b', 1, ?, 'failed', 'done', 2, ?)", system.id, w.p.state.now - day, 'The AI agent changed nothing, so there is no pull request. It said: "I did not change anything."');
-  const list = unescape((await w.ada.get(`/systems/${system.id}/change`)).text);
-  const [older, newer] = [list.indexOf(dateFormat(new Date(w.p.state.now - 2 * day), "j M")), list.indexOf(dateFormat(new Date(w.p.state.now - day), "j M"))];
-  assert.ok(newer > 0 && older > newer, "dated, newest first");
-  assert.ok(list.includes('<p class="sx-small sx-muted">The AI agent changed nothing, so there is no pull request.</p><details class="sx-detail">'), "the agent's words fold under the end");
-  assert.ok(list.includes("Pull request #21 on"));
+  const later = w.p.state.now + 1000; // after the look: a failure that is news
+  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, said, finished) VALUES (?, 'change', 'change:b', 1, ?, 'failed', 'done', 2, ?, ?)", system.id, w.p.state.now - day, 'The AI agent changed nothing, so there is nothing to put live. It said: "I did not change anything."', later);
+  w.p.storage.run("UPDATE scan SET finished = ? WHERE system_id = ?", later - 5000, system.id);
+  const list = unescape((await w.ada.get(`/systems/${system.id}/`)).text);
+  assert.ok(list.includes("Not done: The AI agent changed nothing, so there is nothing to put live."), "a change that failed says so, in words");
+  assert.ok(list.includes("<summary>What the AI agent said</summary>") && list.includes("I did not change anything."), "the agent's words fold under it");
+  assert.ok(!list.includes("Seam is making a change now."));
 });
 
-test("while a change runs, the change page says that its cap counts until it ends and reloads itself; the system's page says so in one line", async () => {
+test("while a change runs, the box says so and the home reloads itself; its cap counts until it ends, said once in Limits and cost on Settings", async () => {
   const r = await looked({ ai: true });
   const words = "A change that is running counts as $3.00 until it ends; then Seam shows what it really cost.";
-  const change = async () => unescape((await r.w.ada.get(`/systems/${r.system.id}/change`)).text);
-  assert.ok(!(await change()).includes(words));
+  const home = async () => unescape(await r.home());
+  const limits = async () => unescape(await r.settings());
+  assert.ok(!(await limits()).includes(words));
   r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost) VALUES (?, 'change', 'change:1', 1, ?, 'running', 'agent', 300)", r.system.id, r.w.p.state.now);
-  const running = await change();
+  const running = await limits();
   assert.ok(running.includes(words));
   // POLISH-1: said beside the spent line, in its paragraph, once
   assert.ok(running.includes(`In all: $3.00 of $10.00. ${words}</dd>`), running.slice(running.indexOf("Limits"), running.indexOf("Limits") + 300));
   assert.equal(running.split(words).length - 1, 1);
-  assert.ok(running.includes('data-refresh="60"'));
-  assert.ok(!running.includes("<textarea"), "no form while a change runs");
-  const home = unescape(await r.home());
-  assert.ok(!home.includes("data-refresh"), "the system's page does not reload for a change");
+  assert.ok(!(await home()).includes(words), "Home does not carry it");
+  assert.ok((await home()).includes('data-refresh="60"'), "the home looks again every minute while something runs");
+  const busy = await home();
+  assert.ok(!busy.includes('class="fx-ask"') && busy.includes("Seam is making a change now. You can ask for the next one when it ends."), "no box while a change runs");
+  assert.ok(busy.includes("Step 1 of 2: making the change. Nothing for you to do."));
   r.w.p.storage.run("UPDATE job SET state = 'done', pr_number = 21, pr_url = 'https://example.com/pull/21', cost = 7 WHERE kind = 'change'");
-  assert.ok(!(await change()).includes(words));
+  assert.ok(!(await limits()).includes(words));
 });

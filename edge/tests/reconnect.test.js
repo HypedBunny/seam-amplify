@@ -53,6 +53,7 @@ test("a second connection with a system that has room shows one step, makes noth
   assert.equal(x.storage.one("SELECT count(*) AS n FROM system_repository WHERE lower(repository) = 'zed/tool'").n, 0, "the repository is in no system");
   const page = (await x.w.ada.get(WHERE)).text;
   assert.ok(page.includes("Where do these repositories belong?") && page.includes("zed/tool") && page.includes("A new system"));
+  assert.ok(page.includes('<h2 class="fx-h" id="where-h">Seam asks you</h2><form method="post" action="/systems/connected/where" class="fx-card is-ask"'), "the question is a card of the same style as Home's");
   assert.equal((/<form method="post" action="\/systems\/connected\/where"[\s\S]*?<\/form>/.exec(page)[0].match(/<button/g) ?? []).length, 1, "one button");
   assert.deepEqual(radios(page), { [zed]: true, [x.system]: false, new: false });
   const done = await x.w.ada.post(WHERE, { where: String(zed) });

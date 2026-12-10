@@ -39,8 +39,11 @@ export async function world({ requirements = REQUIREMENTS } = {}) {
   const member = (login, role) => w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, ?, '', 1)", system.id, person(login), role);
   member("ben", "reviewer");
   const page = async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text;
-  // the id of the recommendation whose title holds `title`, read from the page as a person's browser sends it
-  const idOf = (html, title) => new RegExp(`name="fix" value="([0-9a-f]+)"><button[^>]*aria-label="[^"]*${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).exec(html)?.[1] ?? null;
+  // the id of the recommendation whose card moves `part` (a package, named in the detail of the card), read from the page as a person's browser sends it
+  const idOf = (html, part) => {
+    for (const card of html.split('<section class="fx-card')) if (card.includes(`<td>${part}</td>`)) return /name="fix" value="([0-9a-f]+)"/.exec(card)?.[1] ?? null;
+    return null;
+  };
   const approve = async (title, who = w.ada) => {
     const id = idOf(await page(), title);
     return who.post(`/systems/${system.id}/fixes`, { fix: id ?? "none" });
