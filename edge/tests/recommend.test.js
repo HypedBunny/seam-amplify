@@ -425,3 +425,22 @@ test("a recommended text that the person edited gets the full Nova check, as any
   await r.w.ada.post(`/systems/${r.system.id}/change`, { request: `${text} Also add a page about our opening hours.`, consent: "yes", finding: String(id) });
   assert.ok(calls.some((one) => one.kind === "check"), "an edited text is checked");
 });
+
+test("one change at a time for a card: while one runs or waits, a second press starts nothing and says so (seen live: two pull requests for one problem)", async () => {
+  const r = await changeReady();
+  nova(r);
+  const id = findingId(r, LARAVEL);
+  await sendFrom(r, id);
+  const first = r.job();
+  assert.equal(first.state, "running");
+  const again = await sendFrom(r, id);
+  assert.equal(again.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
+  assert.equal(r.job().id, first.id, "no second job");
+  assert.ok((await r.home()).includes("Seam is already handling this problem"));
+  // the case seen live: the first change is ready (its pull request waits); a second press still starts nothing
+  r.w.p.storage.run("UPDATE job SET state = 'done', pr_number = 3, branch = 'seam/change/' || id, detail = json_set(detail, '$.head', 'abc', '$.base', 'main') WHERE id = ?", first.id);
+  const ready = await sendFrom(r, id);
+  assert.equal(ready.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
+  assert.equal(r.job().id, first.id, "no second job while the first waits for approval");
+  assert.ok((await r.home()).includes("Seam is already handling this problem: pull request #3."));
+});

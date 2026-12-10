@@ -20,7 +20,7 @@ import { contactOf } from "./understand.js";
 import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage } from "./views-model.js";
 import { explainContext } from "./model-use.js";
-import { cardsOf, needsYou } from "./fixes.js";
+import { cardsOf, changeState, needsYou } from "./fixes.js";
 import { cardOf, draftFor, findingOf, groupOf, vet } from "./recommend.js";
 import { lastMerge } from "./merge.js";
 import { changeLimit, digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
@@ -1379,6 +1379,13 @@ export const askChange = {
     if (named > 0 && card === null) {
       tell(req.session, at, NO_RECOMMENDATION);
       return redirect(back);
+    }
+    // One change at a time for a card: while one runs or waits for approval, a second press starts nothing (seen live: two pull
+    // requests for one problem). A change that failed or was merged leaves the card free again.
+    if (card !== null && card.change && ["running", "ready", "unknown"].includes(changeState(card.change))) {
+      const pr = card.change.pr_number > 0 ? `: pull request #${card.change.pr_number}` : "";
+      tell(req.session, "problems", `Seam is already handling this problem${pr}. It shows on the card.`);
+      return redirect(`/systems/${system.id}/#finding-${named}`);
     }
     const again = card === null ? back : `${back}?finding=${named}`; // a change that did not start: back to the page that holds the text
     // Seam's own text for this card, unchanged by the person: it passed the review and the screen when Seam made it, so the Nova check
