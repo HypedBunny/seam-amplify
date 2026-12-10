@@ -3,7 +3,7 @@
 // knows: the Git host's name, the person, the system, the role, and the form token) and the
 // view's values, and gives a fragment of `html`: every value in it is text.
 
-import { DEMO_HOST_ID, DEMO_WORDS } from "./demo.js";
+import { DEMO_HOST_ID, DEMO_SIGNED_IN, DEMO_WORDS } from "./demo.js";
 import { contactBody, contactCard } from "./pages-contact.js";
 import { MERGE_WORDS, MODEL, REPOSITORY_APP } from "./facts.js";
 import { html } from "./html.js";
@@ -53,7 +53,7 @@ export const where = (f, page) => html`<p class="ls-where">${f.system.name} · $
 
 // The demo's note on every page, and on the home page what to try (the visitor presses nothing that writes).
 const DEMO_STEPS = Object.freeze(["Read the first line: it says how many things need you.", "Press Details on a card to see the problems.", "Open Your system to see how Seam learned the application."]);
-const demoNote = (f, c) => html`<p class="sx-note" role="note">${DEMO_WORDS} ${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>`}</p>
+const demoNote = (f, c) => html`<p class="sx-note" role="note">${f.canReturn ? DEMO_SIGNED_IN : DEMO_WORDS} ${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>`}</p>
 ${c.place === "home" && html`<section class="ls-try" aria-labelledby="try-title"><h2 id="try-title">What to try in the demo</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></section>
 `}`;
 
@@ -144,7 +144,7 @@ export function howSeamWorks(f, c) {
   return base(f, c, {
     title: "How Seam works · Seam",
     body: html`<main class="sx-body">
-  <div class="sx-head"><h1>How Seam works</h1><p class="sx-lead">The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.</p><form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="${c.system ? `/systems/${c.system.id}/` : "/systems/"}"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form></div>
+  <div class="sx-head"><h1>How Seam works</h1><p class="sx-lead">The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.</p><form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="/systems/"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form></div>
   <ol class="sx-stack-s sx-how-steps">${TOUR.map((step, n) => html`<li class="sx-panel sx-stack-s"><h2>${step.title}</h2><p>${step.words(f.host)}</p>${links[n].length ? html`<p>${links[n].map(([href, words], at) => html`${at ? " · " : ""}<a href="${href}">${words}</a>`)}</p>` : ""}</li>`)}</ol>
 </main>`,
   });
