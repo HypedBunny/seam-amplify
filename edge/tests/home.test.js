@@ -179,3 +179,17 @@ test("the old addresses lead to Home: the screen of approval to its card, Ask fo
   assert.equal((await x.w.ada.get(`/systems/${x.system.id}/change?finding=4`)).headers.get("location"), `/systems/${x.system.id}/?finding=4#finding-4`);
   assert.equal((await x.w.stranger.get(`/systems/${x.system.id}/change`)).status, 404);
 });
+
+test("a ready change says whose it is: Seam's recommendation or the person's own request; and a long list of suggestions shows three, the rest behind one fold", async () => {
+  const { questionOf } = await import("../src/words.js");
+  assert.match(questionOf(null, { kind: "change", detail: JSON.stringify({ finding: 5 }) }), /^A fix that Seam recommended is ready\./);
+  assert.match(questionOf(null, { kind: "change", detail: "{}" }), /^The change you asked for is ready\./);
+  const w = await world();
+  const page = main(unescape(await w.page()));
+  const suggests = page.slice(page.indexOf('id="suggests"'));
+  const all = suggests.split('<section class="fx-card').length - 1;
+  assert.ok(all > 3, `the made-up system has more than three suggestions (${all})`);
+  const shown = suggests.slice(0, suggests.indexOf("more that Seam can do")).split('<section class="fx-card').length - 1;
+  assert.equal(shown, 3, "three show; break: without the fold all would");
+  assert.ok(suggests.includes(`Show ${all - 3} more that Seam can do`));
+});
