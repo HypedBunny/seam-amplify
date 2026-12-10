@@ -163,7 +163,7 @@ export function howSeamWorks(f, c) {
     title: "How Seam works · Seam",
     body: html`<main class="sx-body fx">
   ${speak("house", "How Seam works.", `The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.`)}
-  <form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="/systems/"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form>
+  <form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="${s ? `/systems/${s.id}/` : "/systems/"}"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form>
   <section class="fx-grp" id="steps" aria-labelledby="steps-h"><h2 class="fx-h" id="steps-h">The steps</h2><ol class="fx-steps">${TOUR.map((step, n) => html`<li class="fx-card"><h3 class="fx-t">${step.title}</h3><p class="fx-plain">${step.words(f.host)}</p>${links[n].length ? html`<p class="fx-acts">${links[n].map(([href, words]) => html`<a href="${href}">${words}</a>`)}</p>` : ""}</li>`)}</ol></section>
 </main>`,
   });

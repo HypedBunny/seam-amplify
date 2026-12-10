@@ -114,6 +114,8 @@ test("How Seam works says the same steps with links to the same places, for a si
   const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
   const one = (await w.ada.get("/how-seam-works")).text;
   for (const path of [`/systems/${system}/`, `/systems/${system}/#asks`, `/systems/${system}/#ask`, `/systems/${system}/#suggests`, `/systems/${system}/model`, `/systems/${system}/settings`]) assert.ok(one.includes(`href="${path}"`), path);
+  // the tour starts again on the system's Home, where its steps are (seen live: it opened Your systems, with no tour card)
+  assert.ok(one.includes(`name="back" value="/systems/${system}/"`));
   assert.equal((await w.nobody.get("/how-seam-works")).status, 302);
 });
 

@@ -76,7 +76,9 @@ export function questionOf(card, job) {
     if (about === "support") return `Seam moved your system off the old ${productOf(card)}. Can it put this live?`;
     if (about === "library") return "Seam switched the page to a safe version of its library. Can it put this live?";
     if (about === "alert") return "Seam made the change for the secret that was left in the code. Can it put this live?";
-    return "The change you asked for is ready. Can Seam put it live?";
+    // a change that Seam recommended is not one that the person asked for in their own words (seen live: both read the same)
+    if (card !== null) { const { problems, urgent } = counts(card); return `Seam fixed ${gaps(problems, urgent)}. Can it put the fix live?`; }
+    return JSON.parse(job.detail || "{}").finding > 0 ? "A fix that Seam recommended is ready. Can Seam put it live?" : "The change you asked for is ready. Can Seam put it live?";
   }
   const { problems, urgent } = counts(card);
   return `Seam fixed ${gaps(problems, urgent)}. Can it put the fix live?`;
