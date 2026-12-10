@@ -30,11 +30,11 @@ test("migration 10 applies to an empty database and to a copy at 9, copies each 
   const finding = (id, system) => old.run("INSERT INTO finding (id, system_id, key, kind, severity, rank, mark, source, title, what, why, fix, place, first_seen, last_seen) VALUES (?, ?, ?, 'vulnerability', 'high', 3, 'Checked', 's', 't', 'w', 'y', 'f', 'p', 1, 1)", id, system, `k${id}`);
   finding(1, 1);
   finding(2, 2);
-  assert.deepEqual(migrate(old, 2), [10, 11]);
+  assert.deepEqual(migrate(old, 2, MIGRATIONS.filter((one) => one.number <= 11)), [10, 11]);
   const rows = old.all("SELECT * FROM system_repository ORDER BY id");
   assert.deepEqual(rows.map((one) => [one.system_id, one.repository, one.repository_id, one.branch, one.added, one.removed, one.reason]), [[1, "ada/shop", "77", "trunk", 1001, null, ""], [2, "ada/site", "77", "trunk", 1002, 5000, ""]]);
   assert.deepEqual(old.all("SELECT id, repository_id FROM finding ORDER BY id").map((one) => [one.id, one.repository_id]), [[1, rows[0].id], [2, rows[1].id]]);
-  assert.deepEqual(migrate(old, 3), []); // once
+  assert.deepEqual(migrate(old, 3, MIGRATIONS.filter((one) => one.number <= 11)), []); // once
 
   // break: a migration without its copy leaves the systems with no row, and the check above fails
   const broken = openNode();

@@ -88,6 +88,8 @@ export function readSettings(values, tuning = undefined) {
     jobsRepository: /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/.test(text("SEAM_JOBS_REPOSITORY")) ? text("SEAM_JOBS_REPOSITORY") : "",
     // SEAM-JOBS-1, slice 3: the operator's AI key switches "Ask for a change" on. Optional; never shown, logged or kept.
     aiKey: text("SEAM_AI_KEY"),
+    // SEAM-HOST-1: the hosting beta (hosting.js) is on when this names the role of hosted apps (hosting-roles.sh): its account is where they run.
+    hostingAccount: /^arn:aws:iam::(\d{12}):role\/seam-hosted-apps$/.exec(text("SEAM_HOSTING_ROLE"))?.[1] ?? "",
     // SEAM-AMPLIFY-1: the public demo at /demo (edge/src/demo.js). Optional; off unless "1".
     demo: text("SEAM_DEMO") === "1",
     // SEAM-AMPLIFY-1: the landing page at / (pages-landing.js), and sign-in for any account of the Git host.

@@ -318,6 +318,43 @@ export const MIGRATIONS = [
       `ALTER TABLE repo_graph ADD COLUMN saved TEXT NOT NULL DEFAULT ''`,
     ],
   },
+  {
+    number: 12,
+    about: "the hosting beta: each hosted app, and what it used each month against its owner, with an estimated cost (SEAM-HOST-1, JavaScript only)",
+    statements: [
+      `CREATE TABLE hosted_app (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system_id INTEGER NOT NULL REFERENCES system (id),
+        person_id INTEGER NOT NULL REFERENCES person (id),
+        app TEXT NOT NULL,
+        repository TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        step TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT '',
+        has_database INTEGER NOT NULL DEFAULT 0,
+        deployment TEXT NOT NULL DEFAULT '',
+        address TEXT NOT NULL DEFAULT '',
+        said TEXT NOT NULL DEFAULT '',
+        paused INTEGER,
+        metered INTEGER,
+        made INTEGER NOT NULL,
+        changed INTEGER NOT NULL)`,
+      `CREATE UNIQUE INDEX hosted_app_system ON hosted_app (system_id)`,
+      `CREATE TABLE hosting_usage (
+        hosted_app_id INTEGER NOT NULL REFERENCES hosted_app (id),
+        month TEXT NOT NULL,
+        person_id INTEGER NOT NULL REFERENCES person (id),
+        requests INTEGER NOT NULL,
+        bytes_out INTEGER NOT NULL,
+        cpu_ms INTEGER NOT NULL,
+        memory_mb_ms INTEGER NOT NULL,
+        build_ms INTEGER NOT NULL,
+        bcu_milli INTEGER NOT NULL,
+        cost INTEGER NOT NULL,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (hosted_app_id, month))`,
+    ],
+  },
 ];
 
 // Apply the migrations that this database has not had, in order. Returns the numbers applied.

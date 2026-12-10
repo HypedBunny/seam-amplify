@@ -57,7 +57,7 @@ const hostHeaders = (token) => ({ Accept: REPOSITORY_APP.accept, Authorization: 
 
 // --- The archive: the head of the branch, then its code at that commit.
 
-async function headOf(ctx, token, repo) {
+export async function headOf(ctx, token, repo) {
   const reply = await reach(ctx.fetch, REPOSITORY_APP.ref(repo.repository, `heads/${repo.branch}`), { method: "GET", headers: hostHeaders(token) }, ctx.settings.SEAM_HOST_TIMEOUT_MS, "learn-head");
   if (reply.status === 404) {
     await reply.body?.cancel().catch(() => {});
@@ -75,7 +75,7 @@ async function headOf(ctx, token, repo) {
 }
 
 // The files of the code at one commit: [{ path, data }], or a LearnLimit.
-async function archive(ctx, token, repo, sha) {
+export async function archive(ctx, token, repo, sha) { // also the hosting beta's download (hosting-run.js)
   const timeout = ctx.settings.SEAM_HOST_TIMEOUT_MS;
   let reply = await reach(ctx.fetch, REPOSITORY_APP.tarball(repo.repository, sha), { method: "GET", headers: hostHeaders(token) }, timeout, "learn-archive");
   if (reply.status === 302) {
