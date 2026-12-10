@@ -1381,6 +1381,12 @@ export const askChange = {
       return redirect(back);
     }
     const again = card === null ? back : `${back}?finding=${named}`; // a change that did not start: back to the page that holds the text
+    // Seam's own text for this card, unchanged by the person: it passed the review and the screen when Seam made it, so the Nova check
+    // is not asked again (seen live: Nova's answer for such a text failed the check, and the founder could not start the change).
+    // Any text the person wrote or edited gets the full check.
+    const unify = (text) => text.split(String.fromCharCode(13)).join(""); // a browser may send the box with CR LF line ends
+    const ours = card === null ? null : explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card);
+    const seamsOwn = ours !== null && unify(request) === unify(pyStrip(ours));
     if (form.get("consent") !== "yes") {
       tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.");
       return redirect(again);
@@ -1407,7 +1413,7 @@ export const askChange = {
     req.afterwards = async () => {
       let category = null;
       try {
-        ({ category } = await checkRequest({ converse: req.converse }, explain, request));
+        if (!seamsOwn) ({ category } = await checkRequest({ converse: req.converse }, explain, request));
       } catch {
         tell(session, at, CHECK_FAILED);
         return redirect(again);

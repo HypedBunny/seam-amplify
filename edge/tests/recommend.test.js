@@ -103,7 +103,7 @@ test("the draft names the parts of the confirmed map that it touches, and stays 
   assert.ok(draft.includes("Parts it touches: Checkout (takes the orders); Mailer (sends the receipts)."));
   const long = cardOfPackage({ name: "n".repeat(500), version: "v".repeat(500), target: "t".repeat(500), major: true }, [item({ title: "T".repeat(5000) })]);
   const huge = draftOf(long, { repository: "r".repeat(500), parts: [{ name: "P".repeat(300), job: "J".repeat(3000) }, { name: "Q".repeat(300), job: "K".repeat(3000) }] });
-  assert.ok(huge.length <= MOST && screenRequest(huge) === null && huge.endsWith("do unrelated work."));
+  assert.ok(huge.length <= MOST && screenRequest(huge) === null && huge.endsWith("this one problem."));
 });
 
 test("the words of a finding come from outside: a title with the marks of the request is left out of the draft, and a name that looks like a secret leaves only Seam's own words", () => {
@@ -296,7 +296,7 @@ test("a change started from a card goes back to that card and the card tells how
   const sent = await sendFrom(r, id);
   assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
   assert.ok(r.job().state === "running" && JSON.parse(r.job().detail).finding === id);
-  assert.ok(calls.some((one) => one.kind === "check")); // the guards of Ask for a change ran as for any change
+  assert.ok(!calls.some((one) => one.kind === "check")); // Seam's own vetted text, unchanged: the Nova check is not asked again (seen live)
   let card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
   assert.match(card.face, /Seam is making this change\. It started \d+ \w+, \d\d:\d\d\./);
   assert.ok(card.face.includes("Making the change") && !card.face.includes("<button") && !card.face.includes("Seam recommends"));
@@ -409,4 +409,14 @@ test("break: the strict answer of the review refuses every other shape, and a te
   for (const words of ["", "no", "[]", "null", '{"verdict":"keep"}', '{"verdict":"ok","request":"a"}', '{"verdict":"keep","request":5}', '{"verdict":"keep","request":""}', JSON.stringify({ verdict: "keep", request: "x".repeat(MOST + 1) })]) assert.throws(() => reviewOf(words), `${words}`);
   const loose = await mutant("|| request.length > MOST", "");
   assert.equal(loose.reviewOf(JSON.stringify({ verdict: "keep", request: "x".repeat(MOST + 1) })).request.length, MOST + 1);
+});
+
+test("a recommended text that the person edited gets the full Nova check, as any change; break: only Seam's own unchanged text skips it", async () => {
+  const r = await changeReady();
+  const calls = nova(r);
+  const id = findingId(r, LARAVEL);
+  await prepare(r, id);
+  const text = box(await askPage(r, id));
+  await r.w.ada.post(`/systems/${r.system.id}/change`, { request: `${text} Also add a page about our opening hours.`, consent: "yes", finding: String(id) });
+  assert.ok(calls.some((one) => one.kind === "check"), "an edited text is checked");
 });

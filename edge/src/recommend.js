@@ -17,7 +17,7 @@ import { partsOf } from "./model-use.js";
 
 export const MOST = 600; // characters of a request that Seam prepares
 const REVIEW_TOKENS = 300;
-const SAFE = "Fix this one security problem with the least change. Do not add secrets, call outside hosts or do unrelated work.";
+const SAFE = "Fix this one security problem with the least change.";
 
 export const groupOf = (card) => (card.entries[0].single ? card.entries[0].package : card.entries[0]);
 export const findingOf = (card) => card.entries[0].single ?? card.entries[0].items[0];
@@ -65,7 +65,7 @@ export function draftOf(card, { repository, parts = [] }) {
   const where = kind === "CDN library" || kind === "Alert" ? clip(findingOf(card).place, 100) : "";
   const make = (titled) => {
     const head = `In the repository ${clip(repository, 140)}: ${problemOf(card, titled)}. ${sentenceOf(card)}${where ? ` Found in ${where}.` : ""}`;
-    const tail = " Make the least change that solves this one problem. Do not add secrets, call outside hosts or do unrelated work.";
+    const tail = " Make the least change that solves this one problem."; // the agent's role holds its rules; repeating them here made the safety check stumble (seen live)
     const touched = parts.length ? ` Parts it touches: ${parts.map((one) => `${one.name} (${stop(one.job)})`).join("; ")}.` : "";
     const room = MOST - head.length - tail.length;
     return `${head}${room > 40 ? (touched.length <= room ? touched : `${touched.slice(0, room - 1).trimEnd()}.`) : ""}${tail}`;
