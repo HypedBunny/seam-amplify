@@ -427,15 +427,17 @@ async function resolveMerges(ctx, token, repository, jobs) {
   for (const job of jobs) {
     const detail = JSON.parse(job.detail);
     let merged = detail.merged;
-    if (merged === undefined) {
+    if (merged === undefined || (merged && merged.at === undefined)) {
+      // a record from before the watch kept the time has no `at`: it is asked once more
       const pull = await getJson(ctx, token, `${pulls}/${job.pr_number}`);
       if (pull?.merged === true) {
         const commits = await getJson(ctx, token, `${pulls}/${job.pr_number}/commits?per_page=100`);
-        merged = { shas: [pull.merge_commit_sha, pull.head?.sha, ...(Array.isArray(commits) ? commits.map((one) => one?.sha) : [])].filter((sha) => typeof sha === "string" && SHA.test(sha)) };
+        // `outside` and `at` are what merge.js records when a person presses Approve and merge on a pull request that was merged on the host already (MERGED_OUTSIDE): the page then stops offering the button, and "Last merge on" has its day
+        merged = { by: "", at: Date.parse(pull.merged_at) || ctx.now, sha: typeof pull.merge_commit_sha === "string" ? pull.merge_commit_sha : "", outside: true, shas: [pull.merge_commit_sha, pull.head?.sha, ...(Array.isArray(commits) ? commits.map((one) => one?.sha) : [])].filter((sha) => typeof sha === "string" && SHA.test(sha)) };
       } else if (pull?.state === "closed") merged = false;
       if (merged !== undefined) updates.push({ id: job.id, detail: JSON.stringify({ ...detail, merged }) });
     }
-    for (const sha of merged ? merged.shas : []) shas.add(sha);
+    for (const sha of merged ? (merged.shas ?? [merged.sha]) : []) if (typeof sha === "string" && sha !== "") shas.add(sha); // a press of Approve and merge records one sha, the watch records a list
   }
   return { shas, updates };
 }

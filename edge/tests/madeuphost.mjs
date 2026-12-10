@@ -306,7 +306,7 @@ export function madeUpHost() {
         if (!found) return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
         if (pull[2]) return new Response(JSON.stringify((found.commitShas ?? []).map((sha) => ({ sha }))), { status: 200 });
         // SEAM-FIXES-2 reads the same page for "Approve and merge": the host's own word on readiness is `one.mergeState` ("clean" when not set) and `one.draft`; like the real host, `mergeable` is false for "dirty" and null for "unknown".
-        return host.answer({ number: found.number, state: found.merged || found.closed ? "closed" : found.state ?? "open", merged: Boolean(found.merged), merge_commit_sha: found.mergeSha ?? null, draft: one.draft === true, mergeable: one.mergeState === "dirty" ? false : one.mergeState === "unknown" ? null : true, mergeable_state: one.mergeState ?? "clean", head: { ref: found.head, sha: found.headSha ?? one.branches[found.head]?.sha ?? `pr-head-${found.number}`, repo: { full_name: full } }, base: { ref: found.base } });
+        return host.answer({ number: found.number, state: found.merged || found.closed ? "closed" : found.state ?? "open", merged: Boolean(found.merged), merged_at: found.merged ? "2026-11-02T10:00:00Z" : null, merge_commit_sha: found.mergeSha ?? null, draft: one.draft === true, mergeable: one.mergeState === "dirty" ? false : one.mergeState === "unknown" ? null : true, mergeable_state: one.mergeState ?? "clean", head: { ref: found.head, sha: found.headSha ?? one.branches[found.head]?.sha ?? `pr-head-${found.number}`, repo: { full_name: full } }, base: { ref: found.base } });
       }
       if (rest === "pulls" && init.method === "POST") {
         const refused = host.needs(init, full, "pull_requests", "write");

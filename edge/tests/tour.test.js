@@ -114,7 +114,7 @@ test("How Seam works says the same steps with links to the same places, for a si
 // --- The page script, on a stand-in page.
 
 function page({ at = 0, last = 5, here = [], have = [] }) {
-  const seen = { focused: null, clicked: null, scrolled: 0, keys: [] };
+  const seen = { focused: null, clicked: null, scrolled: 0, keys: [], classes: [] };
   const element = (attributes = {}) => {
     const classes = new Set();
     const one = {
@@ -149,7 +149,7 @@ function page({ at = 0, last = 5, here = [], have = [] }) {
   tour.querySelectorAll = () => stepEls;
   tour.querySelector = (selector) => buttons[/data-tour-(back|next|skip)/.exec(selector)[1]];
   const document = {
-    body: { getAttribute: () => null },
+    body: { getAttribute: () => null, classList: { add: (name) => seen.classes.push(name) } },
     getElementById: (id) => (id === "sx-tour" ? tour : null),
     querySelectorAll: (selector) => (targets[selector] ? [targets[selector]] : []),
     addEventListener: (type, fn) => seen.keys.push([type, fn]),
@@ -177,6 +177,7 @@ test("the script shows the first step from the stored one whose element is on th
   assert.equal(home.tour.hidden, false);
   assert.deepEqual(home.stepEls.map((one) => one.hidden), [false, true, true, true]);
   assert.ok(home.targets[TOUR[2].target].classList.has("sx-tour-ring"));
+  assert.deepEqual(home.seen.classes, ["sx-has-tour"], "the page keeps room under the card (a phone)");
   assert.equal(home.seen.focused, home.stepEls[0].title);
   assert.equal(home.tour.getAttribute("aria-labelledby"), "tour-2");
   assert.equal(home.buttons.back.hidden, true, "no Back on the first step of the page");

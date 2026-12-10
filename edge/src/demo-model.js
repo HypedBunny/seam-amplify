@@ -17,14 +17,14 @@ export const DEMO_MODEL = {
      "version": 1,
      "condensed": true,
      "counts": {
-      "nodes": 32,
-      "links": 35,
-      "files": 9,
+      "nodes": 48,
+      "links": 48,
+      "files": 13,
       "tests": 1,
       "routes": 3,
       "tables": 2,
       "settings": 2,
-      "services": 2,
+      "services": 6,
       "findings": 0
      },
      "trimmed": false
@@ -95,6 +95,55 @@ export const DEMO_MODEL = {
       ]
      },
      {
+      "id": "bakery_orders_part_app_services",
+      "label": "app/services",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-orders",
+      "layer": "structure",
+      "kind": "part",
+      "file_count": 5,
+      "test_count": 0,
+      "files": [
+       "app/services/__init__.py",
+       "app/services/notify.py",
+       "app/services/payments.py",
+       "app/services/photos.py",
+       "app/services/watch.py"
+      ],
+      "defs": [
+       {
+        "id": "bakery_orders_app_services_notify_tell_customer",
+        "label": "tell_customer",
+        "file": "app/services/notify.py",
+        "line": 4,
+        "kind": "function"
+       },
+       {
+        "id": "bakery_orders_app_services_payments_charge",
+        "label": "charge",
+        "file": "app/services/payments.py",
+        "line": 7,
+        "kind": "function"
+       },
+       {
+        "id": "bakery_orders_app_services_photos_keep_photo",
+        "label": "keep_photo",
+        "file": "app/services/photos.py",
+        "line": 4,
+        "kind": "function"
+       },
+       {
+        "id": "bakery_orders_app_services_watch_watch",
+        "label": "watch",
+        "file": "app/services/watch.py",
+        "line": 4,
+        "kind": "function"
+       }
+      ]
+     },
+     {
       "id": "bakery_orders_part_app",
       "label": "app",
       "file_type": "concept",
@@ -111,24 +160,48 @@ export const DEMO_MODEL = {
       "defs": []
      },
      {
-      "id": "bakery_orders_part_app_services",
-      "label": "app/services",
+      "id": "bakery_orders_service_sql_database",
+      "label": "SQL database",
       "file_type": "concept",
       "source_file": "",
       "source_location": "",
       "repo": "bakery-orders",
-      "layer": "structure",
-      "kind": "part",
-      "file_count": 1,
-      "test_count": 0,
-      "files": [
-       "app/services/__init__.py"
-      ],
-      "defs": []
+      "layer": "connections",
+      "kind": "service"
      },
      {
-      "id": "bakery_orders_service_sql_database",
-      "label": "SQL database",
+      "id": "bakery_orders_service_stripe",
+      "label": "Stripe",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-orders",
+      "layer": "connections",
+      "kind": "service"
+     },
+     {
+      "id": "bakery_orders_service_sendgrid",
+      "label": "SendGrid",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-orders",
+      "layer": "connections",
+      "kind": "service"
+     },
+     {
+      "id": "bakery_orders_service_aws",
+      "label": "AWS",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-orders",
+      "layer": "connections",
+      "kind": "service"
+     },
+     {
+      "id": "bakery_orders_service_sentry",
+      "label": "Sentry",
       "file_type": "concept",
       "source_file": "",
       "source_location": "",
@@ -279,7 +352,11 @@ export const DEMO_MODEL = {
       "package": "",
       "dependencies": [
        "fastapi",
-       "requests"
+       "requests",
+       "stripe",
+       "sendgrid",
+       "boto3",
+       "sentry-sdk"
       ]
      }
     ],
@@ -409,13 +486,58 @@ export const DEMO_MODEL = {
       "confidence_score": 1,
       "weight": 1,
       "layer": "connections"
+     },
+     {
+      "source": "bakery_orders_part_app_services",
+      "target": "bakery_orders_service_aws",
+      "relation": "uses_service",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_orders_part_app_services",
+      "target": "bakery_orders_service_sendgrid",
+      "relation": "uses_service",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_orders_part_app_services",
+      "target": "bakery_orders_service_sentry",
+      "relation": "uses_service",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_orders_part_app_services",
+      "target": "bakery_orders_service_stripe",
+      "relation": "uses_service",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_orders_part_app_services",
+      "target": "bakery_orders_setting_payments_key",
+      "relation": "reads_setting",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
      }
     ]
    },
    "counts": {
     "entries": 0,
     "eligible": 0,
-    "parsed": 9,
+    "parsed": 13,
     "broken": 0,
     "failed": 0,
     "parts": 3
@@ -434,14 +556,14 @@ export const DEMO_MODEL = {
      "version": 1,
      "condensed": true,
      "counts": {
-      "nodes": 18,
-      "links": 16,
-      "files": 4,
+      "nodes": 22,
+      "links": 19,
+      "files": 5,
       "tests": 0,
       "routes": 1,
       "tables": 0,
       "settings": 1,
-      "services": 0,
+      "services": 1,
       "findings": 0
      },
      "trimmed": false
@@ -456,12 +578,13 @@ export const DEMO_MODEL = {
       "repo": "bakery-site",
       "layer": "structure",
       "kind": "part",
-      "file_count": 3,
+      "file_count": 4,
       "test_count": 0,
       "files": [
        "src/Menu.tsx",
        "src/OrderForm.tsx",
-       "src/api.ts"
+       "src/api.ts",
+       "src/signin.ts"
       ],
       "defs": [
        {
@@ -483,6 +606,13 @@ export const DEMO_MODEL = {
         "label": "OrderForm",
         "file": "src/OrderForm.tsx",
         "line": 4,
+        "kind": "function"
+       },
+       {
+        "id": "bakery_site_src_signin_signin",
+        "label": "signIn",
+        "file": "src/signin.ts",
+        "line": 1,
         "kind": "function"
        },
        {
@@ -557,6 +687,29 @@ export const DEMO_MODEL = {
       "method": "POST",
       "host": "",
       "path": "/api/orders/"
+     },
+     {
+      "id": "bakery_site_url_get_accounts_google_com_o_oauth2_v2_auth",
+      "label": "GET accounts.google.com/o/oauth2/v2/auth",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-site",
+      "layer": "connections",
+      "kind": "url",
+      "method": "GET",
+      "host": "accounts.google.com",
+      "path": "/o/oauth2/v2/auth"
+     },
+     {
+      "id": "bakery_site_host_accounts_google_com",
+      "label": "accounts.google.com",
+      "file_type": "concept",
+      "source_file": "",
+      "source_location": "",
+      "repo": "bakery-site",
+      "layer": "connections",
+      "kind": "service"
      },
      {
       "id": "bakery_site_file_readme_md",
@@ -635,8 +788,26 @@ export const DEMO_MODEL = {
      },
      {
       "source": "bakery_site_part_src",
+      "target": "bakery_site_host_accounts_google_com",
+      "relation": "uses_service",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_site_part_src",
       "target": "bakery_site_setting_api_url",
       "relation": "reads_setting",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "weight": 1,
+      "layer": "connections"
+     },
+     {
+      "source": "bakery_site_part_src",
+      "target": "bakery_site_url_get_accounts_google_com_o_oauth2_v2_auth",
+      "relation": "calls_url",
       "confidence": "EXTRACTED",
       "confidence_score": 1,
       "weight": 1,
@@ -665,7 +836,7 @@ export const DEMO_MODEL = {
    "counts": {
     "entries": 0,
     "eligible": 0,
-    "parsed": 4,
+    "parsed": 5,
     "broken": 0,
     "failed": 0,
     "parts": 2
@@ -709,9 +880,39 @@ export const DEMO_MODEL = {
   ],
   "services": [
    {
+    "name": "AWS",
+    "repos": [
+     "bakery-orders"
+    ]
+   },
+   {
     "name": "SQL database",
     "repos": [
      "bakery-orders"
+    ]
+   },
+   {
+    "name": "SendGrid",
+    "repos": [
+     "bakery-orders"
+    ]
+   },
+   {
+    "name": "Sentry",
+    "repos": [
+     "bakery-orders"
+    ]
+   },
+   {
+    "name": "Stripe",
+    "repos": [
+     "bakery-orders"
+    ]
+   },
+   {
+    "name": "accounts.google.com",
+    "repos": [
+     "bakery-site"
     ]
    },
    {
@@ -730,11 +931,12 @@ export const DEMO_MODEL = {
    {
     "id": "bakery_orders_part_app_routes",
     "name": "The order desk",
-    "job": "Takes an order from the web site, and shows the menu and an order that was placed.",
+    "job": "Takes an order from the web site, shows the menu and an order that was placed, and tells the kitchen's own system to bake it.",
     "sources": [
      "bakery_orders_part_app_routes",
      "bakery_orders_route_post_api_orders",
-     "bakery_orders_route_get_api_menu"
+     "bakery_orders_route_get_api_menu",
+     "bakery_orders_url_post_kitchen_example_com_v1_bake"
     ]
    },
    {
@@ -750,11 +952,14 @@ export const DEMO_MODEL = {
    },
    {
     "id": "bakery_orders_part_app_services",
-    "name": "The kitchen link",
-    "job": "Tells the kitchen's own system to bake what was ordered.",
+    "name": "The back office",
+    "job": "Takes the card payment for an order, e-mails the customer and keeps the photos of the cakes and reports its own errors.",
     "sources": [
      "bakery_orders_part_app_services",
-     "bakery_orders_url_post_kitchen_example_com_v1_bake"
+     "bakery_orders_service_stripe",
+     "bakery_orders_service_sendgrid",
+     "bakery_orders_service_aws",
+     "bakery_orders_service_sentry"
     ]
    },
    {
@@ -784,12 +989,15 @@ export const DEMO_MODEL = {
      "The customer fills in the order form on the web site.",
      "The site sends the order to the order desk.",
      "The order desk writes the order in the order book.",
-     "The kitchen link tells the kitchen to bake it."
+     "The back office takes the card payment and e-mails the customer.",
+     "The order desk tells the kitchen's own system to bake it."
     ],
     "sources": [
      "bakery_site_url_post_api_orders",
      "bakery_orders_route_post_api_orders",
      "bakery_orders_table_orders",
+     "bakery_orders_service_stripe",
+     "bakery_orders_service_sendgrid",
      "bakery_orders_url_post_kitchen_example_com_v1_bake"
     ]
    },
@@ -804,10 +1012,21 @@ export const DEMO_MODEL = {
      "bakery_orders_route_get_api_menu",
      "bakery_orders_table_products"
     ]
+   },
+   {
+    "name": "A photo of a cake is kept",
+    "steps": [
+     "The back office receives the photo of a cake.",
+     "It keeps the photo in a storage space of AWS."
+    ],
+    "sources": [
+     "bakery_orders_part_app_services",
+     "bakery_orders_service_aws"
+    ]
    }
   ],
   "questions": [
-   "The orders are paid for with a payments service whose name is not in the files. Which one is it?"
+   "The kitchen's own system is at kitchen.example.com, a service that Seam does not know. What is it?"
   ]
  }
 };

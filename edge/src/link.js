@@ -117,6 +117,42 @@ function packageLinks(graphs, links) {
   }
 }
 
+// What a founder reads an outside service as: its kind, and the name to show. The services above give their own names (an SDK's);
+// a web address that the code calls gives its host. One table, first match wins, so the specific rows come first.
+// ponytail: a fixed table of well-known names and hosts. Ceiling: a service that is not here shows under its own name, as "Other".
+// Upgrade path: more rows. Seam never guesses a kind from anything but this table.
+export const SERVICE_KINDS = [
+  ["payments", "Payments"], ["database", "Databases"], ["email", "E-mail"], ["hosting", "Hosting and cloud"], ["sign-in", "Sign-in"], ["files", "Files and storage"], ["analytics", "Analytics and monitoring"], ["other", "Other"],
+];
+const KIND_ROWS = [
+  [/^stripe$|(^|\.)stripe\.com$/, "payments", "Stripe"],
+  [/(^|\.)paypal\.com$/, "payments", "PayPal"],
+  [/(^|\.)(paystack\.co|payfast\.co\.za|yoco\.com|squareup\.com)$/, "payments", ""],
+  [/^(postgres|postgresql)$/, "database", "Postgres"],
+  [/^(mysql|mariadb)$/, "database", "MySQL"],
+  [/^(redis|mongo|mongodb|elasticsearch|supabase|sql database)$/, "database", ""],
+  [/^sendgrid$|(^|\.)sendgrid\.(com|net)$/, "email", "SendGrid"],
+  [/(^|\.)(mailgun\.(com|net)|postmarkapp\.com|mailchimp\.com)$|^smtp\./, "email", ""],
+  [/^email[.-].*amazonaws\.com$/, "email", "Amazon SES"],
+  [/(^|\.)accounts\.google\.com$/, "sign-in", "Google sign-in"],
+  [/^cognito-idp\..*amazonaws\.com$/, "sign-in", "Amazon Cognito"],
+  [/(^|\.)auth0\.com$/, "sign-in", "Auth0"],
+  [/(^|\.)okta\.com$/, "sign-in", "Okta"],
+  [/(^|\.)clerk\.com$/, "sign-in", "Clerk"],
+  [/^s3[.-].*amazonaws\.com$|^[^.]+\.s3[.-].*amazonaws\.com$|^s3\.amazonaws\.com$/, "files", "Amazon S3"],
+  [/(^|\.)cloudinary\.com$/, "files", ""],
+  [/^aws$|(^|\.)amazonaws\.com$/, "hosting", "AWS"],
+  [/^firebase$|(^|\.)(firebaseio\.com|firebaseapp\.com)$/, "hosting", "Firebase"],
+  [/(^|\.)(vercel\.com|vercel\.app|netlify\.app|herokuapp\.com|cloudflare\.com|azure\.com|windows\.net)$/, "hosting", ""],
+  [/^sentry$|(^|\.)sentry\.io$/, "analytics", "Sentry"],
+  [/(^|\.)(google-analytics\.com|mixpanel\.com|segment\.io|posthog\.com|plausible\.io)$/, "analytics", ""],
+];
+export function serviceKind(label) {
+  const text = String(label).toLowerCase();
+  const row = KIND_ROWS.find(([pattern]) => pattern.test(text));
+  return row ? { kind: row[1], name: row[2] || label } : { kind: "other", name: label };
+}
+
 // The links, the outside services, the setting names that more than one repository reads, and the questions.
 export function linkGraphs(graphs) {
   const sorted = [...graphs].sort((a, b) => (shortOf(a) < shortOf(b) ? -1 : 1));

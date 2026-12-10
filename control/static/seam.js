@@ -106,6 +106,7 @@
     var step = here[shown];
     step.el.hidden = false;
     tour.hidden = false;
+    body.classList.add("sx-has-tour"); // the page keeps room to scroll past the card (seam.css, on a phone)
     tour.setAttribute("aria-labelledby", "tour-" + step.n);
     for (var r = 0; r < step.rings.length; r++) { step.rings[r].classList.add("sx-tour-ring"); }
     step.rings[0].scrollIntoView({ block: "start" }); // its top in view, above the card, however tall it is

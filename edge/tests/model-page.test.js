@@ -45,7 +45,7 @@ test("3.4: the states: reading with its stage, linking, off with the words, then
   assert.match(html, /Read: \d+ files, \d+ parts/);
   assert.ok(!html.includes("Yes, this is my system") && !html.includes("Try again"));
   assert.match(html, /<dt>Links<\/dt>/);
-  assert.match(html, /<span class="sx-status sx-info">[\s\S]*?Inferred<\/span> web calls a route of shop/);
+  assert.match(html, /<span class="sx-status sx-info">[\s\S]*?Seam's guess<\/span> web calls the API of shop\./);
   // a step in the middle: the stage shows the files read so far
   const mid = await twoRepositories({ model: {}, tuning: { LEARN_STEP_MS: 0 } });
   await mid.steps(3);
@@ -56,7 +56,7 @@ test("3.4: the model for the owner to check: its purpose, the map, the parts wit
   const w = await ready();
   const html = await page(w);
   const text = unescape(html);
-  for (const words of ["Please check", "Until you confirm it, no action of Seam uses this map", "A small shop: a web site takes orders and an API stores them.", "Dashed lines are links that Seam guessed.", "The parts", "What it does", "Take an order", "<dt>Links</dt>", "<dt>Seam asks</dt>", "Is the payment service the only one?", "<dt>Outside</dt>", "Stripe (shop)", "Yes, this is my system", "Ask again with my words", "What is wrong or missing?"]) assert.ok(text.includes(words), words);
+  for (const words of ["Please check", "Until you confirm it, no action of Seam uses this map", "A small shop: a web site takes orders and an API stores them.", "Dashed lines are links that Seam guessed.", "What it is for", "What it does", "What it is made of", "How the parts connect", "Take an order", "<dt>Links</dt>", "<dt>Seam asks</dt>", "Is the payment service the only one?", "What it connects to", "Payments", "Stripe", "Used by", "Yes, this is my system", "Ask again with my words", "What is wrong or missing?"]) assert.ok(text.includes(words), words);
   // the map: drawn by the server, one box for each part, dashed lines for inferred links, nothing inline
   const svg = /<svg class="sx-map"[\s\S]*?<\/svg>/.exec(html)[0];
   assert.match(svg, /role="img" aria-labelledby="map-title map-desc"/);
@@ -69,7 +69,7 @@ test("3.4: the model for the owner to check: its purpose, the map, the parts wit
   for (const name of ["sx-sources", "sx-model-actions"]) assert.ok(css.includes(`.${name}`));
   // the sources are the graph's own names
   assert.match(text, /<span class="sx-ver">POST \/api\/orders\/ \(shop\)<\/span>|<span class="sx-ver">[^<]+ \(shop\)<\/span>/);
-  assert.ok(unescape(await page(w)).includes("web calls a route of shop"));
+  assert.ok(unescape(await page(w)).includes("web calls the API of shop"));
 });
 
 test("3.4: the reviewer reads the whole page and sees no button; a press of theirs is refused; a stranger finds nothing", async () => {
@@ -97,7 +97,7 @@ test("3.4: the owner confirms: the model is kept with the time and the owner, th
   assert.match(html, /Confirmed by you on \d+ \w+/);
   assert.ok(html.includes("<h1>This is your system.</h1>") && html.includes("Seam's actions use this map."));
   assert.ok(!html.includes("Yes, this is my system") && html.includes("Something changed, or is wrong?"));
-  assert.match(html, /<span class="sx-status sx-good">[\s\S]*?Confirmed<\/span> web calls a route of shop/);
+  assert.match(html, /<span class="sx-status sx-good">[\s\S]*?Confirmed<\/span> web calls the API of shop\./);
   assert.ok(!/class="sx-map-link is-inferred"/.test(html), "a confirmed link is a solid line");
   assert.ok(w.w.p.storage.all("SELECT what FROM event").some((one) => one.what === "Confirmed the map of this system."));
   w.w.p.state.now += 5000;
