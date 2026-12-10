@@ -15,7 +15,7 @@ import { CHECK_FAILED, CHECK_OFF, checkRequest, refusal, screenRequest, stoppedW
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
 import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote } from "./later.js";
-import { addTarget, heldAsExtra, keepListed, learnOn } from "./repos.js";
+import { addTarget, heldAsExtra, heldElsewhere, join, keepListed, learnOn, roomFor } from "./repos.js";
 import { contactOf } from "./understand.js";
 import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage } from "./views-model.js";
@@ -27,6 +27,7 @@ import * as pages from "./pages.js";
 import * as laterPages from "./pages-later.js";
 import * as legalPages from "./pages-legal.js";
 import * as appPages from "./pages-app.js";
+import * as repoPages from "./pages-repos.js";
 import { pyStrip, pySlice, quote, urlencode } from "./py.js";
 import { parseExact } from "./pyjson.js";
 import * as record from "./record.js";
@@ -73,6 +74,7 @@ const OPERATOR_STATE = "operator_state"; // the state of one making of the repos
 const OPERATOR_SAID = "operator_said";
 const CONNECT = "connect_asked"; // the state of one way back from the host after installing Seam's application
 const CONNECT_SAID = "connect_said";
+const CONNECT_WHERE = "connect_where"; // SEAM-RECONNECT: { installation, repositories: [{ repository, name, branch }] } that wait for the owner to say where they belong
 const ISSUE_SAID = "issue_said";
 const SAID_AT = "said_at"; // SEAM-UX-1: the element of the home the note is about; the answer goes there
 export const tell = (session, at, words) => {
@@ -686,16 +688,12 @@ export const connectedBackView = {
       if (target === null) return redirect("/systems/");
       return keepListed(req, target, c.found);
     }
-    const owned = () => req.storage.one("SELECT count(*) AS n FROM membership JOIN system ON system.id = membership.system_id WHERE membership.person_id = ? AND membership.role = ? AND system.removed IS NULL", req.person.id, OWNER).n;
-    const added = [];
     const again = [];
     const already = [];
     const stopped = [];
-    const over = []; // repositories that did not fit in the system of this connection (it holds at most MOST_REPOSITORIES)
-    let grouped = null; // Learn on: the repositories picked in one connection join one system (the first new one makes it)
+    const fresh = []; // repositories that are in no system of this person: they become a system, or (Learn on) join one; see makeSystems and connectedWhere
     const inSystem = []; // SEAM-LEARN-1: a repository that is one of the repositories of a system of this person
     const notTheirs = []; // repositories this person can read but does not administer: left alone
-    let full = false;
     const codes = [...c.codes];
     for (const installation of c.found) {
       const listedNow = new Set(installation.repositories.map((one) => one.repository.toLowerCase()));
@@ -723,34 +721,8 @@ export const connectedBackView = {
             scheduleScan(req, existing.id, req.now);
             again.push(one.repository);
           }
-        } else if (grouped !== null && grouped.installation === installation.id) {
-          if (grouped.names.length >= MOST_REPOSITORIES) over.push(one.repository);
-          else {
-            req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", grouped.id, one.repository, one.branch || "main", req.now);
-            grouped.names.push(one.repository);
-          }
-        } else if (owned() >= req.settings.MAX_SYSTEMS) {
-          full = true;
         } else {
-          const name = validName(pySlice(one.name, 80)) ? pySlice(one.name, 80) : "A repository";
-          const id = req.storage.one(
-            "INSERT INTO system (name, repository, branch, pairing, pairing_digest, created, via, installation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            name,
-            one.repository,
-            one.branch || "main",
-            pair.code,
-            pair.digest,
-            req.now,
-            VIA_APP,
-            installation.id,
-          ).id;
-          req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", id, one.repository, one.branch || "main", req.now);
-          req.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, ?, '', ?)", id, req.person.id, OWNER, req.now);
-          note(req.storage, id, req.person.login, `Connected through Seam's application on ${HOST}.`, req.now);
-          scheduleScan(req, id, req.now);
-          const names = [one.repository];
-          added.push({ id, repository: one.repository, names });
-          if (req.settings.learn) grouped = { id, installation: installation.id, names };
+          fresh.push({ installation: installation.id, one, pair });
         }
       }
       // A repository no longer given to Seam: its system says so, and is not looked at again. Only
@@ -770,21 +742,149 @@ export const connectedBackView = {
         stopped.push(row.repository);
       }
     }
+    // SEAM-RECONNECT: with Learn on, when the owner has a system of this installation with room for all of them, the new repositories wait for the owner's answer
+    const asking = fresh.length > 0 && req.settings.learn && fresh.every((one) => one.installation === fresh[0].installation) && roomFor(req.storage, req.person.id, fresh[0].installation, fresh.map((one) => one.one.repository)).length > 0;
+    const { added, over, full } = asking ? { added: [], over: [], full: false } : makeSystems(req, fresh);
     const said = [];
-    if (added.length === 1 && added[0].names.length > 1) said.push(`Seam made one system of ${added[0].names.slice(0, -1).join(", ")} and ${added[0].names.at(-1)}, and looks at it now.`);
-    else if (added.length) said.push(`Seam added ${added.length === 1 ? added[0].repository : `${added.length} systems`} and looks at ${added.length === 1 ? "it" : "each"} now.`);
-    if (over.length) said.push(`Seam did not add ${over.slice(0, 5).join(", ")}${over.length > 5 ? ` and ${over.length - 5} more` : ""}: a system holds up to ${MOST_REPOSITORIES} repositories. Connect again to start a second system.`);
+    said.push(...madeWords(added, over));
     if (again.length) said.push(`Seam looks again at ${again.join(", ")}.`);
     if (already.length) said.push(`${already.join(", ")} ${already.length === 1 ? "is" : "are"} in Seam already, through the setup file, and stay${already.length === 1 ? "s" : ""} as ${already.length === 1 ? "it is" : "they are"}.`);
     if (inSystem.length) said.push(`${inSystem.join(", ")} ${inSystem.length === 1 ? "is" : "are"} one of the repositories of a system of yours already.`);
     if (stopped.length) said.push(`Seam no longer looks at ${stopped.join(", ")}: ${stopped.length === 1 ? "it is" : "they are"} no longer given to Seam on ${HOST}.`);
     if (notTheirs.length) said.push(`Seam did not add ${notTheirs.slice(0, 5).join(", ")}${notTheirs.length > 5 ? ` and ${notTheirs.length - 5} more` : ""}: you can see ${notTheirs.length === 1 ? "it" : "them"} on ${HOST} but do not administer ${notTheirs.length === 1 ? "it" : "them"}. An administrator of ${notTheirs.length === 1 ? "that repository" : "those repositories"} can connect ${notTheirs.length === 1 ? "it" : "them"}.`);
-    if (full) said.push("You have as many systems as Seam takes for one person, so some repositories were not added.");
+    if (full) said.push(FULL_WORDS);
     if (c.found.some((one) => one.more)) said.push(`Seam read the first ${CONNECT_PAGE} repositories of an account; pick fewer on ${HOST} to choose which.`);
+    if (asking) {
+      req.session.set(CONNECT_WHERE, { installation: fresh[0].installation, repositories: fresh.map(({ one }) => ({ repository: one.repository, name: one.name, branch: one.branch || "main" })) });
+      if (said.length) req.session.set(CONNECT_SAID, said.join(" "));
+      return redirect("/systems/connected/where");
+    }
     if (!said.length) said.push("Nothing changed: every repository you gave Seam is here already.");
     const toHome = added.length === 1 && c.found.length === 1 && !already.length;
     req.session.set(toHome ? ISSUE_SAID : CONNECT_SAID, said.join(" ")); // the home of the new system shows it (what Seam made of the repositories); Your systems shows the others
     if (toHome) return redirect(`/systems/${added[0].id}/`);
+    return redirect("/systems/");
+  }),
+};
+
+// --- Where do the repositories of a later connection belong? (SEAM-RECONNECT, Learn on only)
+//
+// The way back makes nothing when the owner has a system of this installation with room for all the new repositories: it keeps them in the session (CONNECT_WHERE) and
+// sends the owner here. One answer: a system with room (the first that holds a repository of the same host owner is chosen already), or a new system. Until the answer,
+// the repositories are in no system. A repository that the owner did not pick is never in the list. The choices are worked out again at each request from the owner's own
+// systems, so only the owner of a system adds to it, and a made-up number finds nothing. A system is made, or a repository joins, through the code that always did it.
+
+const FULL_WORDS = "You have as many systems as Seam takes for one person, so some repositories were not added.";
+
+function madeWords(added, over) {
+  const words = [];
+  if (added.length === 1 && added[0].names.length > 1) words.push(`Seam made one system of ${added[0].names.slice(0, -1).join(", ")} and ${added[0].names.at(-1)}, and looks at it now.`);
+  else if (added.length) words.push(`Seam added ${added.length === 1 ? added[0].repository : `${added.length} systems`} and looks at ${added.length === 1 ? "it" : "each"} now.`);
+  if (over.length) words.push(`Seam did not add ${over.slice(0, 5).join(", ")}${over.length > 5 ? ` and ${over.length - 5} more` : ""}: a system holds up to ${MOST_REPOSITORIES} repositories. Connect again to start a second system.`);
+  return words;
+}
+
+// Systems from the repositories that are in no system: [{ installation, one: { repository, name, branch }, pair: { code, digest } }]. With Learn on, the repositories of
+// one connection become ONE system (the first makes it, up to MOST_REPOSITORIES); the rest are in `over`.
+function makeSystems(req, fresh) {
+  const owned = () => req.storage.one("SELECT count(*) AS n FROM membership JOIN system ON system.id = membership.system_id WHERE membership.person_id = ? AND membership.role = ? AND system.removed IS NULL", req.person.id, OWNER).n;
+  const made = { added: [], over: [], full: false };
+  let grouped = null;
+  for (const { installation, one, pair } of fresh) {
+    if (grouped !== null && grouped.installation === installation) {
+      if (grouped.names.length >= MOST_REPOSITORIES) made.over.push(one.repository);
+      else {
+        req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", grouped.id, one.repository, one.branch || "main", req.now);
+        grouped.names.push(one.repository);
+      }
+    } else if (owned() >= req.settings.MAX_SYSTEMS) {
+      made.full = true;
+    } else {
+      const name = validName(pySlice(one.name, 80)) ? pySlice(one.name, 80) : "A repository";
+      const id = req.storage.one(
+        "INSERT INTO system (name, repository, branch, pairing, pairing_digest, created, via, installation_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        name,
+        one.repository,
+        one.branch || "main",
+        pair.code,
+        pair.digest,
+        req.now,
+        VIA_APP,
+        installation,
+      ).id;
+      req.storage.run("INSERT INTO system_repository (system_id, repository, branch, added) VALUES (?, ?, ?, ?)", id, one.repository, one.branch || "main", req.now);
+      req.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) VALUES (?, ?, ?, '', ?)", id, req.person.id, OWNER, req.now);
+      note(req.storage, id, req.person.login, `Connected through Seam's application on ${HOST}.`, req.now);
+      scheduleScan(req, id, req.now);
+      const names = [one.repository];
+      made.added.push({ id, repository: one.repository, names });
+      if (req.settings.learn) grouped = { id, installation, names };
+    }
+  }
+  return made;
+}
+
+// What still waits in the session: the repositories that are in no system now. Null when nothing waits.
+function waiting(req) {
+  const kept = req.session.get(CONNECT_WHERE, null);
+  if (kept === null || typeof kept !== "object" || !Array.isArray(kept.repositories) || !["string", "number"].includes(typeof kept.installation)) return null;
+  const list = kept.repositories
+    .filter((one) => one !== null && typeof one === "object" && typeof one.repository === "string" && parseRepository(one.repository) === one.repository && !isJobsRepository(req.settings, one.repository) && !heldElsewhere(req.storage, one.repository, 0))
+    .map((one) => ({ repository: one.repository, name: typeof one.name === "string" ? one.name : "", branch: parseBranch(typeof one.branch === "string" ? one.branch : "") ?? "main" }))
+    .slice(0, MOST_REPOSITORIES);
+  return list.length ? { installation: kept.installation, repositories: list } : null;
+}
+
+export const connectedWhere = {
+  rule: PERSON,
+  // A pairing code for each repository, ready before the view runs, as `add` does; used only for "A new system".
+  async prepare(req) {
+    if (req.method !== "POST") return;
+    req.codes = [];
+    for (let at = 0; at < (waiting(req)?.repositories.length ?? 0); at++) {
+      const made = newCode(req.random);
+      req.codes.push({ code: made, digest: await digest(made) });
+    }
+  },
+  run: methods(BOTH, (req) => {
+    if (!req.settings.learn) return notFound();
+    const kept = waiting(req);
+    if (kept === null) {
+      req.session.pop(CONNECT_WHERE, null);
+      return redirect("/systems/");
+    }
+    const rooms = roomFor(req.storage, req.person.id, kept.installation, kept.repositories.map((one) => one.repository));
+    const pick = rooms.find((one) => one.likely)?.id ?? "new";
+    const show = (problem, status) => req.page(repoPages.connectWhere, { place: "systems", repositories: kept.repositories, rooms, pick, problem }, status);
+    if (req.method === "GET") return show("", 200);
+    const asked = req.form().get("where", "");
+    const room = rooms.find((one) => String(one.id) === asked);
+    if (asked !== "new" && room === undefined) return show("Pick one of the choices.", 422);
+    const before = req.session.pop(CONNECT_SAID, "");
+    req.session.pop(CONNECT_WHERE, null);
+    if (room !== undefined) {
+      // join keeps its own stretch (it checks and writes in one), so it runs after this request's: the part that waits, as Add another repository does
+      const { session } = req;
+      req.afterwards = async () => {
+        const system = getSystem(req.storage, room.id);
+        const failed = [];
+        for (const one of kept.repositories) {
+          const words = join(req, one.repository, { branch: one.branch, reason: "", staging: "" }, system);
+          if (!systemRepositories(req.storage, system).some((row) => row.repository.toLowerCase() === one.repository.toLowerCase())) failed.push(words);
+        }
+        const joined = kept.repositories.length - failed.length;
+        session.set(ISSUE_SAID, [before, ...(joined ? [`Seam added ${joined === 1 ? "one repository" : `${joined} repositories`} to ${system.name} and looks at the system again now.`] : []), ...failed].filter(Boolean).join(" "));
+        return redirect(`/systems/${system.id}/`);
+      };
+      return redirect("/systems/");
+    }
+    const { added, over, full } = makeSystems(req, kept.repositories.map((one, at) => ({ installation: kept.installation, one, pair: req.codes[at] })));
+    const said = [before, ...madeWords(added, over), ...(full ? [FULL_WORDS] : [])].filter(Boolean).join(" ");
+    if (added.length === 1) {
+      req.session.set(ISSUE_SAID, said);
+      return redirect(`/systems/${added[0].id}/`);
+    }
+    req.session.set(CONNECT_SAID, said);
     return redirect("/systems/");
   }),
 };

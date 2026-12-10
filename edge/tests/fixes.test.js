@@ -29,6 +29,9 @@ test("F7: connecting makes a system of each repository but not of the jobs repos
   assert.deepEqual(systemsOf(w), ["ada/shop"]);
   w.host.repositories[11].push(repository("ada/site"));
   await connect(w, w.ada, { setupAction: "update" }); // the owner changes the installation: the jobs repository is listed again
+  assert.deepEqual(systemsOf(w), ["ada/shop"]); // Learn on: Seam asks where ada/site belongs first (SEAM-RECONNECT), and the jobs repository is not in the question
+  assert.ok(!(await w.ada.get("/systems/connected/where")).text.includes(JOBS));
+  await w.ada.post("/systems/connected/where", { where: "new" });
   assert.deepEqual(systemsOf(w), ["ada/shop", "ada/site"]);
   assert.ok(!(await w.ada.get("/systems/")).text.includes(JOBS));
   // the list of "Add a system" does not offer it either

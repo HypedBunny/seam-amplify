@@ -38,3 +38,24 @@ export function branchQuestion(f, c) {
 </div>`,
   });
 }
+
+// The question after a later connection (SEAM-RECONNECT, views.js connectedWhere): where do the new repositories belong? Every name came from the host: shown as text, through html.js.
+export function connectWhere(f, c) {
+  const many = c.repositories.length > 1;
+  return base(f, c, {
+    title: html`Where do these repositories belong? · Seam`,
+    body: html`<div class="sx-body">
+  <div class="sx-head"><h1>Where do these repositories belong?</h1><p class="sx-lead">You gave Seam ${many ? "these repositories" : "this repository"} on ${f.host}. ${many ? "They are" : "It is"} in no system yet. Pick the system ${many ? "they join" : "it joins"}, or start a new system.</p></div>
+  ${c.problem && html`<p class="sx-note" role="alert">${c.problem}</p>`}
+  <ul class="sx-panel sx-rows">${c.repositories.map((one) => html`<li><span class="sx-row-top"><span>${one.repository}</span></span></li>`)}</ul>
+  <form method="post" action="/systems/connected/where" class="sx-form">${csrf(f)}
+    <fieldset><legend>Where they belong</legend>
+      ${c.rooms.map((room) => html`<p><label><input type="radio" name="where" value="${room.id}"${room.id === c.pick && html` checked`}> ${room.name} <span class="sx-small sx-muted">(${room.held.join(", ")})</span></label></p>`)}
+      <p><label><input type="radio" name="where" value="new"${c.pick === "new" && html` checked`}> A new system</label></p>
+    </fieldset>
+    <button class="sx-btn sx-btn-primary" type="submit">Continue</button>
+  </form>
+  <p><a href="/systems/">Back to Your systems</a></p>
+</div>`,
+  });
+}

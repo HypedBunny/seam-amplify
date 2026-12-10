@@ -71,6 +71,25 @@ export function keepListed(req, target, found) {
   return redirect(`/systems/${target.id}/settings/repositories/add`);
 }
 
+// SEAM-RECONNECT: where may the new repositories of one connection join? The systems of this person that came in through the application, that Seam still reads, that
+// were made of this installation (a system reads all its repositories through one installation), and that have room for all of them. `likely` is true when each owner
+// of a new repository (the part before "/") already owns a repository of the system.
+const ownerOf = (repository) => repository.slice(0, repository.indexOf("/")).toLowerCase();
+export function roomFor(storage, personId, installation, repositories) {
+  const rows = storage.all(
+    "SELECT system.* FROM system JOIN membership ON membership.system_id = system.id WHERE membership.person_id = ? AND membership.role = ? AND system.removed IS NULL AND system.via = ? AND system.access_lost IS NULL AND system.installation_id = ? ORDER BY system.name, system.id",
+    personId,
+    OWNER,
+    VIA_APP,
+    installation,
+  );
+  const owners = new Set(repositories.map(ownerOf));
+  return rows
+    .map((row) => ({ id: row.id, name: row.name, held: systemRepositories(storage, row).map((one) => one.repository) }))
+    .filter((one) => one.held.length + repositories.length <= MOST_REPOSITORIES)
+    .map((one) => ({ ...one, likely: [...owners].every((owner) => one.held.some((name) => ownerOf(name) === owner)) }));
+}
+
 const candidates = (req) => {
   const kept = req.session.get(ADD_LIST, null);
   if (kept === null || typeof kept !== "object" || kept.system !== req.system.id || !Array.isArray(kept.names)) return null;
@@ -80,9 +99,9 @@ const candidates = (req) => {
 
 const hostContext = (req) => ({ storage: req.storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now: req.now });
 
-// The repository joins the system, in one stretch with its checks, after the host was asked.
-function join(req, repository, decided) {
-  const { storage, system } = req;
+// The repository joins the system (the one of the request, or `system`), in one stretch with its checks, after the host was asked.
+export function join(req, repository, decided, system = req.system) {
+  const { storage } = req;
   return storage.transaction(() => {
     const rows = systemRepositories(storage, system);
     if (isJobsRepository(req.settings, repository)) return "That repository belongs to Seam itself, so Seam added nothing.";
