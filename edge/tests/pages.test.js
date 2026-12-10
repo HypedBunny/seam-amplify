@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { HOST, MERGE_WORDS } from "../src/facts.js";
 import { dateFormat } from "../src/py.js";
 import { connect, makeApp, runScans, setUp, testRepository } from "./madeuphost.mjs";
+import { toastOf } from "./madeupagents.mjs";
 
 const CSS = readFileSync(new URL("../../control/static/seam.css", import.meta.url), "utf8");
 const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
@@ -214,10 +215,14 @@ test("after a press the page opens at what was pressed, with the note there; a r
     return page.slice(page.lastIndexOf('<section class="ls-card"', at), page.indexOf("</section>", at));
   };
   const page = (await w.ada.get(fixed.headers.get("location"))).text;
-  const entry = cardOf(page, "pyyaml");
-  assert.ok(entry.slice(0, entry.indexOf("<details")).includes("Opened pull request #"), entry.slice(0, 800));
+  // the note is one toast above the page (not a line in the card): calm, it names the card, and the card is where the page opens
+  const toast = page.slice(page.indexOf('<div class="sx-toasts">'), page.indexOf("</button>", page.indexOf('<div class="sx-toasts">')));
+  assert.ok(toast.includes('role="status"') && toast.includes("Opened pull request #") && toast.includes(`href="#entry-${r.lead("pyyaml")}"`), toast);
+  assert.ok(!cardOf(page, "pyyaml").includes("Opened pull request #"), "the card does not repeat it");
   const issued = await w.ada.post(`/systems/${system.id}/findings/${r.lead("requests")}/issue`, {});
   assert.equal(issued.headers.get("location"), `/systems/${system.id}/#entry-${r.lead("requests")}`);
+  const filed = toastOf((await w.ada.get(issued.headers.get("location"))).text);
+  assert.match(filed, /^<div id="sx-toast" class="sx-toast" role="status" data-seconds="10"><p>Filed as issue #\d+ on /, filed); // a filing is a calm toast
   assert.equal((await w.ada.post(`/systems/${system.id}/findings/critical/issues`, {})).headers.get("location"), `/systems/${system.id}/#problems`);
   // a fix running, then failed
   const at = w.p.state.now;

@@ -93,7 +93,6 @@ export function appChange(f, c) {
   ${where(f, "Ask for a change")}
   <h1>Ask for a change</h1>
   <p class="ls-lead">${rec ? "Seam prepared this change for you. Read it, then send it. Seam makes the change, and you approve it." : "Say what you need, in your own words. Seam prepares it, and you approve it."}</p>
-  ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${ask}
   <section class="ls-history" aria-labelledby="ask-log"><h2 id="ask-log">Your changes</h2>${jobs.length ? html`<ol>${jobs.map((job) => changeItem(f, job))}</ol>` : html`<p class="sx-small sx-muted">No change asked yet. Each change you ask for shows here, newest first.</p>`}</section>
   ${more(
@@ -141,8 +140,7 @@ export function appHome(f, c) {
   const looking = scan !== null && (scan.state === "waiting" || scan.state === "running");
   const looked = scan !== null && scan.finished !== null;
   const owner = f.role === "owner" && system.accessLost === null;
-  const { cards, watch, placed, html: cardsHtml } = fixCards(f, c);
-  const placedHere = Boolean(c.saidAt) && placed.includes(c.saidAt);
+  const { cards, watch, html: cardsHtml } = fixCards(f, c);
   const modelAsk = c.model === "ready";
   // a change waiting for Approve and merge; one that was started from a card waits on that card (SEAM-RECOMMEND-1), and counts there
   const ready = c.change?.job && c.change.job.state === "done" && mergeState(c.change.job) === "ready" && !cards.some((card) => card.change?.id === c.change.job.id) ? c.change.job : null;
@@ -165,7 +163,6 @@ export function appHome(f, c) {
     title: html`${system.name} · Seam`,
     body: html`<main class="sx-body ls">
   ${where(f, "Security check")}
-  ${c.said && !placedHere && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${c.picked && html`<p class="sx-note ls-note" role="status">These are the problems of ${c.picked} only. <a href="/systems/${system.id}/">Show every repository</a></p>`}
   ${system.accessLost === null && !looked && firstSteps(3)}
   ${head}

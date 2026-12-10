@@ -36,6 +36,22 @@
       navigator.clipboard.writeText(from.textContent).then(function () { button.textContent = "Copied"; });
     }
   });
+  // SEAM-TOAST: the message of a press is in the page already. The script adds the close button, and for an info (data-seconds) the timer:
+  // it waits while the pointer or the focus is on the toast. An error has no timer and stays until it is closed.
+  var toast = document.getElementById("sx-toast");
+  if (toast) {
+    var closer = toast.querySelector(".sx-toast-close");
+    var timer = 0;
+    var seconds10 = Number(toast.getAttribute("data-seconds")) || 0;
+    var gone = function () { window.clearTimeout(timer); if (toast.parentNode) { toast.parentNode.removeChild(toast); } };
+    var arm = function () { if (seconds10 > 0) { window.clearTimeout(timer); timer = window.setTimeout(gone, seconds10 * 1000); } };
+    if (closer) { closer.hidden = false; closer.addEventListener("click", gone); }
+    toast.addEventListener("mouseenter", function () { window.clearTimeout(timer); });
+    toast.addEventListener("focusin", function () { window.clearTimeout(timer); });
+    toast.addEventListener("mouseleave", arm);
+    toast.addEventListener("focusout", arm);
+    arm();
+  }
   // The page shell. On a phone its left column is a drawer: the menu button opens it (without this
   // script, the link to #sh-side does, by itself). The menus of the top bar close when one clicks away
   // or presses Esc, and Esc closes the drawer; the page behind the open drawer is inert.

@@ -57,10 +57,21 @@ const demoNote = (f, c) => html`<p class="sx-note" role="note">${f.canReturn ? D
 ${c.place === "home" && html`<section class="ls-try" aria-labelledby="try-title"><h2 id="try-title">What to try in the demo</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></section>
 `}`;
 
+// The message that a press left (views.js `tell`), as one toast above the page. It is in the page, so it shows without scripts: seam.js
+// only adds the close button and, for an info, the 10 seconds. An error is red with role "alert" and stays until it is closed. It links to
+// the element it is about when this page has that element.
+const toast = (c, body) => {
+  if (!c.said) return "";
+  const error = c.saidKind === "error";
+  const here = Boolean(c.saidAt) && body.text.includes(` id="${c.saidAt}"`);
+  return html`<div class="sx-toasts"><div id="sx-toast" class="sx-toast${error ? " is-error" : ""}" role="${error ? "alert" : "status"}"${error ? "" : html` data-seconds="10"`}><p>${c.said}${here && html` <a href="#${c.saidAt}">Show where</a>`}</p><button class="sx-toast-close" type="button" aria-label="Close this message" hidden><svg class="sx-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div></div>`;
+};
+
 export function base(f, c, { title, top, nav, body }) {
+  const toasts = toast(c, body);
   if (f.shell) {
     const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && demoNote(f, c)}${c.contactAsk === true && contactCard(f)}`;
-    return shellPage(f, c, { title, top: top && html`<div class="sh-strip">${top}</div>`, plain: nav === "", body, notes, tail: tourNote(f, c), card: tourCard(f, c) });
+    return shellPage(f, c, { title, top: top && html`<div class="sh-strip">${top}</div>`, plain: nav === "", body, notes, toasts, tail: tourNote(f, c), card: tourCard(f, c) });
   }
   const person = f.person;
   const system = f.system;
@@ -87,7 +98,7 @@ export function base(f, c, { title, top, nav, body }) {
 <script src="/static/seam.js" defer></script>
 </head>
 <body${c.refresh && html` data-refresh="20"`}${c.wait && html` data-refresh="5" data-refresh-most="120"`}${c.reload && html` data-refresh="60"`}${c.go && html` data-go="${c.go}"`}>
-<div class="seam-ui"><section class="sx-screen"><div class="sx-frame">
+<div class="seam-ui">${toasts}<section class="sx-screen"><div class="sx-frame">
 <header class="sx-top"><span class="sx-brand"><img class="sx-logo" src="/static/seam-mark.png" width="34" height="34" alt=""><span class="sx-word">seam</span></span>
 ${topBlock}
 <div class="sx-top-end">${person && html`<span class="sx-chip"><span class="sx-chip-lbl">This month</span><b>$0</b></span><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">${icon("account")}Sign out</button></form>`}</div></header>
@@ -210,7 +221,6 @@ function fleet(f, c) {
     title: "Your systems · Seam",
     body: html`<main class="sx-body ls">
   <h1>${rows.length ? `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.` : "Connect your first system."}</h1>
-  ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${rows.length ? html`<ul class="ls-rows" aria-label="Your systems">${rows.map((row, at) => html`<li class="ls-row">${stat(row)}<div><a class="sname" href="/systems/${row.system.id}/">${row.system.name}</a><p>${line(row)}</p></div><a class="sx-btn${at === first ? " sx-btn-primary" : ""}" href="/systems/${row.system.id}/" aria-label="Open ${row.system.name}">Open</a></li>`)}</ul>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}`}
   <p class="ls-tail"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}${rows.length ? "Add a system" : "Add a system by hand"}</a></p>
 </main>`,
@@ -235,7 +245,7 @@ export function systems(f, c) {
           : html`<a class="sx-btn" href="/systems/add">${icon("plus")}Add a system</a>`
     }
   </div>
-  ${c.said && html`<p class="sx-note" role="status">${c.said}</p>`}${c.ready && !rows.length && firstSteps(2)}${c.ready && (rows.length ? html`<details class="sx-detail"><summary>${icon("open")}What Seam can and cannot do with this access</summary><div class="sx-detail-body">${promise()}</div></details>` : promisePanel(f, c.connect))}${
+  ${c.ready && !rows.length && firstSteps(2)}${c.ready && (rows.length ? html`<details class="sx-detail"><summary>${icon("open")}What Seam can and cannot do with this access</summary><div class="sx-detail-body">${promise()}</div></details>` : promisePanel(f, c.connect))}${
     rows.length
       ? html`<ul class="sx-sys-list">
     <li class="sx-sys sx-sys-head" aria-hidden="true"><span>System</span><span>Stage</span><span>Health</span><span>This month</span><span></span></li>
@@ -398,7 +408,6 @@ export function operatorApp(f, c) {
     title: "Seam's application · Seam",
     body: html`<div class="sx-body">
   <div class="sx-head"><h1>Seam's application on ${host}</h1><p class="sx-lead">One application on ${host}, made by you in one step. Founders install it on their account and pick their repositories; Seam then scans them by itself, every day, and files what it finds as issues, and opens pull requests that fix it, when they ask.</p></div>
-  ${c.said && html`<p class="sx-note" role="status">${c.said}</p>`}
   <p class="sx-small"><a href="/operator/people">People: who signed in to this Seam and when</a></p>
   ${
     app

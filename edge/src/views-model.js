@@ -19,7 +19,11 @@ import { notAllowed, notFound, redirect } from "./web.js";
 const SAID = "model_said";
 const methods = (allowed, run) => (req) => (allowed.includes(req.method) ? run(req) : notAllowed(allowed));
 const back = (system) => `/systems/${system.id}/model`;
-const say = (req, words) => req.session.set(SAID, words);
+export const SAID_KIND = "said_kind"; // "error" when Seam did not do what was asked, "info" otherwise: the caller says (views.js `tell`)
+const say = (req, words, kind = "info") => {
+  req.session.set(SAID, words);
+  req.session.set(SAID_KIND, kind);
+};
 
 const STEP_WORDS = { fetch: "Fetching the code.", layers: "Drawing the map.", condense: "Making the map short.", done: "Read." };
 
@@ -115,6 +119,7 @@ export function modelContext(req, system) {
     updating: updating(storage, system.id),
     save: req.role === OWNER && !isDemo(req.person) && staleGraphs(storage, system).length > 0, // slice 4: "Save graph to repository"
     said: req.session.pop(SAID, ""),
+    saidKind: req.session.pop(SAID_KIND, "info"),
     owner: req.role === OWNER && !isDemo(req.person),
     confirmedBy: person?.login ?? "",
     demo: isDemo(req.person),
@@ -134,7 +139,7 @@ export const modelConfirm = {
     const { storage, system } = req;
     const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
     if (row === null || row.state !== "ready") {
-      say(req, "There is no map to confirm now. Look at the page again.");
+      say(req, "There is no map to confirm now. Look at the page again.", "error");
       return redirect(back(system));
     }
     storage.run("UPDATE system_model SET state = 'confirmed', confirmed = ?, confirmed_by = ?, model = ? WHERE id = ? AND state = 'ready'", req.now, req.person.id, JSON.stringify({ ...metaOf(row), changes: [] }), row.id); // the changes of an update are checked now
@@ -149,7 +154,7 @@ export const modelSync = {
   run: methods(["POST"], (req) => {
     if (!learnOn(req)) return notFound();
     const done = sync(req.storage, req.system);
-    if (done.said) say(req, done.said);
+    if (done.said) say(req, done.said, "error");
     else {
       note(req.storage, req.system.id, req.person.login, "Pressed Sync: Seam brings in the changes made outside Seam.", req.now);
       say(req, "Seam is reading the changes now. The page shows how far it is.");
@@ -180,26 +185,26 @@ export const modelCorrect = {
     const row = storage.one("SELECT * FROM system_model WHERE system_id = ?", system.id);
     const learn = req.settings.learnModel;
     if (row === null) {
-      say(req, "Seam has not linked the repositories of this system yet.");
+      say(req, "Seam has not linked the repositories of this system yet.", "error");
       return redirect(back(system));
     }
     if (!learn || typeof req.converseLearn !== "function") {
-      say(req, OFF);
+      say(req, OFF, "error");
       return redirect(back(system));
     }
     const words = pyStrip(req.form().get("correction", ""));
     const retry = row.state === "learning";
     if (!retry && (words === "" || words.length > CORRECTION_MOST)) {
-      say(req, `Write what is wrong or missing, in at most ${CORRECTION_MOST} characters. Seam asked nothing.`);
+      say(req, `Write what is wrong or missing, in at most ${CORRECTION_MOST} characters. Seam asked nothing.`, "error");
       return redirect(back(system));
     }
     if (retry && words !== "") {
-      say(req, "Seam has no map of this system yet, so there is nothing to correct. Press Try again.");
+      say(req, "Seam has no map of this system yet, so there is nothing to correct. Press Try again.", "error");
       return redirect(back(system));
     }
     const claimed = claimModel(storage, learn, system.id, req.now, contactOf(storage));
     if (claimed.said) {
-      say(req, claimed.said);
+      say(req, claimed.said, "error");
       return redirect(back(system));
     }
     const { session } = req;
@@ -208,6 +213,7 @@ export const modelCorrect = {
       const worked = await performModel(ctx, learn, system.id, claimed, words);
       if (worked) note(storage, system.id, req.person.login, retry ? "Asked Amazon Nova for the map of this system again." : "Corrected the map of this system, and Amazon Nova drew it again.", req.now);
       session.set(SAID, worked ? (retry ? "Seam has a map of this system now. Check it." : "Seam asked Amazon Nova again with your words. Check the new map.") : `${FAILED} The map is as it was.`);
+      session.set(SAID_KIND, worked ? "info" : "error");
       return redirect(back(system));
     };
     return redirect(back(system));

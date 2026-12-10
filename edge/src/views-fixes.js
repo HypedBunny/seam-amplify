@@ -12,7 +12,7 @@ import { ADMIN, note, REVIEWER } from "./model.js";
 import { ADMINS, OWNER_ONLY } from "./roles.js";
 import { VIA_APP } from "./scan.js";
 import * as pages from "./pages-fixes.js";
-import { appContext, saidOf, tell } from "./views.js";
+import { appContext, kindOf, saidOf, tell } from "./views.js";
 import { notAllowed, notFound, redirect } from "./web.js";
 
 const methods = (allowed, run) => (req) => (allowed.includes(req.method) ? run(req) : notAllowed(allowed));
@@ -28,20 +28,20 @@ export const fixGroup = {
     const c = appContext(req, system);
     const found = recommend(c.groups, c.jobs, c.scan, c.lockOn).find((one) => one.id === req.form().get("fix", ""));
     if (found === undefined) {
-      tell(req.session, "recommended", CHANGED);
+      tell(req.session, "recommended", CHANGED, "error");
       return redirect(back);
     }
     const claimed = claimRecommendation(req.storage, system.id, found, req.person.id, req.now);
     if (claimed.said) {
-      tell(req.session, "recommended", claimed.said);
+      tell(req.session, "recommended", claimed.said, "error");
       return redirect(back);
     }
     if (found.kind === "lock" && typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm ends the job at its deadline (jobs.endLate)
     const ctx = ownContext(req);
     const session = req.session;
     req.afterwards = async () => {
-      const { said } = await (found.kind === "lock" ? startLock : runPin)(ctx, system, claimed.job);
-      tell(session, "recommended", said);
+      const done = await (found.kind === "lock" ? startLock : runPin)(ctx, system, claimed.job);
+      tell(session, "recommended", done.said, kindOf(done));
       return redirect(back);
     };
     return redirect(back);
@@ -58,14 +58,14 @@ export const mergePull = {
     if (system.via !== VIA_APP || system.accessLost !== null) return redirect(back);
     const claimed = claimMerge(req.storage, system.id, Number(req.args.job), req.now);
     if (claimed.said) {
-      tell(req.session, `merge-${req.args.job}`, claimed.said);
+      tell(req.session, `merge-${req.args.job}`, claimed.said, "error");
       return redirect(back);
     }
     const ctx = ownContext(req);
     const session = req.session;
     req.afterwards = async () => {
-      const { said } = await approveAndMerge(ctx, system, claimed.job, claimed.d);
-      tell(session, `merge-${claimed.job.id}`, said);
+      const done = await approveAndMerge(ctx, system, claimed.job, claimed.d);
+      tell(session, `merge-${claimed.job.id}`, done.said, done.merged ? "info" : "error");
       return redirect(back);
     };
     return redirect(back);

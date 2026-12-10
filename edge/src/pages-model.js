@@ -123,7 +123,6 @@ export function model(f, c) {
     body: html`<main class="sx-body sx-model ls">
   ${where(f, "Your system")}
   <h1>${confirmed ? "This is your system." : "Is this your system?"}</h1>
-  ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${ready && html`<section class="ls-sec" aria-labelledby="sys-for"><h2 id="sys-for">What it is for</h2><p class="ls-purpose">${row.purpose}</p></section>`}
   <p class="ls-chips">${chip(f, c)}</p>
   ${waiting(c)}

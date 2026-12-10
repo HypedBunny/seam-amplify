@@ -256,7 +256,7 @@ function finish(ctx, job, state, said, fields = {}) {
   );
   // SEAM-FIXES-2: the commit and the base branch that Seam recorded when it opened the pull request (merge.js checks them again at the press)
   if (fields.record) ctx.storage.run("UPDATE job SET detail = ? WHERE id = ?", JSON.stringify({ ...JSON.parse(ctx.storage.one("SELECT detail FROM job WHERE id = ?", job.id).detail), ...fields.record }), job.id);
-  return { said };
+  return { said, failed: state === "failed" };
 }
 
 // The commit that Seam checked and wrote, kept for the merge only when the host's own answer for the pull request names the same one.

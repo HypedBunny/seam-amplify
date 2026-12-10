@@ -12,7 +12,7 @@
 
 import { headId, kindOf } from "./fixes.js";
 import { promptOf, promptOfEntry, askModel } from "./explain.js";
-import { checkRequest, screenRequest } from "./guard.js";
+import { BadAnswer, checkRequest, screenRequest, whyFailed } from "./guard.js";
 import { partsOf } from "./model-use.js";
 
 export const MOST = 600; // characters of a request that Seam prepares
@@ -87,34 +87,54 @@ export const SYSTEM = [
   'Answer with one JSON object and no other words: {"verdict":"keep" or "revise","request":"the request"}. Use "keep" when the draft is right as it is, and then copy the draft into request.',
 ].join(" ");
 
-class BadAnswer extends Error {}
-
 // The model's words as a verdict: strict, as guard.verdictOf. Returns { verdict, request }; throws on any other shape.
 export function reviewOf(words) {
   let value;
   try {
     value = JSON.parse(String(words).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
   } catch {
-    throw new BadAnswer("the answer is not JSON");
+    throw new BadAnswer("not JSON");
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new BadAnswer("the answer has another shape");
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new BadAnswer("other shape");
   const { verdict, request } = value;
-  if ((verdict !== "keep" && verdict !== "revise") || typeof request !== "string" || request.trim() === "" || request.length > MOST) throw new BadAnswer("the answer has another shape");
+  if ((verdict !== "keep" && verdict !== "revise") || typeof request !== "string" || request.trim() === "" || request.length > MOST) throw new BadAnswer("other shape");
   return { verdict, request: request.trim() };
 }
 
 // The review of one draft. Returns { words, cost }: the text to keep, and what the call cost. Throws when the call itself failed
 // (the caller keeps nothing and uses the draft). A broken answer, a refusal or a failed check is not a failure of the call: the draft is kept.
-// `finding`, `group`: as askExplain (the whole entry of a package, or the finding alone). `ctx`: { converse }.
+// A call that throws or an answer that is not valid is tried once more, as guard.checkRequest does, and each failure leaves one line in the
+// log (its kind only); the cost is that of every answer that came back. `finding`, `group`: as askExplain (the whole entry of a package, or
+// the finding alone). `ctx`: { converse }.
 export async function vet(ctx, explain, finding, group, draft) {
   const quote = (text) => text.replaceAll("SEAM-DRAFT-", "SEAM-DRAFT-(quoted)-");
-  const answer = await askModel(ctx, explain, SYSTEM, `${quote(group ? promptOfEntry(group) : promptOf(finding))}\nSEAM-DRAFT-START\n${quote(draft)}\nSEAM-DRAFT-END`, { temperature: 0, maxTokens: REVIEW_TOKENS });
+  const text = `${quote(group ? promptOfEntry(group) : promptOf(finding))}
+SEAM-DRAFT-START
+${quote(draft)}
+SEAM-DRAFT-END`;
+  let cost = 0;
+  let answered = false;
+  let reviewed = null;
+  for (let attempt = 1; reviewed === null; attempt++) {
+    try {
+      const answer = await askModel(ctx, explain, SYSTEM, text, { temperature: 0, maxTokens: REVIEW_TOKENS });
+      cost += answer.cost;
+      answered = true;
+      reviewed = reviewOf(answer.words);
+    } catch (error) {
+      console.warn(`seam: the review of a draft failed (try ${attempt} of 2): ${whyFailed(error)}`);
+      if (attempt === 2) {
+        if (!answered) throw error; // no call came back: nothing to keep, nothing to count
+        return { words: draft, cost };
+      }
+    }
+  }
   let words = draft;
   try {
-    const { verdict, request } = reviewOf(answer.words);
+    const { verdict, request } = reviewed;
     if (verdict === "revise" && screenRequest(request) === null && (await checkRequest(ctx, explain, request)).category === null) words = request;
   } catch {
     words = draft;
   }
-  return { words, cost: answer.cost };
+  return { words, cost };
 }

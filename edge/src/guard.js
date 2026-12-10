@@ -75,7 +75,10 @@ export const SYSTEM = [
 ].join(" ");
 const MAX_OUTPUT_TOKENS = 120;
 
-class BadAnswer extends Error {}
+// An answer that is not valid. Its message is the kind of failure and nothing else: it goes to the log (whyFailed), so it never holds the model's words.
+export class BadAnswer extends Error {}
+// The kind of a failure, for the one line of the log: the kind of a bad answer, or the name of the error of the call.
+export const whyFailed = (error) => (error instanceof BadAnswer ? error.message : (error?.name ?? "Error"));
 
 // The model's words as a verdict: strict, as understand.js validates. Returns the category of a refusal, or null for "allow".
 export function verdictOf(words) {
@@ -83,30 +86,39 @@ export function verdictOf(words) {
   try {
     value = JSON.parse(String(words).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
   } catch {
-    throw new BadAnswer("the answer is not JSON");
+    throw new BadAnswer("not JSON");
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new BadAnswer("the answer has another shape");
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new BadAnswer("other shape");
   const { verdict, category, reason } = value;
-  if ((verdict !== "allow" && verdict !== "refuse") || !CATEGORIES.has(category) || typeof reason !== "string" || reason.length > 500) throw new BadAnswer("the answer has another shape");
-  if ((verdict === "allow") !== (category === "none")) throw new BadAnswer("the verdict and the category do not agree");
+  if ((verdict !== "allow" && verdict !== "refuse") || !CATEGORIES.has(category) || typeof reason !== "string" || reason.length > 500) throw new BadAnswer("other shape");
+  if ((verdict === "allow") !== (category === "none")) throw new BadAnswer("verdict and category disagree");
   return verdict === "allow" ? null : category;
 }
 
 // One Converse call (ctx.converse: Bedrock's, given by the server), temperature 0. Returns { category } or { category: null }
-// for "allow"; throws on any failure or on an answer that is not valid, and the caller then starts nothing (it fails closed).
+// for "allow". A call that throws, or an answer that is not valid, is tried once more (one more call and one more charge, counted in the
+// note below); the second failure throws, and the caller then starts nothing (it fails closed). Each failure leaves one line in the log:
+// its kind, never the request or the model's words.
 // ponytail: this call is not counted in the Explain budget. A system prompt of about 1,200 characters, a request of at most 2,000 and
 // 120 tokens out cost about 0.004 cent (Nova Lite) or 0.03 cent (Nova 2 Lite) for an ordinary request, and at most 0.03 cent or 0.16 cent
 // if every character of the request were a token. Nothing but the owner's sign-in and the consent box bounds the number of presses.
 // Upgrade: a row in `explanation` (it needs a migration: its finding_id is not null), or a count of checks for each person a day.
 export async function checkRequest(ctx, explain, request) {
-  const answer = await ctx.converse({
-    modelId: explain.model,
-    system: [{ text: SYSTEM }],
-    messages: [{ role: "user", content: [{ text: `SEAM-REQUEST-START\n${request}\nSEAM-REQUEST-END` }] }],
-    inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0 },
-  });
-  const words = (answer?.output?.message?.content ?? []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("");
-  return { category: verdictOf(words) };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const answer = await ctx.converse({
+        modelId: explain.model,
+        system: [{ text: SYSTEM }],
+        messages: [{ role: "user", content: [{ text: `SEAM-REQUEST-START\n${request}\nSEAM-REQUEST-END` }] }],
+        inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0 },
+      });
+      const words = (answer?.output?.message?.content ?? []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("");
+      return { category: verdictOf(words) };
+    } catch (error) {
+      console.warn(`seam: the check of a request failed (try ${attempt} of 2): ${whyFailed(error)}`);
+      if (attempt === 2) throw error;
+    }
+  }
 }
 
 // --- The result, after the agent: one file's path and text. Returns the reason in words, or null when it is fine.

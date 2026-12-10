@@ -874,8 +874,27 @@
 @media (prefers-reduced-motion: reduce) {
   .seam-ui .sh-side, .seam-ui .sh-sum, .seam-ui a.sh-link, .seam-ui .sx-btn { transition: none; }
 }
+/* SEAM-TOAST: the one message of a press, above the page. Fixed at the top right; on a phone it is the top strip, full width. An error is red;
+   both sit on the tokens, so the contrast holds in light and dark. It is in the page, so it shows without scripts: seam.js adds the close
+   button and the 10 seconds of an info. */
+.seam-ui .sx-toasts { position: fixed; z-index: 35; top: calc(var(--sh-bar, 0px) + 12px); right: 16px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.seam-ui .sx-toast { pointer-events: auto; display: flex; gap: 8px; align-items: flex-start; padding: 12px 8px 12px 14px; border: 1px solid var(--sx-accent-line); border-left: 4px solid var(--sx-accent); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); box-shadow: 0 6px 24px var(--sx-shadow); font-size: 14px; line-height: 1.45; animation: sx-toast-in 200ms ease-out; }
+.seam-ui .sx-toast.is-error { border-color: var(--sx-bad); background: var(--sx-bad-soft); }
+.seam-ui .sx-toast p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.seam-ui .sx-toast a { color: inherit; font-weight: 600; text-decoration: underline; }
+.seam-ui .sx-toast-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -6px 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.seam-ui .sx-toast-close[hidden] { display: none; }
+.seam-ui .sx-toast-close:hover { background: var(--sx-sunken); }
+@keyframes sx-toast-in { from { transform: translateY(-12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .seam-ui .sx-toast { animation: none; }
+}
+@media (max-width: 600px) {
+  .seam-ui .sx-toasts { top: var(--sh-bar, 0px); right: 0; left: 0; width: auto; }
+  .seam-ui .sx-toast { border-width: 1px 0 1px 4px; border-radius: 0; }
+}
 @media print {
-  .seam-ui .sh-top, .seam-ui .sh-side, .seam-ui .sh-scrim, .seam-ui .sh-skip { display: none; }
+  .seam-ui .sh-top, .seam-ui .sh-side, .seam-ui .sh-scrim, .seam-ui .sh-skip, .seam-ui .sx-toasts { display: none; }
   .seam-ui .sh { display: block; }
 }
 

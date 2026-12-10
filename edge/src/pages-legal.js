@@ -168,7 +168,6 @@ export function operatorLegal(f, c) {
     title: "Terms and privacy · Seam",
     body: html`<div class="sx-body">
   <div class="sx-head"><h1>Who you are, in the terms and the privacy policy</h1><p class="sx-lead">Seam's <a href="/terms">terms of use</a> and <a href="/privacy">privacy policy</a> are written from what Seam does. Three things only you know. Until all three are here, both pages say so.</p></div>
-  ${c.said && html`<p class="sx-note" role="status">${c.said}</p>`}
   <form method="post" action="/operator/legal" class="sx-form">${csrf(f)}
   <label for="legal-name">Your legal name, or your company's</label><input id="legal-name" name="name" type="text" maxlength="120" value="${legal.name}">
   <label for="legal-contact">Where people write to you: an e-mail address</label><input id="legal-contact" name="contact" type="text" maxlength="200" value="${legal.contact}">
