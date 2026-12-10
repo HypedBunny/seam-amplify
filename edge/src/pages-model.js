@@ -212,7 +212,9 @@ function speaks(f, c) {
 }
 
 // One card for each outside tool that the code shows: its kind as a quiet label, its name, what it does, and its state.
-const toolCard = (c, one) => html`<div class="fx-card"><span class="fx-k">${one.label}</span><b>${one.name}</b><small>${one.line}</small>${one.open > 0 ? html`<a class="fx-att" href="${c.homeHref}">${one.open} suggestion${one.open === 1 ? "" : "s"} on Home</a>` : html`<span class="fx-ok">${TICK}Fine</span>`}</div>`;
+// A web address as a name may break after each dot, never in the middle of a word (seen live: "kitchen.example.co / m").
+const dotted = (name) => String(name).split(".").map((piece, at) => (at ? html`.<wbr>${piece}` : piece));
+const toolCard = (c, one) => html`<div class="fx-card"><span class="fx-k">${one.label}</span><b>${dotted(one.name)}</b><small>${one.line}</small>${one.open > 0 ? html`<a class="fx-att" href="${c.homeHref}">${one.open} suggestion${one.open === 1 ? "" : "s"} on Home</a>` : html`<span class="fx-ok">${TICK}Fine</span>`}</div>`;
 const TICK = html`<svg class="sx-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>`;
 const tools = (c) => html`<section class="fx-grp" id="tools" aria-labelledby="tools-h"><h2 class="fx-h" id="tools-h">The tools your system depends on</h2>${c.tools.length === 0 ? html`<p class="fx-plain">Seam found no outside tool in the code. It can miss a tool that it does not know.</p>` : html`<div class="fx-svc">${c.tools.map((one) => toolCard(c, one))}</div>`}</section>`;
 

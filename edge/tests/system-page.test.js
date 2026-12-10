@@ -27,7 +27,7 @@ async function demoPage() {
 
 const before = (html, one, two) => html.indexOf(one) >= 0 && html.indexOf(one) < html.indexOf(two);
 const folds = (html) => html.slice(html.indexOf('id="fits"'));
-const toolCards = (html) => [...html.matchAll(/<div class="fx-card"><span class="fx-k">([^<]*)<\/span><b>([^<]*)<\/b><small>([^<]*)<\/small>(.*?)<\/div>/g)].map((one) => ({ kind: one[1], name: one[2], line: one[3], state: textOf(one[4]).trim(), tail: one[4] }));
+const toolCards = (page) => [...page.replaceAll("<wbr>", "").matchAll(/<div class="fx-card"><span class="fx-k">([^<]*)<\/span><b>([^<]*)<\/b><small>([^<]*)<\/small>(.*?)<\/div>/g)].map((one) => ({ kind: one[1], name: one[2], line: one[3], state: textOf(one[4]).trim(), tail: one[4] }));
 
 test("the demo's page says what you run, shows the tools, asks if the picture is right, and folds the rest, in that order", async () => {
   const html = await demoPage();
@@ -231,4 +231,10 @@ test("an older record of the watch, with the shas and no time, is asked once mor
   await w.steps();
   assert.equal(JSON.parse(storage.one("SELECT detail FROM job WHERE pr_number = 201").detail).merged.outside, true);
   assert.equal(JSON.parse(storage.one("SELECT detail FROM job WHERE pr_number = 202").detail).merged.at, 5, "a record that has its time is kept as it is");
+});
+
+test("a tool named by its web address may break after a dot, never in the middle of a word", async () => {
+  const p = await plane({ settings: { ...SETTINGS, SEAM_DEMO: "1", SEAM_LEARN: "1" } });
+  const page = (await browser(p).get("/demo/model")).text;
+  assert.ok(page.includes("<b>kitchen.<wbr>example.<wbr>com</b>"), "break: without it the name is one unbreakable word");
 });
