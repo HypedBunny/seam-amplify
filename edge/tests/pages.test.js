@@ -148,6 +148,8 @@ test("every page a founder reaches has one h1, ordered headings, a label for eac
     assert.deepEqual(nameProblems(html), [], name);
   }
   const ask = pages[`/systems/${system.id}/change`];
+  // with no request yet, "Your requests" still shows and says so (seen live: the list was missing, with no word about it)
+  assert.ok(ask.includes('id="requests-h">Your requests</h2>') && ask.includes("You asked for nothing here yet."), "the empty list says so");
   assert.ok(ask.includes('<label for="ask-text" class="fx-label">What do you need changed?</label>') && ask.includes('<textarea id="ask-text"'), "the box of Ask Seam is on its own tab, with its label");
   assert.ok(!pages.home.includes("ask-text") && !pages.home.includes("<textarea"), "Home has no box");
   assert.ok(pages.home.includes('id="sx-tour"'), "SEAM-ONBOARD-1: the tour's card is on the pages checked"); // with the AI key: its form is checked too

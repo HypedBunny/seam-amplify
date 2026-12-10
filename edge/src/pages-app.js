@@ -162,7 +162,7 @@ export function appAsk(f, c) {
   ${speak("ask", "Ask Seam for a change.", "Say what you need in your own words. Seam makes it, checks it, and asks you before it goes live.")}
   ${why && html`<p class="sx-note" role="status">${why}</p>`}
   ${f.role === "owner" && form}
-  ${mine.length ? html`<section class="fx-grp" id="requests" aria-labelledby="requests-h"><h2 class="fx-h" id="requests-h">Your requests</h2><div class="fx-card"><ol class="fx-reqs">${mine.slice(0, MOST_ROWS).map((job) => requestRow(f, job))}</ol></div><p class="fx-see"><a href="/systems/${system.id}/history">See everything</a></p></section>` : ""}
+  ${mine.length ? html`<section class="fx-grp" id="requests" aria-labelledby="requests-h"><h2 class="fx-h" id="requests-h">Your requests</h2><div class="fx-card"><ol class="fx-reqs">${mine.slice(0, MOST_ROWS).map((job) => requestRow(f, job))}</ol></div><p class="fx-see"><a href="/systems/${system.id}/history">See everything</a></p></section>` : f.role !== "owner" ? "" : html`<section class="fx-grp" id="requests" aria-labelledby="requests-h"><h2 class="fx-h" id="requests-h">Your requests</h2><p class="fx-plain">You asked for nothing here yet. What you ask shows here, with how far it is. What Seam suggested is on <a href="/systems/${system.id}/">Home</a>.</p></section>`}
 </main>`,
   });
 }
