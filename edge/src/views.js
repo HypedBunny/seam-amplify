@@ -21,6 +21,7 @@ import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage } from "./views-model.js";
 import { explainContext } from "./model-use.js";
 import { cardsOf, needsYou } from "./fixes.js";
+import { cardOf, draftFor, findingOf, groupOf, vet } from "./recommend.js";
 import { lastMerge } from "./merge.js";
 import { changeLimit, digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
@@ -482,7 +483,7 @@ function lookOf(req, row) {
   const need = cardsOf(c).cards.filter(needsYou);
   const model = c.model === "ready" && req.storage.one("SELECT role FROM membership WHERE system_id = ? AND person_id = ?", row.id, req.person.id)?.role === OWNER;
   const things = need.length + (model ? 1 : 0);
-  const line = things === 0 ? (scan?.finished ? "Nothing for you to do." : "Seam looks at it soon.") : things > 1 ? `${things} things need you.` : model ? "Check that this is your system." : need[0].kind === "job" ? "Approve a fix." : need[0].kind === "fix" ? "Prepare a fix." : "A problem needs a person.";
+  const line = things === 0 ? (scan?.finished ? "Nothing for you to do." : "Seam looks at it soon.") : things > 1 ? `${things} things need you.` : model ? "Check that this is your system." : need[0].kind === "job" ? "Approve a fix." : need[0].kind === "fix" ? "Prepare a fix." : need[0].change?.state === "done" ? "Approve a change." : "A problem needs a person.";
   return { looking: scan !== null && (scan.state === "waiting" || scan.state === "running"), finished: scan?.finished ?? null, problems: open.problems, critical: open.critical, things, line };
 }
 
@@ -1027,13 +1028,19 @@ export function appContext(req, system) {
   const jobs = new Map(req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind IN ('pin', 'lock') ORDER BY id", system.id).flatMap((row) => keysOf(row).map((key) => [key, row]))); // SEAM-FIXES-2: a group's job shows beside each package it moves
   // SEAM-JOBS-1, slice 3: "Ask for a change": the switch, its latest job, and what the changes cost
   const change = changeOf(req, system, 1);
+  // SEAM-RECOMMEND-1: the latest change that was started from each card (the id of its finding is in the job's detail), for the card's life cycle
+  const changes = new Map();
+  for (const row of req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind = 'change' ORDER BY id DESC LIMIT 50", system.id)) {
+    const id = JSON.parse(row.detail || "{}").finding;
+    if (id > 0 && !changes.has(id)) changes.set(id, row);
+  }
   // SEAM-AMPLIFY-1: "Explain this finding": the switch, the kept explanations, and this month's use
   const explain = req.settings.explain && !isDemo(req.person)
     ? { on: true, name: req.settings.explain.name, kept: explanationsOf(req.storage, system.id), used: usage(req.storage, req.person.id, req.now), limits: LIMITS }
     : { on: false, kept: new Map() };
   const model = req.settings.learn ? (req.storage.one("SELECT state FROM system_model WHERE system_id = ?", system.id)?.state ?? null) : null; // SEAM-LEARN-1, slice 3: the line that leads to the model page, once the repositories are linked (before it the page reads as it did)
   const outside = req.settings.learn && !isDemo(req.person) ? outsideOf(req.storage, system) : null; // SEAM-LEARN-1, slice 4: changes made outside Seam, seen by the daily look
-  return { now: req.now, repositories, model, learning: req.settings.learn && !isDemo(req.person), modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, lastMerge: lastMerge(req.storage, system.id), packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
+  return { now: req.now, demo: isDemo(req.person), repositories, model, learning: req.settings.learn && !isDemo(req.person), modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, changes, lastMerge: lastMerge(req.storage, system.id), packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
 }
 
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.
@@ -1297,6 +1304,47 @@ export const fixPackage = {
   }),
 };
 
+// SEAM-RECOMMEND-1: the card of this system that needs a person and has this id (recommend.cardOf), or null. The id is read again at every
+// step, never trusted from the form.
+const personCard = (req, system, id) => cardOf(cardsOf(appContext(req, system)).cards, id);
+export const NO_RECOMMENDATION = "Seam has no recommended change for this problem now. Look at the list again.";
+
+// SEAM-RECOMMEND-1: "Prepare this change", by the owner, from a card that Seam cannot fix by itself. The press, never a page view, is
+// the only thing that costs: one review of the draft by Nova (recommend.vet), claimed in the Explain budget like an explanation. The
+// vetted text is kept for the finding, so a second press costs nothing. Without Nova, or past a limit, or when any step fails, the page
+// of "Ask for a change" opens with the draft, which costs nothing.
+export const prepareChange = {
+  rule: OWNER_ONLY,
+  run: methods(POST, (req) => {
+    const system = req.system;
+    const id = Number(req.args.finding);
+    if (system.via !== VIA_APP || system.accessLost !== null) return redirect(`/systems/${system.id}/`);
+    const card = personCard(req, system, id);
+    if (card === null) {
+      tell(req.session, "problems", NO_RECOMMENDATION);
+      return redirect(`/systems/${system.id}/`);
+    }
+    const next = `/systems/${system.id}/change?finding=${id}`;
+    const explain = req.settings.explain;
+    if (!explain || typeof req.converse !== "function") return redirect(next);
+    const claimed = claimExplain(req.storage, explain, findingOf(card), req.person.id, req.now, contactOf(req.storage), true);
+    if (!claimed.id) return redirect(next); // kept already, or a limit or a running review: the page reads the kept text, or the draft
+    const { storage, now } = req;
+    const draft = draftFor(storage, req.settings.learn, system, card);
+    req.afterwards = async () => {
+      let result = null;
+      try {
+        result = await vet({ converse: req.converse }, explain, findingOf(card), groupOf(card), draft);
+      } catch {
+        result = null; // the call failed: nothing is kept and nothing is counted
+      }
+      storage.transaction(() => finishExplain(storage, claimed.id, result, now));
+      return redirect(next);
+    };
+    return redirect(next);
+  }),
+};
+
 // SEAM-JOBS-1 (slice 3): "Ask for a change", by the owner, with the consent box ticked at every press.
 // The rule passes first; the caps are read and the job claimed in that same stretch (jobs.claimChange);
 // then, after the rule, the provider and the host are asked (jobs.startChange). Without the operator's
@@ -1311,7 +1359,11 @@ export const askChange = {
     if (req.method === "GET") {
       const change = changeOf(req, system, 20);
       const active = change.jobs.length > 0 && ["waiting", "running", "publishing"].includes(change.jobs[0].state);
-      return req.page(appPages.appChange, { place: "change", change, reload: active && system.accessLost === null, said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, "") });
+      // SEAM-RECOMMEND-1: from a card, the box holds the kept (vetted) text, or the draft; an id that is no card of a person is ignored
+      const id = Number(req.query().get("finding", ""));
+      const card = isDemo(req.person) ? null : personCard(req, system, id);
+      const recommended = card === null ? null : { id, text: explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card) };
+      return req.page(appPages.appChange, { place: "change", change, recommended, reload: active && system.accessLost === null, said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, "") });
     }
     if (req.role !== OWNER) return refuse();
     if (system.accessLost !== null) return redirect(back);
@@ -1321,13 +1373,21 @@ export const askChange = {
     }
     const form = req.form();
     const request = pyStrip(form.get("request", ""));
+    // SEAM-RECOMMEND-1: a change started from a card names the card's finding; the id is read again here, and a forged one starts nothing
+    const named = Number(form.get("finding", "0"));
+    const card = named > 0 ? personCard(req, system, named) : null;
+    if (named > 0 && card === null) {
+      tell(req.session, at, NO_RECOMMENDATION);
+      return redirect(back);
+    }
+    const again = card === null ? back : `${back}?finding=${named}`; // a change that did not start: back to the page that holds the text
     if (form.get("consent") !== "yes") {
       tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.");
-      return redirect(back);
+      return redirect(again);
     }
     if (request === "" || request.length > REQUEST_MOST) {
       tell(req.session, at, `Seam sent nothing: write what you need, in at most ${REQUEST_MOST} characters.`);
-      return redirect(back);
+      return redirect(again);
     }
     // SEAM-GUARD-1: before the claim and any spend, the free screen, then one check by Nova (guard.js). A refusal or a failed check
     // claims nothing, so it counts for nothing: no change of the month, no cap. With no check to run, nothing starts (it fails closed).
@@ -1335,12 +1395,12 @@ export const askChange = {
     if (screened !== null) {
       note(req.storage, system.id, "Seam", stoppedWords(screened), req.now);
       tell(req.session, at, refusal(screened));
-      return redirect(back);
+      return redirect(again);
     }
     const explain = req.settings.explain;
     if (!explain || typeof req.converse !== "function") {
       tell(req.session, at, CHECK_OFF);
-      return redirect(back);
+      return redirect(again);
     }
     const { storage, session, now } = req;
     const ctx = { storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now, who: req.person.login };
@@ -1350,24 +1410,24 @@ export const askChange = {
         ({ category } = await checkRequest({ converse: req.converse }, explain, request));
       } catch {
         tell(session, at, CHECK_FAILED);
-        return redirect(back);
+        return redirect(again);
       }
       if (category !== null) {
         storage.transaction(() => note(storage, system.id, "Seam", stoppedWords(category), now));
         tell(session, at, refusal(category));
-        return redirect(back);
+        return redirect(again);
       }
-      const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage), changeLimit(req.person, req.settings)));
+      const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage), changeLimit(req.person, req.settings), named > 0 ? named : 0));
       if (claimed.said) {
         tell(session, at, claimed.said);
-        return redirect(back);
+        return redirect(again);
       }
       if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
       const { said } = await startChange(ctx, system, claimed.job);
-      tell(session, at, said);
-      return redirect(back);
+      if (card === null) tell(session, at, said);
+      return redirect(card === null ? again : `/systems/${system.id}/#finding-${named}`); // from a card: back to that card, which tells how the change goes
     };
-    return redirect(back);
+    return redirect(again);
   }),
 };
 

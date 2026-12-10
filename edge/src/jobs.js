@@ -752,7 +752,8 @@ export const changesUsed = (storage, personId, now) =>
   Number(storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change' AND asked_by = ? AND asked >= ? AND cost > 0", personId, monthStart(now)).n);
 
 // The press, in the owner's synchronous stretch: the caps of the whole Seam, then the person's own, then one insert with the job's cap reserved.
-export function claimChange(storage, systemId, personId, request, now, contact = "", limit = PERSON_CHANGES) {
+// `finding`: the id of the finding of the card that the change was started from (0 for a change typed on its own page); it stays after the end, for the card.
+export function claimChange(storage, systemId, personId, request, now, contact = "", limit = PERSON_CHANGES, finding = 0) {
   const spent = aiSpent(storage, now);
   if (spent.today + AI.caps.job > AI.caps.day) return { said: DAY_USED };
   if (spent.all + AI.caps.job > AI.caps.all) return { said: ALL_USED };
@@ -765,7 +766,7 @@ export function claimChange(storage, systemId, personId, request, now, contact =
     personId,
     now,
     now + 5 * MINUTE,
-    JSON.stringify({ request }),
+    JSON.stringify(finding > 0 ? { request, finding } : { request }),
     AI.caps.job,
   );
   if (job !== null) return { job };
@@ -841,7 +842,7 @@ export const taskText = (request, mount, model = null) =>
 // A change job ends: as finish(), and the request's text is dropped; the session is deleted at the provider 7 days later.
 async function endChange(ctx, job, state, said, fields = {}, cost = job.cost) {
   const d = JSON.parse(job.detail);
-  ctx.storage.run("UPDATE job SET detail = ?, cost = ?, forget_at = ? WHERE id = ?", JSON.stringify({ issue: d.issue ?? null }), cost, ctx.now + AI.caps.keepDays * DAY_MS, job.id);
+  ctx.storage.run("UPDATE job SET detail = ?, cost = ?, forget_at = ? WHERE id = ?", JSON.stringify({ issue: d.issue ?? null, ...(d.finding > 0 ? { finding: d.finding } : {}) }), cost, ctx.now + AI.caps.keepDays * DAY_MS, job.id);
   const ended = finish(ctx, job, state, said, fields);
   if (state === "failed") await noPullRequest(ctx, job, d.issue, said, cost);
   return ended;
