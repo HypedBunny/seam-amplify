@@ -302,6 +302,8 @@ async function ownGraph(ctx, token, repo, head) {
     const graph = had === null ? null : readGraph(had.text, repo.repository);
     if (graph === null || !SHA.test(graph.graph.sha)) return null;
     if (graph.graph.sha === head) return graph;
+    // an earlier commit must be named by its own full name: the host answers with the name that it resolved, so a branch name or a short form is not it
+    if ((await ask(REPOSITORY_APP.gitCommit(repo.repository, graph.graph.sha))).sha !== graph.graph.sha) return null;
     const between = await compareOf(ctx, token, repo, graph.graph.sha, head);
     return between !== null && !between.partial && between.files.every((one) => one.filename.startsWith(SEAM_FILES)) ? graph : null;
   } catch (error) {
@@ -313,7 +315,7 @@ async function ownGraph(ctx, token, repo, head) {
 // The file is this repository's graph: kept as the step that ends a read keeps it, and said once.
 function reuse(ctx, system, repo, row, sha, graph) {
   const text = JSON.stringify(graph);
-  const counts = { ...graph.graph.counts, parts: graph.nodes.filter((one) => one.kind === "part").length, bytes: text.length };
+  const counts = { ...graph.graph.counts, parsed: graph.graph.counts.files, parts: graph.nodes.filter((one) => one.kind === "part").length, bytes: text.length };
   save(ctx, row, { step: "done", sha, built: ctx.now, graph: text, counts: JSON.stringify(counts), cursor: "{}", checked: ctx.now });
   finish(ctx, system, repo, row, {}, "Seam knew this repository from before, so it started faster.");
 }

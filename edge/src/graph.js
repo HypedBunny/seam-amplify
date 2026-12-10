@@ -604,7 +604,7 @@ export function condense(graph, { most = GRAPH_MOST } = {}) {
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const hasKeys = (value, keys) => isObject(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-const fits = (value, most = 1000) => typeof value === "string" && value.length <= most;
+const fits = (value, most = 1000) => typeof value === "string" && value.length <= most && !/[\u0000-\u001f\u007f]/.test(value); // no control character: a line of a prompt or a page is one line
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
 const level = (value) => typeof value === "number" && Number.isFinite(value);
 const strings = (value, most) => Array.isArray(value) && value.length <= most && value.every((one) => fits(one, 500));
@@ -633,7 +633,7 @@ const EXTRA = {
   fields: (value) => strings(value, 500),
   migrated: (value) => value === true,
   dependencies: (value) => strings(value, 2000),
-  text: (value) => fits(value, 3000), // a README's first 1,500 characters
+  text: (value) => typeof value === "string" && value.length <= 3000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value), // a README's first 1,500 characters: lines and tabs stay
 };
 
 export function readGraph(text, repository) {
@@ -655,7 +655,7 @@ export function readGraph(text, repository) {
   const ids = new Set();
   for (const one of found.nodes) {
     if (!isObject(one) || !NODE_KEYS.every((key) => Object.hasOwn(one, key)) || !Object.keys(one).every((key) => NODE_KEYS.includes(key) || Object.hasOwn(EXTRA, key))) return null;
-    if (!NODE_KEYS.every((key) => fits(one[key], key === "label" ? 200 : 400)) || !kinds.has(one.kind) || !LAYERS.includes(one.layer) || one.repo !== meta.repo || ids.has(one.id)) return null;
+    if (!NODE_KEYS.every((key) => fits(one[key], key === "label" ? 200 : 400)) || !kinds.has(one.kind) || !LAYERS.includes(one.layer) || one.repo !== meta.repo || ids.has(one.id) || normalizeId(one.id) !== one.id) return null; // an id is what makeId writes: it goes into a prompt as it is
     if (!Object.keys(one).every((key) => NODE_KEYS.includes(key) || EXTRA[key](one[key]))) return null;
     ids.add(one.id);
   }

@@ -29,14 +29,14 @@ A system SHALL be a choice only when its owner is the person who connects, it ca
 - **THEN** Seam refuses, and adds nothing
 
 ### Requirement: Seam reuses its own graph file only when it is true
-When Seam reads a repository for the first time, it SHALL read `.seam/graph.json` from the branch that Seam reads, with no write. Seam SHALL use the file as the graph only when the file has the keys and the version that Seam writes, is within the size cap, and names this repository.
+When Seam reads a repository for the first time, it SHALL read `.seam/graph.json` from the branch that Seam reads, with no write. Seam SHALL use the file as the graph only when the file has the keys and the version that Seam writes, is within the size cap, and names this repository. Every id in it SHALL be one that Seam writes, and no text in it SHALL hold a control character.
 
 #### Scenario: A file that is not true
 - **WHEN** the file is broken or too big, has extra or missing keys, or names another repository
 - **THEN** Seam ignores it and builds the graph from the code
 
 ### Requirement: The file must be current
-Seam SHALL use the file only when it is of the branch's head commit, or of an earlier commit when the host lists only files under `.seam/` between the two. Seam SHALL then not read the code, and SHALL say once in the history that it knew the repository from before.
+Seam SHALL use the file only when it is of the branch's head commit, or of an earlier commit when the host lists only files under `.seam/` between the two. The earlier commit SHALL be named by its own full name. Seam SHALL then not read the code, and SHALL say once in the history that it knew the repository from before.
 
 #### Scenario: A true file
 - **WHEN** a repository joins a system and holds a valid file at the head commit
