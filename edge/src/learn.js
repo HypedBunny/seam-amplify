@@ -34,7 +34,7 @@ import { DEMO_DIGEST } from "./demo.js";
 import { HOST, MERGE_WORDS, REPOSITORY_APP } from "./facts.js";
 import { askHost, HostError } from "./hostapp.js";
 import { blank, classify, extractFile } from "./extract.js";
-import { buildGraph, condense } from "./graph.js";
+import { buildGraph, condense, GRAPH_MOST, readGraph } from "./graph.js";
 import { note, systemRepositories } from "./model.js";
 import { askDue, contactOf, metaOf, stepAsk, stepLink, stepRelink } from "./understand.js";
 import { bytesOf, nextDaily, reach, TRIES, VIA_APP } from "./scan.js";
@@ -173,14 +173,18 @@ async function stepFetch(ctx, system, repo, row) {
   const token = await jobToken(ctx, { installation: system.installation_id, repository: repo.repository, permissions: REPOSITORY_APP.changeRead });
   const update = JSON.parse(row.cursor).update ?? null;
   const base = update === null ? null : ctx.storage.one("SELECT repo_graph.*, repo_facts.facts FROM repo_graph LEFT JOIN repo_facts ON repo_facts.repo_graph_id = repo_graph.id WHERE repo_graph.system_repository_id = ? AND repo_graph.step = 'done' ORDER BY repo_graph.id DESC LIMIT 1", repo.id);
-  const { sha, entries, list, skipped, changed } = await away(ctx, async () => {
+  const first = update === null && doneOf(ctx.storage, repo.id) === null; // the first read of this repository, as it joins a system
+  const { sha, entries, list, skipped, changed, own } = await away(ctx, async () => {
     const found = await headOf(ctx, token, repo);
+    const own = first ? await ownGraph(ctx, token, repo, found) : null;
+    if (own !== null) return { sha: found, own };
     const files = await archive(ctx, token, repo, found);
     // D7: the files that changed, from the host's comparison (the watch listed them when it found them; a push may have come since)
     const changed = update !== null && !update.big && base !== null && base.facts ? await changedFiles(ctx, token, repo, update.from, found) : null;
     return { sha: found, entries: files.length, ...eligible(files), changed };
   });
   if (!live(ctx.storage, repo)) return;
+  if (own) return reuse(ctx, system, repo, row, sha, own);
   const counts = { entries, eligible: list.length, skipped, parsed: 0, broken: 0, failed: 0, large: 0 };
   let cursor = { sha, next: 0, total: list.length };
   let stored = { stage: "facts", files: [] };
@@ -254,7 +258,17 @@ function stepCondense(ctx, system, repo, row) {
   const condensed = condense(graph);
   const counts = { ...JSON.parse(row.counts), parts: condensed.nodes.filter((one) => one.kind === "part").length, bytes: JSON.stringify(condensed).length };
   const cursor = JSON.parse(row.cursor);
+  const words = cursor.update !== undefined
+    ? `Seam updated its graph of ${repo.repository} after ${cursor.update.why === "seam" ? "a pull request of Seam was merged" : "the owner pressed Sync"}: ${cursor.update.moved ?? 0} file${cursor.update.moved === 1 ? "" : "s"} changed, ${counts.parts} parts.`
+    : cursor.rebuilt !== undefined
+      ? `Seam read ${repo.repository} again in full${cursor.rebuilt > 0 ? ", because more than half of its files changed" : ", because the host could not list what changed"}: ${counts.parsed} files, ${counts.parts} parts.`
+      : `Seam read ${repo.repository} at one commit: ${counts.parsed} files, ${counts.broken + counts.failed} that did not parse, ${counts.parts} parts.`;
   save(ctx, row, { step: "done", built: ctx.now, graph: JSON.stringify(condensed), counts: JSON.stringify(counts), cursor: "{}" });
+  finish(ctx, system, repo, row, cursor, words);
+}
+
+// What ends a repository's graph, whichever way it came: this row is the graph now, and the history says so.
+function finish(ctx, system, repo, row, cursor, words) {
   const own = ctx.storage.one("SELECT id FROM repo_graph WHERE id = ? AND step = 'done'", row.id) !== null;
   if (!own) return; // the row was changed by another step: it writes the end itself
   // slice 4: this row is the graph now; the older rows of the repository go, and what the owner saved in the repository is kept on this one
@@ -270,14 +284,38 @@ function stepCondense(ctx, system, repo, row) {
     ctx.storage.run("DELETE FROM repo_facts WHERE repo_graph_id = ?", one.id);
     ctx.storage.run("DELETE FROM repo_graph WHERE id = ?", one.id);
   }
-  const updated = cursor.update !== undefined;
   flagRelink(ctx.storage, system.id); // a system that has a model links again and shows what changed; one that has none yet is linked by `link`
-  const words = updated
-    ? `Seam updated its graph of ${repo.repository} after ${cursor.update.why === "seam" ? "a pull request of Seam was merged" : "the owner pressed Sync"}: ${cursor.update.moved ?? 0} file${cursor.update.moved === 1 ? "" : "s"} changed, ${counts.parts} parts.`
-    : cursor.rebuilt !== undefined
-      ? `Seam read ${repo.repository} again in full${cursor.rebuilt > 0 ? ", because more than half of its files changed" : ", because the host could not list what changed"}: ${counts.parsed} files, ${counts.parts} parts.`
-      : `Seam read ${repo.repository} at one commit: ${counts.parsed} files, ${counts.broken + counts.failed} that did not parse, ${counts.parts} parts.`;
   note(ctx.storage, system.id, "Seam", words, ctx.now);
+}
+
+// --- The graph that the repository holds already (SEAM-RECONNECT): a repository that joins a system with `.seam/graph.json` on the branch that Seam reads.
+//
+// Read-only and never believed: `readGraph` (graph.js) checks the shape and the name, and the file must be of the branch's head commit, or of an earlier one when
+// the host lists only files under `.seam/` between the two (a pull request that added the file moves the head, as the watch below knows). The file never says
+// whose repository this is, never confirms a model and never skips the owner's confirm. Any trouble with it, and Seam reads the code as always.
+// ponytail: the facts of the files are not in the file, so the next update of this repository reads it in full once. Upgrade path: none needed.
+
+async function ownGraph(ctx, token, repo, head) {
+  try {
+    const ask = await hostAsk(ctx, token, Math.ceil((GRAPH_MOST * 4) / 3) + 4096); // base64 of the largest graph, and the host's words around it
+    const had = await fileOn(ask, repo.repository, repo.branch);
+    const graph = had === null ? null : readGraph(had.text, repo.repository);
+    if (graph === null || !SHA.test(graph.graph.sha)) return null;
+    if (graph.graph.sha === head) return graph;
+    const between = await compareOf(ctx, token, repo, graph.graph.sha, head);
+    return between !== null && !between.partial && between.files.every((one) => one.filename.startsWith(SEAM_FILES)) ? graph : null;
+  } catch (error) {
+    if (error instanceof HostError || error?.name === "InvalidCharacterError") return null; // the host's answer, or a file that is not base64: read the code instead
+    throw error;
+  }
+}
+
+// The file is this repository's graph: kept as the step that ends a read keeps it, and said once.
+function reuse(ctx, system, repo, row, sha, graph) {
+  const text = JSON.stringify(graph);
+  const counts = { ...graph.graph.counts, parts: graph.nodes.filter((one) => one.kind === "part").length, bytes: text.length };
+  save(ctx, row, { step: "done", sha, built: ctx.now, graph: text, counts: JSON.stringify(counts), cursor: "{}", checked: ctx.now });
+  finish(ctx, system, repo, row, {}, "Seam knew this repository from before, so it started faster.");
 }
 
 const STEPS = { fetch: stepFetch, parse: stepParse, layers: stepLayers, condense: stepCondense };
@@ -493,9 +531,9 @@ export const graphBody = (existing) =>
     `Seam did not change any other file. ${MERGE_WORDS}`,
   ].join("\n");
 
-async function hostAsk(ctx, token) {
+async function hostAsk(ctx, token, most = 4 * 1024 * 1024) {
   const headers = jsonHeaders(token);
-  return (address, init = {}) => askHost(ctx.fetch, address, { headers, ...init }, { timeout: ctx.settings.SEAM_HOST_TIMEOUT_MS, most: 4 * 1024 * 1024 });
+  return (address, init = {}) => askHost(ctx.fetch, address, { headers, ...init }, { timeout: ctx.settings.SEAM_HOST_TIMEOUT_MS, most });
 }
 
 // The file as the repository holds it on a branch: { sha, text }, or null when it is not there.

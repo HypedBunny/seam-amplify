@@ -595,3 +595,72 @@ export function condense(graph, { most = GRAPH_MOST } = {}) {
   }
   throw new RangeError("the condensed graph does not fit");
 }
+
+// --- A graph that a repository holds in `.seam/graph.json` (D11b), read as data that nobody vouches for.
+//
+// `readGraph` takes the text and returns the graph only when it has exactly the shape that `condense` writes: the same keys, the version 1,
+// this repository's name, the caps of `buildGraph`, and no link that points at a node that is not there. Anything else gives null. It decides
+// nothing about who owns the repository, and Seam never shows its text without the usual escaping.
+
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const hasKeys = (value, keys) => isObject(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+const fits = (value, most = 1000) => typeof value === "string" && value.length <= most;
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+const level = (value) => typeof value === "number" && Number.isFinite(value);
+const strings = (value, most) => Array.isArray(value) && value.length <= most && value.every((one) => fits(one, 500));
+const COUNT_KEYS = ["nodes", "links", "files", "tests", "routes", "tables", "settings", "services", "findings"];
+const NODE_KEYS = ["id", "label", "file_type", "source_file", "source_location", "repo", "layer", "kind"];
+const LINK_KEYS = ["source", "target", "relation", "confidence", "confidence_score", "weight", "layer"];
+const DEF_KEYS = ["id", "label", "file", "line", "kind"];
+// the keys that a node may carry beyond NODE_KEYS (a part, a route, a setting, a finding, ...), each with the test of its value
+const EXTRA = {
+  file_count: count,
+  test_count: count,
+  files: (value) => strings(value, 400),
+  defs: (value) => Array.isArray(value) && value.length <= 20 && value.every((one) => hasKeys(one, DEF_KEYS) && fits(one.id) && fits(one.label) && fits(one.file) && count(one.line) && fits(one.kind)),
+  method: fits,
+  path: fits,
+  host: fits,
+  environment: fits,
+  ports: (value) => Array.isArray(value) && value.length <= 50 && value.every((one) => fits(one, 100) || count(one)),
+  severity: fits,
+  finding: count,
+  package: fits,
+  tool: fits,
+  input: fits,
+  remote: (value) => typeof value === "boolean" || fits(value),
+  job: fits,
+  fields: (value) => strings(value, 500),
+  migrated: (value) => value === true,
+  dependencies: (value) => strings(value, 2000),
+  text: (value) => fits(value, 3000), // a README's first 1,500 characters
+};
+
+export function readGraph(text, repository) {
+  if (typeof text !== "string" || text.length > GRAPH_MOST) return null;
+  let found;
+  try {
+    found = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!hasKeys(found, ["directed", "multigraph", "graph", "nodes", "links"]) || found.directed !== false || found.multigraph !== false) return null;
+  const meta = found.graph;
+  if (!hasKeys(meta, ["repo", "repository", "sha", "version", "condensed", "counts", "trimmed"]) || meta.version !== 1 || meta.condensed !== true || typeof meta.trimmed !== "boolean") return null;
+  if (!fits(meta.repo, 200) || !fits(meta.repository, 200) || !fits(meta.sha, 64) || meta.repository.toLowerCase() !== String(repository).toLowerCase()) return null;
+  if (meta.repo.toLowerCase() !== meta.repository.slice(meta.repository.indexOf("/") + 1).toLowerCase()) return null;
+  if (!hasKeys(meta.counts, COUNT_KEYS) || !COUNT_KEYS.every((key) => count(meta.counts[key]))) return null;
+  if (!Array.isArray(found.nodes) || !Array.isArray(found.links)) return null;
+  const kinds = new Set([...KEPT_KINDS, "part"]);
+  const ids = new Set();
+  for (const one of found.nodes) {
+    if (!isObject(one) || !NODE_KEYS.every((key) => Object.hasOwn(one, key)) || !Object.keys(one).every((key) => NODE_KEYS.includes(key) || Object.hasOwn(EXTRA, key))) return null;
+    if (!NODE_KEYS.every((key) => fits(one[key], key === "label" ? 200 : 400)) || !kinds.has(one.kind) || !LAYERS.includes(one.layer) || one.repo !== meta.repo || ids.has(one.id)) return null;
+    if (!Object.keys(one).every((key) => NODE_KEYS.includes(key) || EXTRA[key](one[key]))) return null;
+    ids.add(one.id);
+  }
+  for (const one of found.links) {
+    if (!hasKeys(one, LINK_KEYS) || !ids.has(one.source) || !ids.has(one.target) || !fits(one.relation, 100) || !fits(one.confidence, 20) || !level(one.confidence_score) || !level(one.weight) || !LAYERS.includes(one.layer)) return null;
+  }
+  return found;
+}
