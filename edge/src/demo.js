@@ -10,6 +10,7 @@
 import { DEMO_DATA } from "./demo-data.js";
 import { DEMO_MODEL } from "./demo-model.js";
 import { HOST } from "./facts.js";
+import { sha256Text } from "./sha256.js";
 
 // Not a number, so no account of the Git host can ever have it (accounts are numbers).
 export const DEMO_HOST_ID = "demo";
@@ -42,6 +43,8 @@ function fill(storage, id, personId, end) {
 
 // SEAM-LEARN-1, slice 3 (3.5): with Learn on, the demo system has two repositories and a confirmed model of both (demo-model.js, written by
 // hand and checked by a test against the validator of Nova's answers). Made once; a demo made before gets it at its next visit.
+const DEMO_VERSION = sha256Text(JSON.stringify(DEMO_MODEL)).slice(0, 16); // the made-up map's version
+
 function ensureModel(storage, systemId, personId, end) {
   // A demo made before migration 10 got a row for its first repository from the migration, and an older version of this
   // function then added a second row for it (the map showed it twice). Keep the first row, which the findings name, and move
@@ -50,7 +53,14 @@ function ensureModel(storage, systemId, personId, end) {
     storage.run("UPDATE repo_graph SET system_repository_id = ? WHERE system_repository_id = ?", twin.keep, twin.twin);
     storage.run("UPDATE system_repository SET removed = ? WHERE id = ?", end, twin.twin);
   }
-  if (storage.one("SELECT id FROM system_model WHERE system_id = ?", systemId) !== null) return;
+  // The demo's map follows demo-model.js: when the made-up data changes, a demo made before gets the new map at its next visit.
+  const kept = storage.one("SELECT id, model FROM system_model WHERE system_id = ?", systemId);
+  if (kept !== null) {
+    if (JSON.parse(kept.model || "{}").demoVersion === DEMO_VERSION) return;
+    storage.run("DELETE FROM repo_facts WHERE repo_graph_id IN (SELECT id FROM repo_graph WHERE system_id = ?)", systemId);
+    storage.run("DELETE FROM repo_graph WHERE system_id = ?", systemId);
+    storage.run("DELETE FROM system_model WHERE id = ?", kept.id);
+  }
   const model = DEMO_MODEL;
   for (const one of model.repositories) {
     const row =
@@ -61,7 +71,7 @@ function ensureModel(storage, systemId, personId, end) {
   const a = model.answer;
   storage.run(
     "INSERT INTO system_model (system_id, state, asked, done, model, cost, purpose, parts, flows, questions, confirmed, confirmed_by, said) VALUES (?, 'confirmed', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, '')",
-    systemId, end - 30 * 1000, end - 20 * 1000, JSON.stringify({ id: "", ...model.meta, tries: 0, retryAt: 0, stopped: false, dropped: 0 }), a.purpose, JSON.stringify(a.parts), JSON.stringify(a.flows), JSON.stringify(a.questions), end - 10 * 1000, personId,
+    systemId, end - 30 * 1000, end - 20 * 1000, JSON.stringify({ id: "", ...model.meta, tries: 0, retryAt: 0, stopped: false, dropped: 0, demoVersion: DEMO_VERSION }), a.purpose, JSON.stringify(a.parts), JSON.stringify(a.flows), JSON.stringify(a.questions), end - 10 * 1000, personId,
   );
 }
 
