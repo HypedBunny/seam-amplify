@@ -297,6 +297,8 @@ test("a change started from a card goes back to that card and the card tells how
   assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
   assert.ok(r.job().state === "running" && JSON.parse(r.job().detail).finding === id);
   assert.ok(!calls.some((one) => one.kind === "check")); // Seam's own vetted text, unchanged: the Nova check is not asked again (seen live)
+  const homeNow = await r.home();
+  assert.ok(homeNow.includes(`id="finding-${id}"`), "the page has the address that the press returns to (seen live: it did not)");
   let card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
   assert.match(card.face, /Seam is making this change\. It started \d+ \w+, \d\d:\d\d\./);
   assert.ok(card.face.includes("Making the change") && !card.face.includes("<button") && !card.face.includes("Seam recommends"));
@@ -310,7 +312,10 @@ test("a change started from a card goes back to that card and the card tells how
   assert.ok(card.face.includes(`href="/systems/${r.system.id}/jobs/${job.id}/approve">Approve and merge</a>`) && card.face.includes("Change ready"));
   assert.ok(!card.face.includes("Prepare this change"));
   assert.equal((await r.home()).includes('aria-labelledby="card-change"'), false); // the change is on its card, not on a second one
-  assert.ok((await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`)).text.includes("Approve and merge"));
+  const screen = (await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`)).text;
+  assert.ok(screen.includes("Approve and merge"));
+  assert.match(screen, /<h1>Move to Laravel 13[^<]*<\/h1>/, "the approve screen names Seam's recommendation, not the issue (seen live)");
+  assert.ok(!card.details?.includes?.("Seam opened no pull request"), "an older note hides while the change exists");
   addReviewer(r);
   assert.ok(!cardOn(await r.home(r.w.reviewer), "Laravel 5.5 no longer gets security fixes").face.includes(">Approve and merge</a>")); // a reviewer cannot decide
   await r.w.ada.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, { back: "home" });
