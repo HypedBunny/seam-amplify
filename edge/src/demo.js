@@ -16,6 +16,7 @@ import { sha256Text } from "./sha256.js";
 export const DEMO_HOST_ID = "demo";
 export const DEMO_LOGIN = "demo-founder";
 export const DEMO_WORDS = `This is the demo, with made-up data. Sign in with ${HOST} to do this on your own repositories.`;
+export const DEMO_SIGNED_IN = "This is the demo, with made-up data. Your own systems are one press away.";
 // The data names the Git host as {HOST} (only runner/githost/ may name it); the name goes in here.
 const named = (text) => (typeof text === "string" ? text.replaceAll("{HOST}", HOST) : text);
 export const DEMO_PAGES = Object.freeze(["landing", "health", "static", "terms", "privacy", "how-seam-works", "after-sign-in", "systems", "home", "history", "settings", "ask-change", "model"]);

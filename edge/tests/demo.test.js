@@ -162,6 +162,7 @@ test("a signed-in person who opens the demo can go back to their own systems (se
   const ada = await signedIn(p);
   const page = await ada.get("/demo");
   assert.ok(page.text.includes("Back to your systems"), "the demo offers the way back");
+  assert.ok(!page.text.includes(DEMO_WORDS), "a signed-in person is not asked to sign in");
   await ada.get("/demo/model").catch(() => null); // a second demo page keeps the same way back
   const back = await ada.post("/demo/leave");
   assert.equal(back.status, 302);
