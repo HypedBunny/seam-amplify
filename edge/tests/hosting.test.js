@@ -124,3 +124,52 @@ test("the tick starts it, follows the deploy, meters it and pauses it at its lim
   assert.equal((await ada.post("/operator/hosting", { do: "resume", system: String(id) })).status, 302);
   assert.deepEqual([p.storage.one("SELECT step, paused FROM hosted_app WHERE id = ?", app.id)].map((one) => [one.step, one.paused]), [["waiting", null]]);
 });
+
+test("two ticks that overlap start one deploy; break: without the claim both would deploy", async () => {
+  const p = await plane();
+  const { id } = await withSystem(p);
+  const ada = await signedIn(p);
+  await ada.post("/operator/hosting", { do: "host", system: String(id) });
+  let open;
+  const gate = new Promise((resolve) => (open = resolve));
+  const calls = [];
+  const aws = async (service, command) => {
+    calls.push(command);
+    await gate; // both ticks wait for AWS at the same time
+    if (command === "CreateSourceUpload") return { SourceUploadId: "up-1", ZipUpload: { UploadUrl: "https://upload.example.com/x" } };
+    if (command === "CreateDeployment") return { DeploymentId: "d123456789" };
+    if (command === "GetDeployment") return { Status: "IN_PROGRESS" };
+    if (command === "GetMetricData") return { MetricDataResults: [] };
+    if (command === "ListDeploymentsForEnvironment") return { Deployments: [] };
+    return {};
+  };
+  const ctx = { storage: p.storage, settings: { hostingAccount: "123456789012" }, aws, now: p.state.now, fetch: async () => new Response(null, { status: 200 }) };
+  const code = async () => ({ sha: "abc1234", files: SHOP });
+  const both = Promise.all([runHosting(ctx, { code }), runHosting(ctx, { code })]);
+  open();
+  await both;
+  assert.equal(calls.filter((one) => one === "CreateDeployment").length, 1);
+  assert.equal(p.storage.one("SELECT deployment FROM hosted_app WHERE system_id = ?", id).deployment, "d123456789");
+});
+
+test("a metering that fails shows on the page, and clears when it works again", async () => {
+  const p = await plane();
+  const { id } = await withSystem(p);
+  const ada = await signedIn(p);
+  await ada.post("/operator/hosting", { do: "host", system: String(id) });
+  p.storage.run("UPDATE hosted_app SET step = 'live', deployment = 'd123456789'");
+  let broken = true;
+  const aws = async (service, command) => {
+    if (command === "GetMetricData" && broken) throw Object.assign(new Error("not allowed"), { name: "AccessDeniedException" });
+    if (command === "GetMetricData") return { MetricDataResults: [] };
+    if (command === "ListDeploymentsForEnvironment") return { Deployments: [] };
+    return {};
+  };
+  const ctx = { storage: p.storage, settings: { hostingAccount: "123456789012" }, aws, now: p.state.now };
+  await runHosting(ctx);
+  assert.match((await ada.get("/operator/hosting")).text, /Seam could not measure its use \(AccessDeniedException/);
+  broken = false;
+  ctx.now += 2 * 3600_000;
+  await runHosting(ctx);
+  assert.doesNotMatch((await ada.get("/operator/hosting")).text, /could not measure/);
+});

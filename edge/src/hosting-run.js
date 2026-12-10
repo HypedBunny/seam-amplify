@@ -60,9 +60,11 @@ export function zip(files) {
 
 const missing = (error) => error?.name === "ResourceNotFoundException" || error?.name === "NotFoundException";
 
-function set(ctx, app, fields) {
+// A write to the app's row; with `onlyIn`, only while the row is still at that step. Two ticks can overlap (each lets the
+// turn go while it waits for AWS), so a step claims its row before it waits, and writes back only if nobody moved it.
+function set(ctx, app, fields, onlyIn = null) {
   const keys = Object.keys(fields);
-  ctx.storage.run(`UPDATE hosted_app SET ${keys.map((key) => `${key} = ?`).join(", ")}, changed = ? WHERE id = ?`, ...keys.map((key) => fields[key]), ctx.now, app.id);
+  ctx.storage.run(`UPDATE hosted_app SET ${keys.map((key) => `${key} = ?`).join(", ")}, changed = ? WHERE id = ?${onlyIn ? " AND step = ?" : ""}`, ...keys.map((key) => fields[key]), ctx.now, app.id, ...(onlyIn ? [onlyIn] : []));
 }
 
 // The code of the system's branch, as learn.js reads it. A test passes its own `files`.
@@ -76,11 +78,11 @@ async function codeOf(ctx, app) {
 
 async function start(ctx, app, code = codeOf) {
   const busy = ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE step IN ('deploying', 'live') AND id != ?", app.id).n;
-  if (app.step === "waiting" && !app.address && busy >= MOST_APPS) return set(ctx, app, { step: "not-ready", said: `The beta hosts at most ${MOST_APPS} apps at a time.` });
+  if (!app.address && busy >= MOST_APPS) return set(ctx, app, { step: "not-ready", said: `The beta hosts at most ${MOST_APPS} apps at a time.` }, "deploying");
   const { sha, files } = await code(ctx, app);
   const plan = hostingPlan(files);
-  if (!plan.ok) return set(ctx, app, { step: "not-ready", said: plan.why });
-  if (plan.database && ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE has_database = 1 AND id != ?", app.id).n >= MOST_DATABASES) return set(ctx, app, { step: "not-ready", said: `The free plan allows one hosted app with a database, and one is in use.` });
+  if (!plan.ok) return set(ctx, app, { step: "not-ready", said: plan.why }, "deploying");
+  if (plan.database && ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE has_database = 1 AND id != ?", app.id).n >= MOST_DATABASES) return set(ctx, app, { step: "not-ready", said: `The free plan allows one hosted app with a database, and one is in use.` }, "deploying");
   const account = ctx.settings.hostingAccount;
   const build = { InstallCommand: plan.build.install, BuildCommand: plan.build.build, OutputDirectory: plan.build.output };
   try {
@@ -99,13 +101,17 @@ async function start(ctx, app, code = codeOf) {
   }
   const source = await upload(ctx, files);
   const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: `Seam: ${app.repository} at ${String(sha).slice(0, 7)}` });
-  set(ctx, app, { step: "deploying", kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "" });
+  set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "" }, "deploying");
 }
 
 async function follow(ctx, app) {
+  if (!app.deployment) {
+    if (app.changed < ctx.now - 30 * 60_000) set(ctx, app, { step: "failed", said: "Seam stopped while it started this app. Press Deploy again." }, "deploying");
+    return; // a start under way, in another tick
+  }
   const got = await ctx.aws("amplify", "GetDeployment", { AppName: app.app, EnvironmentName: "production", DeploymentId: app.deployment });
-  if (got.Status === "SUCCEEDED") set(ctx, app, { step: "live", address: (got.Aliases ?? []).find((one) => one.Type === "ENVIRONMENT")?.Url ?? app.address, said: app.paused ? app.said : "" }); // a pause keeps its reason
-  else if (["FAILED", "CANCELLED", "EXPIRED"].includes(got.Status)) set(ctx, app, { step: "failed", said: `Amplify could not put it live: ${String(got.StatusReason ?? got.Status).slice(0, 300)}` });
+  if (got.Status === "SUCCEEDED") set(ctx, app, { step: "live", address: (got.Aliases ?? []).find((one) => one.Type === "ENVIRONMENT")?.Url ?? app.address, said: "" }, "deploying");
+  else if (["FAILED", "CANCELLED", "EXPIRED"].includes(got.Status)) set(ctx, app, { step: "failed", said: `Amplify could not put it live: ${String(got.StatusReason ?? got.Status).slice(0, 300)}` }, "deploying");
 }
 
 // --- Metering: this month's use, from Amplify's metrics, its deployments and its backend.
@@ -158,11 +164,15 @@ export async function upload(ctx, files) {
 }
 
 export async function pause(ctx, app, why) {
-  set(ctx, app, { step: "pausing", paused: app.paused ?? ctx.now, said: why }); // kept even if AWS fails now: the next tick tries again
-  await ctx.aws("amplify", "UpdateApp", { AppName: app.app, Web: { BuildConfig: { InstallCommand: "true", BuildCommand: "true", OutputDirectory: "." } } });
-  const source = await upload(ctx, [{ path: "index.html", data: PAUSED_PAGE }]);
-  await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: "Seam: paused" });
-  set(ctx, app, { step: "paused" });
+  set(ctx, app, { step: "paused", paused: app.paused ?? ctx.now, said: why }); // claimed before any wait
+  try {
+    await ctx.aws("amplify", "UpdateApp", { AppName: app.app, Web: { BuildConfig: { InstallCommand: "true", BuildCommand: "true", OutputDirectory: "." } } });
+    const source = await upload(ctx, [{ path: "index.html", data: PAUSED_PAGE }]);
+    await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: "Seam: paused" });
+  } catch (error) {
+    set(ctx, app, { step: "pausing" }, "paused"); // the next tick tries again
+    throw error;
+  }
 }
 
 // The tick's step. Each part catches its own failure, so one app never stops the others.
@@ -177,10 +187,14 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
   }
   const one = ctx.storage.one("SELECT * FROM hosted_app WHERE step = 'waiting' AND paused IS NULL ORDER BY changed, id LIMIT 1");
   if (one) {
-    try {
-      await start(ctx, one, code);
-    } catch (error) {
-      set(ctx, one, { step: "failed", said: `Seam could not start it: ${String(error?.message ?? error).slice(0, 300)}` });
+    set(ctx, one, { step: "deploying", deployment: "" }, "waiting"); // the claim, before any wait: another tick no longer sees it waiting
+    const claimed = ctx.storage.one("SELECT * FROM hosted_app WHERE id = ? AND step = 'deploying' AND deployment = ''", one.id);
+    if (claimed) {
+      try {
+        await start(ctx, claimed, code);
+      } catch (error) {
+        set(ctx, claimed, { step: "failed", said: `Seam could not start it: ${String(error?.message ?? error).slice(0, 300)}` }, "deploying");
+      }
     }
   }
   for (const app of ctx.storage.all("SELECT * FROM hosted_app WHERE step = 'deploying'")) {
@@ -194,8 +208,10 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
   if (due.length === 0) return;
   const month = monthOf(ctx.now);
   const from = Date.parse(`${month}-01T00:00:00Z`);
+  const failed = "Seam could not measure its use";
   try {
     for (const app of due) await meter(ctx, app, from, month);
+    ctx.storage.run("UPDATE hosted_app SET said = '' WHERE said LIKE ?", `${failed}%`);
     const account = await metrics(ctx, null, from);
     const all = Number(ctx.storage.one("SELECT COALESCE(SUM(cost), 0) AS cost FROM hosting_usage WHERE month = ?", month).cost);
     for (const app of ctx.storage.all("SELECT hosted_app.*, COALESCE(hosting_usage.cost, 0) AS cost FROM hosted_app LEFT JOIN hosting_usage ON hosting_usage.hosted_app_id = hosted_app.id AND hosting_usage.month = ? WHERE hosted_app.paused IS NULL AND hosted_app.step IN ('live', 'deploying')", month)) {
@@ -203,8 +219,10 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
       if (why) await pause(ctx, app, `${why} Paused: a paused page is in its place, and Seam deploys nothing until you press Resume.`);
     }
   } catch (error) {
+    // shown on the page: the limits depend on it
     console.error(`Seam: hosting could not meter: ${error?.name}`);
+    ctx.storage.run("UPDATE hosted_app SET said = ? WHERE paused IS NULL AND (said = '' OR said LIKE ?)", `${failed} (${error?.name ?? "error"}: ${String(error?.message ?? "").slice(0, 160)}). Its limits cannot be checked until it can.`, `${failed}%`);
   }
 }
 
-export { appName, APP_PREFIX, start, follow, PAUSED_PAGE }; // start and follow: also for a check by hand against real AWS
+export { appName, APP_PREFIX, start, follow, metrics, PAUSED_PAGE }; // also for a check by hand against real AWS

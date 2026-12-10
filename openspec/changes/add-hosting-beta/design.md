@@ -24,9 +24,15 @@ Memory is the peak memory times the hours an instance was up.
 Access control needs an IAM Identity Center instance in the app's account, and this account has none. So a pause
 deploys a one-page static site in the app's place. It takes effect at the next tick (at most 5 minutes).
 
-## Way back
+## Way back (forward only)
 
-- The code: revert the merge on `main`; a push deploys production again.
-- Seam's role: `aws amplifygen3 env edit --app seam --env production --role-permissions-mode scoped --role-arn
-  <the role it had: hosting-roles.sh prints it>`, then deploy again.
-- Migration 12 only adds two tables. Code before it ignores them.
+Do NOT revert the merge or roll production back to a deployment before it. Migration 12 stays in the database, and
+code that does not know a newer migration refuses to start (every page answers 503).
+
+- **Switch the beta off:** `aws amplifygen3 var unset SEAM_HOSTING_ROLE -e production --app seam`, then deploy `main`
+  again. Without the setting, the tick does nothing for hosting and the page has nothing to start.
+- **Give Seam its old role back:** `aws amplifygen3 env edit --app seam --env production --role-permissions-mode scoped
+  --role-arn <the role it had: hosting-roles.sh prints it>`, then deploy `main` again.
+- **Deploy `main` again:** push a new commit to `main` (an empty commit is enough), or call the API `CreateDeployment`
+  with `SourceConfig.GitSource.GitRef` = `main` for the production environment.
+- **A hosted app:** press Pause on the page. Deleting an app needs AJ's yes.
