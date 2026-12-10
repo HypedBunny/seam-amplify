@@ -118,3 +118,22 @@ test("3.5: a client with no cookie reads the model at /demo/model, every time, a
   const noDemo = await plane({ settings: { ...SETTINGS, SEAM_LEARN: "1" } });
   assert.equal((await browser(noDemo).get("/demo/model")).status, 404);
 });
+
+test("3.5: a demo made with older made-up data gets the new map at its next visit; break: the same version is not rebuilt", async () => {
+  const day = 24 * 60 * 60 * 1000;
+  const p = await plane({ settings: ON });
+  await browser(p).get("/terms");
+  const ensureDemo = (now) => p.storage.transaction(() => ensure(p.storage, now, true));
+  ensureDemo(1_000 * day);
+  const first = p.storage.one("SELECT id FROM system_model").id;
+  ensureDemo(1_000 * day + 5);
+  assert.equal(p.storage.one("SELECT id FROM system_model").id, first, "the same version is kept");
+  // an older demo: its map has another version (or none)
+  p.storage.run("UPDATE system_model SET model = ?", JSON.stringify({ id: "", links: [] }));
+  p.storage.run("UPDATE repo_graph SET graph = '{}'");
+  ensureDemo(1_000 * day + 10);
+  assert.notEqual(p.storage.one("SELECT id FROM system_model").id, first, "the map was made again");
+  assert.equal(p.storage.all("SELECT * FROM repo_graph WHERE graph = '{}'").length, 0, "the old graphs are gone");
+  assert.equal(p.storage.all("SELECT * FROM repo_graph").length, DEMO_MODEL.repositories.length);
+  assert.equal(p.storage.all("SELECT * FROM system_repository WHERE removed IS NULL").length, DEMO_MODEL.repositories.length, "each repository once");
+});
