@@ -67,7 +67,7 @@ test("every press and every page outside the demo's list says so and changes not
   const finding = p.storage.one("SELECT id FROM finding ORDER BY rank DESC, id LIMIT 1").id;
   const before = everyRow(p.storage);
   const presses = [
-    `${base}look-again`, `${base}findings/${finding}/issue`, `${base}findings/critical/issues`, `${base}findings/${finding}/fix`,
+    `${base}look-again`, `${base}findings/${finding}/issue`, `${base}findings/${finding}/prepare`, `${base}findings/critical/issues`, `${base}findings/${finding}/fix`,
     `${base}change`, `${base}model/confirm`, `${base}model/correct`, `${base}model/sync`, `${base}model/save`, `${base}settings/name`, `${base}settings/invite`, `${base}settings/remove`, "/systems/add", "/tour", "/operator/legal",
   ];
   for (const path of presses) {

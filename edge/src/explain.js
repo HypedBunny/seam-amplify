@@ -62,10 +62,15 @@ export function usage(storage, personId, now) {
   return { count: Number(mine.n), cost: Number(mine.cost), all: Number(all.cost) + Number(learn.cost) };
 }
 
-// The latest finished explanation of each finding of this system: finding id -> row.
-export function explanationsOf(storage, systemId) {
+// A recommended change (recommend.js) is kept in the same table as an explanation, with this prefix on its model, so that it needs no
+// migration and its review counts in the same limits. The two kinds never read each other's rows.
+export const RECOMMEND = "recommend:";
+const KIND = ["NOT LIKE 'recommend:%'", "LIKE 'recommend:%'"];
+
+// The latest finished explanation (or, with `recommended`, the kept recommended change) of each finding of this system: finding id -> row.
+export function explanationsOf(storage, systemId, recommended = false) {
   const out = new Map();
-  for (const row of storage.all("SELECT e.* FROM explanation e JOIN finding f ON f.id = e.finding_id WHERE f.system_id = ? AND e.done IS NOT NULL ORDER BY e.id", systemId)) out.set(row.finding_id, row);
+  for (const row of storage.all(`SELECT e.* FROM explanation e JOIN finding f ON f.id = e.finding_id WHERE f.system_id = ? AND e.done IS NOT NULL AND e.model ${KIND[Number(recommended)]} ORDER BY e.id`, systemId)) out.set(row.finding_id, row);
   return out;
 }
 
@@ -77,8 +82,8 @@ export const FAILED = "Seam could not get an explanation just now, and nothing w
 
 // Claim one call, in the request's transaction: { kept } when an explanation exists, { said } when a
 // limit or a running call says no, else { id } of the row that holds the reserve.
-export function claimExplain(storage, explain, finding, personId, now, contact = "") {
-  const kept = storage.one("SELECT * FROM explanation WHERE finding_id = ? AND done IS NOT NULL ORDER BY id DESC LIMIT 1", finding.id);
+export function claimExplain(storage, explain, finding, personId, now, contact = "", recommended = false) {
+  const kept = storage.one(`SELECT * FROM explanation WHERE finding_id = ? AND done IS NOT NULL AND model ${KIND[Number(recommended)]} ORDER BY id DESC LIMIT 1`, finding.id);
   if (kept !== null) return { kept };
   const running = storage.one("SELECT id FROM explanation WHERE (finding_id = ? OR person_id = ?) AND done IS NULL AND asked > ? LIMIT 1", finding.id, personId, now - RUNNING_MS);
   if (running !== null) return { said: RUNNING };
@@ -86,7 +91,7 @@ export function claimExplain(storage, explain, finding, personId, now, contact =
   const used = usage(storage, personId, now);
   if (used.count >= LIMITS.personCount || used.cost + reserve > LIMITS.personCost) return { said: blocked(contact) };
   if (used.all + reserve > LIMITS.allCost) return { said: allUsed(contact) };
-  const row = storage.one("INSERT INTO explanation (finding_id, person_id, asked, model, cost) VALUES (?, ?, ?, ?, ?) RETURNING id", finding.id, personId, now, explain.model, reserve);
+  const row = storage.one("INSERT INTO explanation (finding_id, person_id, asked, model, cost) VALUES (?, ?, ?, ?, ?) RETURNING id", finding.id, personId, now, (recommended ? RECOMMEND : "") + explain.model, reserve);
   return { id: row.id };
 }
 
@@ -129,17 +134,13 @@ export function promptOfEntry(group) {
   return lines.join("\n");
 }
 
-// Ask the model (ctx.converse: Bedrock's Converse, given by the server). Returns { words, cost }; throws on any failure.
-// `group` is the package entry that the finding belongs to, when it has one (F3): the whole entry is sent, not its first problem.
-// `context`: what the confirmed model says of the system (model-use.js explainContext), or "" (no confirmed model): it goes in front of the finding, as data.
-export async function askExplain(ctx, explain, finding, group = null, context = "") {
-  const prompt = group ? promptOfEntry(group) : promptOf(finding);
+// One Converse call (ctx.converse: Bedrock's Converse, given by the server). Returns { words, cost }; throws on any failure or on no words.
+export async function askModel(ctx, explain, system, text, { temperature, maxTokens = MAX_OUTPUT_TOKENS }) {
   const answer = await ctx.converse({
     modelId: explain.model,
-    system: [{ text: SYSTEM }],
-    messages: [{ role: "user", content: [{ text: context ? `${context}
-${prompt}` : prompt }] }],
-    inferenceConfig: { maxTokens: MAX_OUTPUT_TOKENS, temperature: 0.2 },
+    system: [{ text: system }],
+    messages: [{ role: "user", content: [{ text }] }],
+    inferenceConfig: { maxTokens, temperature },
   });
   const parts = answer?.output?.message?.content ?? [];
   const words = parts
@@ -150,8 +151,16 @@ ${prompt}` : prompt }] }],
     .slice(0, WORDS_MOST);
   if (!words) throw new Error("no words");
   const input = Number(answer?.usage?.inputTokens) || MAX_INPUT_TOKENS;
-  const output = Number(answer?.usage?.outputTokens) || MAX_OUTPUT_TOKENS;
+  const output = Number(answer?.usage?.outputTokens) || maxTokens;
   return { words, cost: costOf(explain.prices, input, output) };
+}
+
+// Ask the model to explain a finding. Returns { words, cost }; throws on any failure.
+// `group` is the package entry that the finding belongs to, when it has one (F3): the whole entry is sent, not its first problem.
+// `context`: what the confirmed model says of the system (model-use.js explainContext), or "" (no confirmed model): it goes in front of the finding, as data.
+export function askExplain(ctx, explain, finding, group = null, context = "") {
+  const prompt = group ? promptOfEntry(group) : promptOf(finding);
+  return askModel(ctx, explain, SYSTEM, context ? `${context}\n${prompt}` : prompt, { temperature: 0.2 });
 }
 
 // After the call: the words and the real cost, or the row taken away when the call failed.

@@ -89,21 +89,33 @@ export function usedByLine(storage, systemId, repository, ecosystem, name) {
 
 // --- 4.3 "Explain this": the purpose of the system and the finding's part, as lines of the prompt.
 
+const clean = (value, most) => String(value ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
+
+// The parts of the confirmed model that import a package, the one that imports it most first: [{ name, job }], at most `most`; [] when Seam cannot say.
+// `group`: a package's entry (views.groupFindings). Names and jobs are the owner's confirmed words, cleaned.
+export function partsOf(storage, systemId, repository, group, most = 1) {
+  const model = confirmedModel(storage, systemId);
+  const graph = model !== null && group?.ecosystem && group?.name ? graphOf(storage, systemId, repository) : null;
+  if (graph === null) return [];
+  const wanted = normalize(group.ecosystem, group.name);
+  const findings = new Set(graph.nodes.filter((one) => one.kind === "finding" && typeof one.package === "string" && one.package !== "" && normalize(group.ecosystem, one.package) === wanted).map((one) => one.id));
+  const weight = new Map();
+  for (const link of graph.links) if (link.relation === "affects" && findings.has(link.source)) weight.set(link.target, (weight.get(link.target) ?? 0) + (Number(link.weight) || 1));
+  return model.parts
+    .map((one) => ({ ...one, weight: weight.get(one.id) ?? 0 }))
+    .filter((one) => one.weight > 0)
+    .sort((a, b) => b.weight - a.weight || (a.id < b.id ? -1 : 1))
+    .slice(0, most)
+    .map((one) => ({ name: clean(one.name, 80), job: clean(one.job, 400) }));
+}
+
 // `group`: a package's entry (views.groupFindings), or null for a finding with no package. Empty text unless the model is confirmed.
 export function explainContext(storage, systemId, repository, group) {
   const model = confirmedModel(storage, systemId);
   if (model === null) return "";
-  const clean = (value, most) => String(value ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, most);
   const lines = ["<system>", `Purpose of the whole system: ${clean(model.purpose, 500)}`];
-  const graph = group?.ecosystem && group?.name ? graphOf(storage, systemId, repository) : null;
-  if (graph !== null) {
-    const wanted = normalize(group.ecosystem, group.name);
-    const findings = new Set(graph.nodes.filter((one) => one.kind === "finding" && typeof one.package === "string" && one.package !== "" && normalize(group.ecosystem, one.package) === wanted).map((one) => one.id));
-    const weight = new Map();
-    for (const link of graph.links) if (link.relation === "affects" && findings.has(link.source)) weight.set(link.target, (weight.get(link.target) ?? 0) + (Number(link.weight) || 1));
-    const best = model.parts.map((one) => ({ ...one, weight: weight.get(one.id) ?? 0 })).filter((one) => one.weight > 0).sort((a, b) => b.weight - a.weight || (a.id < b.id ? -1 : 1))[0];
-    if (best) lines.push(`Part of the system that imports this package: ${clean(best.name, 80)}. Its job: ${clean(best.job, 400)}`);
-  }
+  const best = partsOf(storage, systemId, repository, group)[0];
+  if (best) lines.push(`Part of the system that imports this package: ${best.name}. Its job: ${best.job}`);
   lines.push("</system>");
   return lines.join("\n");
 }

@@ -260,7 +260,7 @@ test("a job that does not end within 20 minutes ends in words at the alarm, and 
 test("a Seam without SEAM_JOBS_REPOSITORY says it has not switched on fixes of lock files, and starts nothing; the value is optional", async () => {
   const { w, press, home } = await ready({ jobs: "" });
   const page = await home();
-  assert.ok(page.includes("Needs a person") && !page.includes(">Prepare fix</button>")); // the lock file has no fix to prepare here: its card asks for a person, as for any problem Seam cannot fix alone
+  assert.ok(page.includes("Seam recommends:") && page.includes("Change recommended") && !page.includes(">Prepare fix</button>")); // the lock file has no fix to prepare here: its card carries a recommended change, as for any problem Seam cannot fix alone
   const before = w.host.calls.length;
   await press("lodash");
   assert.equal(w.host.calls.length, before);

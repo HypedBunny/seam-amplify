@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { MODEL } from "../src/facts.js";
 import { learnStep } from "../src/learn.js";
 import { explainContext, modelFile, usedByLine } from "../src/model-use.js";
+import { draftFor } from "../src/recommend.js";
 import { prBody, taskText } from "../src/jobs.js";
 import { readSettings } from "../src/settings.js";
 import { goodAnswer, LEARN, API_README } from "./learnworld.mjs";
@@ -188,4 +189,14 @@ test("4.3 and 4.4 break: Explain this sends no purpose and no part for a model t
   const off = await world();
   off.w.p.context.settings = { ...off.w.p.context.settings, SEAM_LEARN: "0" };
   assert.ok(!(await off.explain()).includes("<system>"), "Learn off");
+});
+
+// SEAM-RECOMMEND-1: the draft of a recommended change names the part that imports the package, from the same confirmed model.
+test("4.5: a recommended change names the part that imports the package, and only from a confirmed model with Learn on", async () => {
+  const card = { kind: "person", entries: [{ name: "requests", ecosystem: "PyPI", version: "2.19.0", place: "requirements.txt", target: "", major: false, person: "", support: null, items: [{ id: 1, kind: "vulnerability", title: "A problem in requests", rank: 3, place: "requirements.txt" }] }] };
+  const r = await world();
+  assert.ok(draftFor(r.w.p.storage, true, r.system, card).includes("Parts it touches: The app (Does the work of app)."));
+  assert.ok(!draftFor(r.w.p.storage, false, r.system, card).includes("Parts it touches"), "Learn is off");
+  const waiting = await world({ confirm: false });
+  assert.ok(!draftFor(waiting.w.p.storage, true, waiting.system, card).includes("Parts it touches"), "break: a map that the owner did not confirm is never passed on");
 });
