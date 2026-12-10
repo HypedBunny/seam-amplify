@@ -257,7 +257,7 @@ test("a failed update keeps the last good graph and the model, says why in words
   assert.ok(JSON.parse(rows[1].cursor).error || JSON.parse(rows[1].cursor).again);
   assert.equal(l.row().state, "confirmed", "the model stays as it was");
   const page = await l.page(l.w.ada, "/model");
-  assert.ok(page.includes("ada/shop") && page.includes('id="model-map"'), "the page still has the last good graph");
+  assert.ok(page.includes("ada/shop") && page.includes('id="picture"'), "the page still has the last good graph");
   assert.ok(l.w.p.storage.all("SELECT what FROM event").some((one) => /could not be read/.test(one.what)));
   // the next day, with a good archive: the same update, not a new learn
   delete l.w.host.repo(SHOP).archive;

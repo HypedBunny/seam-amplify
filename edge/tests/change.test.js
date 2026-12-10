@@ -15,6 +15,7 @@ import { HOST, MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
 import { ALL_USED, AGENT_BUSY, changesUsed, PERSON_CHANGES, CAP_WORDS, changeDue, endBrief, STEP_WORDS, CHANGE_OFF, CHANGE_ON_IT, checkResult, CLONE_WORDS, taskText, DAY_MS, DAY_USED, DECLINED_WORDS, KEY_WORDS, LATE_WORDS, BUSY_WORDS } from "../src/jobs.js";
 import { AI_KEY, changeReady } from "./madeupagents.mjs";
 import { WORKFLOWS } from "./madeuphost.mjs";
+import { track } from "../src/pages-fixes.js";
 
 const AI = MODEL.agents;
 const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
@@ -557,6 +558,7 @@ test("Ask Seam: a ready request leads to its question on Home and has no Yes but
   const live = rowsOf(unescape(await r.ask()))[0].html;
   assert.match(live, /aria-label="How far it is: Live"[^]*Live since \d{1,2} [A-Z][a-z]{2}\./);
   assert.ok(!live.includes("Answer it on Home"));
+  assert.equal((live.match(/<li class="did">/g) ?? []).length, 4, "a live item shows all four steps done"); assert.ok(!live.includes('class="now"'), live);
   // failed, and many
   const ada = personId(r, "ada");
   const now = r.w.p.state.now;
@@ -566,6 +568,7 @@ test("Ask Seam: a ready request leads to its question on Home and has no Yes but
   const rows = rowsOf(many);
   assert.equal(rows.length, 10, "at most 10 rows");
   assert.ok(rows[0].html.includes("Not done: The AI agent changed nothing, so there is nothing to put live."), "newest first: the failed one");
+  assert.ok(rows[0].html.includes('<li class="did">Found</li><li class="stop">Seam is fixing</li><li class="">Ready for you</li>') && !rows[0].html.includes('class="now"'), "a failed item: reached steps done, the step it stopped at in the error colour, not amber");
   assert.ok(many.includes(`<a href="/systems/${r.system.id}/history">See everything</a>`));
   // a change that came from a card is that card's, on Home, not a request of the box
   r.w.p.storage.run("DELETE FROM job");
@@ -575,6 +578,16 @@ test("Ask Seam: a ready request leads to its question on Home and has no Yes but
   r.w.p.storage.run("DELETE FROM job");
   jobOf(r, personId(r, "ben"), r.system.id, 1, now - 1000);
   assert.ok(!unescape(await r.ask()).includes('class="fx-reqs"'), "only the person's own requests");
+});
+
+test("track: the last step is done, not now; a failed item stops at its step in the error class (break: the old rule left Live amber and a failure amber)", () => {
+  const lis = (at, stopped) => [...String(track(at, stopped)).matchAll(/<li class="([^"]*)">/g)].map((one) => one[1]);
+  assert.deepEqual(lis(0), ["now", "", "", ""]);
+  assert.deepEqual(lis(2), ["did", "did", "now", ""]);
+  assert.deepEqual(lis(3), ["did", "did", "did", "did"]);
+  assert.deepEqual(lis(1, true), ["did", "stop", "", ""]);
+  assert.deepEqual(lis(2, true), ["did", "did", "stop", ""]);
+  assert.ok(String(track(1, true)).includes("Not done, stopped at: Seam is fixing"));
 });
 
 test("Ask Seam: when Seam lost access to the repository the box still shows, off, with the reason; a press starts nothing; break: with the access back the box is on", async () => {

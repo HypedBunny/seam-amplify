@@ -671,16 +671,7 @@
   .seam-ui .sx-lookbar-fill { animation: sx-lookbar-pulse 1.8s ease-in-out infinite; transition: none; }
   .seam-ui .sx-lookbar-fill::after { animation: none; display: none; }
 }
-/* SEAM-LEARN-1, slice 3: the model page ("Is this your system?") and its map, drawn by the server as an SVG. Classes only: no inline style. */
-.seam-ui .sx-map { display: block; width: 100%; max-width: 640px; height: auto; margin: 8px 0; }
-.seam-ui .sx-map-band-box { fill: var(--sx-sunken); stroke: var(--sx-rule); stroke-width: 1; }
-.seam-ui .sx-map-head { fill: var(--sx-head); font-size: 12px; font-weight: 600; }
-.seam-ui .sx-map-text { fill: var(--sx-text); font-size: 12px; }
-.seam-ui .sx-map-part rect { fill: var(--sx-panel); stroke: var(--sx-line); stroke-width: 1; }
-.seam-ui .sx-map-part.is-linked rect { stroke: var(--sx-accent); stroke-width: 2; }
-.seam-ui .sx-map-link { fill: none; stroke: var(--sx-accent); stroke-width: 2; }
-.seam-ui .sx-map-link.is-inferred { stroke-dasharray: 5 4; }
-.seam-ui .sx-map-arrow { fill: var(--sx-accent); }
+/* SEAM-LEARN-1, slice 3: the model page ("Is this your system?"). Its picture is drawn by the server as an SVG (below, .sx-pic). Classes only: no inline style. */
 .seam-ui .sx-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--sx-muted); }
 .seam-ui .sx-model-actions { display: grid; gap: 20px; }
 .seam-ui .sx-model { grid-template-columns: minmax(0, 1fr); }
@@ -690,7 +681,6 @@
 .seam-ui .sx-model .sx-detail > summary { min-height: 44px; }
 .seam-ui .sx-model ol { margin: 0; padding-left: 22px; }
 .seam-ui .sx-model .sx-ver { overflow-wrap: anywhere; white-space: normal; }
-.seam-ui .sx-model .sx-map { margin: 4px 0; }
 /* The forms of the Learn pages in the shell's look: a text box and a choice of radio buttons, 44 px high on touch. */
 .seam-ui .sx-form textarea { display: block; width: 100%; box-sizing: border-box; min-height: 120px; padding: 12px 14px; border: 1.5px solid var(--sx-line); border-radius: 6px; background: var(--sx-panel); color: var(--sx-text); font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
 .seam-ui .sx-form textarea:focus-visible { outline: 2px solid var(--sx-focus); outline-offset: 1px; }
@@ -935,9 +925,6 @@
 .seam-ui .ls-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 16px 0; border-bottom: 1px solid var(--sx-rule); }
 .seam-ui .ls-hrow:first-of-type { margin-top: 8px; border-top: 1px solid var(--sx-rule); }
 .seam-ui .ls-hrow .when { color: var(--sx-muted); font-size: 14px; }
-.seam-ui .ls-mapbox { margin-top: 28px; padding: 18px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
-.seam-ui .ls-mapbox .sx-map { margin: 0; }
-.seam-ui .ls-key { margin-top: 12px; color: var(--sx-muted); font-size: 14px; }
 .seam-ui .ls-correct { display: block; }
 .seam-ui .ls-correct[open] { flex-basis: 100%; }
 .seam-ui .ls-correct > summary { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 9px 16px; border: 1.5px solid var(--sx-head); border-radius: 6px; color: var(--sx-head); font-weight: 700; cursor: pointer; list-style: none; }
@@ -1003,6 +990,8 @@
 .seam-ui .fx-track li.did::before { background: var(--sx-good); }
 .seam-ui .fx-track li.now::before { background: var(--sx-signal); }
 .seam-ui .fx-track li.now { color: var(--sx-head); font-weight: 600; }
+.seam-ui .fx-track li.stop::before { background: var(--sx-bad); }
+.seam-ui .fx-track li.stop { color: var(--sx-bad); font-weight: 600; }
 .seam-ui .fx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
 .seam-ui .fx-t { font-size: 16px; font-weight: 700; }
 .seam-ui .fx-s { grid-column: 1; font-size: 14.5px; }
@@ -1061,7 +1050,7 @@
 }
 @media (prefers-reduced-motion: no-preference) { .seam-ui .fx-card { transition: box-shadow 0.2s, border-color 0.2s; } }
 
-/* Your system (apply-founder-experience, step 2): the tools as cards, and the folds under "How it fits together". */
+/* Your system (apply-founder-experience, step 2): the tools as cards, and the folds under "More about your system". */
 .seam-ui .fx-svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 .seam-ui .fx-svc .fx-card { gap: 4px; padding: 14px 16px; align-content: start; }
 .seam-ui .fx-k { color: var(--sx-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -1074,7 +1063,6 @@
 .seam-ui .fx-fold:first-child { border-top: 0; }
 .seam-ui .fx-fold > summary { width: 100%; }
 .seam-ui .fx-fold[open] > .fx-detail { margin-bottom: 14px; }
-.seam-ui .fx-model .ls-mapbox { margin-top: 0; }
 .seam-ui .fx-model ol { padding-left: 20px; list-style: decimal; }
 .seam-ui .fx-model ul.fx-plain { padding-left: 20px; list-style: disc; }
 .seam-ui .fx-model .sx-rows > li { padding: 6px 0; }
@@ -1112,3 +1100,25 @@
 .seam-ui .fx-t .fx-block { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--sx-rule); border-radius: 999px; color: var(--sx-muted); font-size: 12.5px; font-weight: 600; vertical-align: 1px; }
 .seam-ui .fx-svc b { overflow-wrap: anywhere; }
 .seam-ui .fx-set .fx-more > summary { min-height: 36px; }
+/* Your system: the picture of how the parts and the tools fit together (SVG drawn by the server: classes only, tokens only) and the list under it. */
+.seam-ui .sx-pic { display: block; width: 100%; height: auto; }
+.seam-ui .sx-pic text, .seam-ui .sx-pic .sx-pic-text { fill: var(--sx-text); font-size: 15px; }
+.seam-ui .sx-pic .sx-pic-col { fill: var(--sx-muted); font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
+.seam-ui .sx-pic .sx-pic-kind { fill: var(--sx-muted); font-size: 14px; font-weight: 600; }
+.seam-ui .sx-pic .sx-pic-gtitle { fill: var(--sx-head); font-weight: 700; }
+.seam-ui .sx-pic .sx-pic-muted { fill: var(--sx-muted); }
+.seam-ui .sx-pic .sx-pic-att { fill: var(--sx-warn); font-size: 14px; font-weight: 600; text-decoration: underline; }
+.seam-ui .sx-pic-group rect { fill: var(--sx-sunken); stroke: var(--sx-rule); stroke-width: 1; }
+.seam-ui .sx-pic-part rect, .seam-ui .sx-pic-tool rect { fill: var(--sx-panel); stroke: var(--sx-line); stroke-width: 1.5; }
+.seam-ui .sx-pic-part.is-open rect, .seam-ui .sx-pic-tool.is-open rect { fill: var(--sx-warn-soft); stroke: var(--sx-signal); stroke-width: 2; }
+.seam-ui .sx-pic-line { fill: none; stroke: var(--sx-muted); stroke-width: 1.75; stroke-linejoin: round; }
+.seam-ui .sx-pic-line.is-part { stroke: var(--sx-accent); stroke-width: 2.5; }
+.seam-ui .sx-pic-line.is-guess { stroke-dasharray: 7 5; }
+.seam-ui .sx-pic-line.is-thin { stroke-width: 1; }
+.seam-ui .sx-pic-head { fill: var(--sx-muted); }
+.seam-ui .sx-pic-head.is-part { fill: var(--sx-accent); }
+.seam-ui .fx-pic { gap: 14px; }
+.seam-ui .fx-uses { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.45; }
+@media (max-width: 760px) {
+  .seam-ui .fx-pic-draw { display: none; }
+}

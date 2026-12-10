@@ -141,7 +141,7 @@ function requestRow(f, job) {
     : state === "merged" ? [3, `Live since ${short(mergedAt(job))}.`]
     : state === "failed" ? [1, html`Not done: ${failWords(job)}`]
     : [2, html`Ready for you. <a href="/systems/${f.system.id}/#card-${job.id}">Answer it on Home</a>`];
-  return html`<li id="card-${job.id}"><p class="fx-t">${words}</p>${track(at)}<p class="fx-s">${line}</p></li>`;
+  return html`<li id="card-${job.id}"><p class="fx-t">${words}</p>${track(at, state === "failed")}<p class="fx-s">${line}</p></li>`;
 }
 
 const MOST_ROWS = 10;

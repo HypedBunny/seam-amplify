@@ -148,7 +148,7 @@ test("words everywhere: no pull request, merge, model, graph or package on a fou
     "sign in": (await browser(demo).get("/try")).text,
   };
   for (const [name, html] of Object.entries(founder)) {
-    assert.deepEqual(hits(html, STRICT), [], name);
+    assert.deepEqual(hits(html, STRICT).filter((one) => !/app\/Models/.test(one)), [], name); // a folder of the made-up code, named "Models", is a part's name on the face
     assert.deepEqual(hits(html, REPOSITORY).filter((one) => !/Seam is looking at:|ada\/|own repositories/.test(one)), [], `${name}: repository`);
   }
   for (const [name, html] of Object.entries(connecting)) assert.deepEqual(hits(html, STRICT).filter((one) => !/Seam.s application reads the code|opens pull requests when you ask|keeps? them until Seam deletes/.test(one)), [], name);
