@@ -53,13 +53,13 @@ export const where = (f, page) => html`<p class="ls-where">${f.system.name} · $
 
 // The demo's note on every page, and on the home page what to try (the visitor presses nothing that writes).
 const DEMO_STEPS = Object.freeze(["Read the first line: it says how many things need you.", "Press Details on a card to see the problems.", "Open Your system to see how Seam learned the application."]);
-const demoNote = (c) => html`<p class="sx-note" role="note">${DEMO_WORDS} <a class="sx-btn sx-btn-small" href="/">Back to the home page</a></p>
+const demoNote = (f, c) => html`<p class="sx-note" role="note">${DEMO_WORDS} ${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>`}</p>
 ${c.place === "home" && html`<section class="ls-try" aria-labelledby="try-title"><h2 id="try-title">What to try in the demo</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></section>
 `}`;
 
 export function base(f, c, { title, top, nav, body }) {
   if (f.shell) {
-    const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && demoNote(c)}${c.contactAsk === true && contactCard(f)}`;
+    const notes = html`${f.person && f.person.hostId === DEMO_HOST_ID && demoNote(f, c)}${c.contactAsk === true && contactCard(f)}`;
     return shellPage(f, c, { title, top: top && html`<div class="sh-strip">${top}</div>`, plain: nav === "", body, notes, tail: tourNote(f, c), card: tourCard(f, c) });
   }
   const person = f.person;
@@ -92,7 +92,7 @@ export function base(f, c, { title, top, nav, body }) {
 ${topBlock}
 <div class="sx-top-end">${person && html`<span class="sx-chip"><span class="sx-chip-lbl">This month</span><b>$0</b></span><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">${icon("account")}Sign out</button></form>`}</div></header>
 ${navBlock}
-${person && person.hostId === DEMO_HOST_ID && demoNote(c)}${c.contactAsk === true && contactCard(f)}${body}${tourNote(f, c)}
+${person && person.hostId === DEMO_HOST_ID && demoNote(f, c)}${c.contactAsk === true && contactCard(f)}${body}${tourNote(f, c)}
 </div></section>${tourCard(f, c)}</div>
 </body>
 </html>
@@ -144,7 +144,7 @@ export function howSeamWorks(f, c) {
   return base(f, c, {
     title: "How Seam works · Seam",
     body: html`<main class="sx-body">
-  <div class="sx-head"><h1>How Seam works</h1><p class="sx-lead">The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.</p></div>
+  <div class="sx-head"><h1>How Seam works</h1><p class="sx-lead">The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.</p><form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="${c.system ? `/systems/${c.system.id}/` : "/systems/"}"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form></div>
   <ol class="sx-stack-s sx-how-steps">${TOUR.map((step, n) => html`<li class="sx-panel sx-stack-s"><h2>${step.title}</h2><p>${step.words(f.host)}</p>${links[n].length ? html`<p>${links[n].map(([href, words], at) => html`${at ? " · " : ""}<a href="${href}">${words}</a>`)}</p>` : ""}</li>`)}</ol>
 </main>`,
   });

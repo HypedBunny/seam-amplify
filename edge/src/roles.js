@@ -26,6 +26,7 @@ import { DEMO_PAGES, DEMO_WORDS, isDemo } from "./demo.js";
 import { redirect, text } from "./web.js";
 
 export const SESSION_PERSON = "person";
+export const SESSION_RETURN = "return_person"; // a signed-in person who opened the demo: their own sign-in, kept for "Back to your systems"
 
 const rule = (name, who, roles = []) => Object.freeze({ name, who, roles: Object.freeze(roles) });
 export const PUBLIC = rule("public", "anyone");
@@ -39,7 +40,7 @@ export const RUNNER = rule("runner", "runner");
 export const OPERATOR = rule("operator", "operator");
 export const RULES = Object.freeze([PUBLIC, OPEN, PERSON, OWNER_ONLY, ADMINS, MEMBERS, SETUP, RUNNER, OPERATOR]);
 
-export const PUBLIC_NAMES = Object.freeze(["landing", "sign-in-start", "sign-in-back", "terms", "privacy", "demo", "demo-model", "try"]); // the last two are the JavaScript's own (SEAM-LEGAL): a person reads them before signing in
+export const PUBLIC_NAMES = Object.freeze(["landing", "sign-in-start", "sign-in-back", "terms", "privacy", "demo", "demo-leave", "demo-model", "try"]); // the last two are the JavaScript's own (SEAM-LEGAL): a person reads them before signing in
 export const OPEN_NAMES = Object.freeze(["health", "static"]);
 
 export class NotFoundError extends Error {}

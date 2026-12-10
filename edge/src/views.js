@@ -33,7 +33,7 @@ import { pyStrip, pySlice, quote, urlencode } from "./py.js";
 import { parseExact } from "./pyjson.js";
 import * as record from "./record.js";
 import { BY_SLUG, formatFixed2, read, readQuote, readReport, STAGES } from "./result.js";
-import { MEMBERS, OPEN, OPERATOR, OWNER_ONLY, PERSON, PUBLIC, RUNNER, SETUP, SESSION_PERSON, notListed, refuse } from "./roles.js";
+import { MEMBERS, OPEN, OPERATOR, OWNER_ONLY, PERSON, PUBLIC, RUNNER, SETUP, SESSION_PERSON, SESSION_RETURN, notListed, refuse } from "./roles.js";
 import { Answer, notAllowed, notFound, redirect, text } from "./web.js";
 import { PICTURES, STATIC } from "./static.js";
 import { ensureDemo, isDemo } from "./demo.js";
@@ -1812,8 +1812,12 @@ export const tour = {
 // The demo person's session, and the demo system as the owner's, for the view that renders one of its pages itself.
 function enterDemo(req) {
   const { person, system } = ensureDemo(req.storage, req.now, req.settings.learn);
+  // A signed-in person who opens the demo keeps their own sign-in in the session, for "Back to your systems" (seen live: the
+  // demo signed the founder out). Never the demo person's id, and only the person this session already held.
+  const real = req.person !== null && !isDemo(req.person) ? req.person.id : req.session.get(SESSION_RETURN, null);
   req.session.cycle();
   req.session.set(SESSION_PERSON, person);
+  if (real !== null) req.session.set(SESSION_RETURN, real);
   req.person = personRow(req.storage.one("SELECT * FROM person WHERE id = ?", person));
   req.system = getSystem(req.storage, system);
   req.role = OWNER;
@@ -1831,6 +1835,20 @@ export const demo = {
 };
 
 // SEAM-LEARN-1, slice 3 (3.5): the demo's model page at /demo/model, the same way: a client with no cookie reads it too.
+// Back from the demo to the person's own sign-in (kept by enterDemo). Without one, the home page.
+export const demoLeave = {
+  rule: PUBLIC,
+  run: methods(POST, (req) => {
+    const real = req.session.get(SESSION_RETURN, null);
+    const row = real === null ? null : req.storage.one("SELECT id FROM person WHERE id = ?", real);
+    if (row === null) return redirect("/");
+    req.session.cycle();
+    req.session.set(SESSION_PERSON, row.id);
+    req.session.set(SESSION_RETURN, null);
+    return redirect("/systems/");
+  }),
+};
+
 export const demoModel = {
   rule: PUBLIC,
   run: methods(GET, (req) => {
