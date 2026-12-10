@@ -709,6 +709,7 @@
 .seam-ui .sh-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1.5px solid transparent; border-radius: 999px; color: var(--sx-muted); font-weight: 700; text-decoration: none; }
 .seam-ui a.sh-tab:hover { background: var(--sx-sunken); color: var(--sx-head); }
 .seam-ui .sh-tab[aria-current="page"] { background: var(--sx-act); color: var(--sx-on-act); }
+.seam-ui .sh-tab[aria-current="page"] .sx-tag { color: inherit; } /* SEAM-HOST-1: the Beta label on the tab that is open */
 .seam-ui .sh-tab.is-off { border-color: var(--sx-rule); border-style: dashed; cursor: default; }
 .seam-ui .sh-count { flex: none; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--sx-rule); color: var(--sx-head); font-size: 13px; font-weight: 800; text-align: center; }
 .seam-ui .sh-count.is-bad { background: var(--sx-bad-soft); color: var(--sx-bad); }
