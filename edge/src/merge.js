@@ -56,6 +56,7 @@ const NOT_READY = {
   draft: "This pull request is a draft, so Seam merged nothing.",
   has_hooks: "The host does not show this pull request as ready to merge (a hook of the repository is on it), so Seam merged nothing.",
 };
+export const MERGED_OUTSIDE = `This pull request was merged on ${HOST} already, so Seam merged nothing.`;
 const NOT_READY_OTHER = "The host does not show this pull request as ready to merge, so Seam merged nothing.";
 
 // Each guard answers "" when it holds, or the words that say why not (a break test replaces the list without one).
@@ -108,6 +109,11 @@ export async function approveAndMerge(ctx, system, job, d, { guards = MERGE_GUAR
   try {
     const pull = await ask(REPOSITORY_APP.pull(system.repository, job.pr_number));
     const c = { pull, d, job, system };
+    if (pull?.merged === true) {
+      // merged on the host, outside Seam: record it, so the page stops offering a button that can only refuse
+      release({ merged: { by: "", at: Date.parse(pull.merged_at) || ctx.now, sha: typeof pull.merge_commit_sha === "string" ? pull.merge_commit_sha : "", outside: true } });
+      return { said: MERGED_OUTSIDE };
+    }
     const why = guards.map((guard) => guard(c)).find((words) => words !== "");
     if (why !== undefined) {
       release();

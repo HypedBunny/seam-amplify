@@ -46,6 +46,7 @@ export async function changeReady({ key = AI_KEY, check = true } = {}) {
     agents,
     nova,
     system,
+    ctx,
     press: (request = "Add a SECURITY.md that says how to report a problem", consent = "yes", who = w.ada) => who.post(`/systems/${system.id}/change`, consent ? { request, consent } : { request }),
     home: async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text,
     page: async (who = w.ada) => (await who.get(`/systems/${system.id}/change`)).text, // SEAM-UX-3: "Ask for a change" is a page of its own

@@ -499,3 +499,18 @@ test("F8: a job that ended having cost nothing does not count; the caps of the w
   assert.equal(r.agents.calls.length, calls);
   await sees(r, ALL_USED);
 });
+
+test("a change job's step is leased: a second run while the first waits for the host does nothing (seen live: two runs, one pull request, the job failed); break: without the lease both step it", async () => {
+  const r = await changeReady();
+  await r.press();
+  r.w.p.state.now += 6 * 60 * 1000; // the job is due
+  const { stepChange } = await import("../src/jobs.js");
+  let release;
+  const gate = new Promise((done) => (release = done));
+  const base = r.ctx();
+  const first = stepChange({ ...base, fetch: async (address, init) => (await gate, base.fetch(address, init)) }); // waits at its first call
+  await new Promise((done) => setImmediate(done));
+  assert.equal(await stepChange(r.ctx()), false, "the second run finds the step taken");
+  release();
+  assert.notEqual(await first, false, "the first run stepped the job");
+});
