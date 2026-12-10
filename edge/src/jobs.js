@@ -711,8 +711,8 @@ export const CHANGE_OFF = "This Seam has not switched on changes yet: its operat
 // F8 (the owner's decision of 2026-12-09): every owner may ask for PERSON_CHANGES changes in a calendar month (UTC), counted for the
 // person across all their systems. This replaces the rule that only the operator may ask on a Seam that anyone may sign in to.
 export { PERSON_CHANGES };
-export const personUsed = (contact) =>
-  `You have used this month's ${PERSON_CHANGES} changes. They start again on the 1st.${contact ? ` To get more now, contact ${contact}.` : ""}`;
+export const personUsed = (contact, limit = PERSON_CHANGES) =>
+  `You have used this month's ${limit} changes. They start again on the 1st.${contact ? ` To get more now, contact ${contact}.` : ""}`;
 export const DAY_USED = "This Seam has used its AI budget for today. Try again tomorrow.";
 export const ALL_USED = "This Seam has used its AI budget in all. Its operator decides whether to give it more.";
 export const AGENT_BUSY = "Seam is making another change now. Ask again when it is done.";
@@ -751,11 +751,11 @@ export const changesUsed = (storage, personId, now) =>
   Number(storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change' AND asked_by = ? AND asked >= ? AND cost > 0", personId, monthStart(now)).n);
 
 // The press, in the owner's synchronous stretch: the caps of the whole Seam, then the person's own, then one insert with the job's cap reserved.
-export function claimChange(storage, systemId, personId, request, now, contact = "") {
+export function claimChange(storage, systemId, personId, request, now, contact = "", limit = PERSON_CHANGES) {
   const spent = aiSpent(storage, now);
   if (spent.today + AI.caps.job > AI.caps.day) return { said: DAY_USED };
   if (spent.all + AI.caps.job > AI.caps.all) return { said: ALL_USED };
-  if (changesUsed(storage, personId, now) >= PERSON_CHANGES) return { said: personUsed(contact) };
+  if (changesUsed(storage, personId, now) >= limit) return { said: personUsed(contact, limit) };
   // next_at: the alarm starts it when the press could not (the provider busy, or the object stopped)
   const job = storage.one(
     "INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, next_at, detail, cost) VALUES (?, 'change', ?, ?, ?, 'running', 'start', ?, ?, ?) ON CONFLICT DO NOTHING RETURNING *",

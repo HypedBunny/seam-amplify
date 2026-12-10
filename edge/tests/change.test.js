@@ -7,6 +7,8 @@
 //     node --test edge/tests/
 
 import assert from "node:assert/strict";
+import { OPERATOR_CHANGES } from "../src/model.js";
+import { SETTINGS } from "./plane.mjs";
 import { test } from "node:test";
 import { alarmSteps, ALARM_STEPS } from "../src/durable.js";
 import { HOST, MERGE_WORDS, MODEL, REPOSITORY_APP } from "../src/facts.js";
@@ -423,8 +425,23 @@ test("F8: on a Seam that anyone may sign in to, an owner who is not the operator
   assert.ok(PERSON_CHANGES === 2);
 });
 
+test("the operator of this Seam may ask for OPERATOR_CHANGES changes a month; everyone else keeps PERSON_CHANGES; break: the third change of the operator still starts", async () => {
+  const r = await changeReady(); // here ada is the operator (the first account on SEAM_ALLOWED_ACCOUNTS)
+  const ada = personId(r, "ada");
+  const now = r.w.p.state.now;
+  jobOf(r, ada, r.system.id, 42, now - 1000);
+  jobOf(r, ada, r.system.id, 7, now - 500);
+  assert.ok(unescape(await r.page()).includes(`2 of ${OPERATOR_CHANGES} this month`));
+  await r.press();
+  assert.equal(r.job().state, "running", "the operator's third change starts");
+  r.w.p.storage.run("UPDATE job SET state = 'done', cost = 1 WHERE state = 'running'"); // the third change ended
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // the same person, not the operator
+  assert.ok(unescape(await r.page()).includes(`You have used this month's ${PERSON_CHANGES} changes.`));
+});
+
 test("F8: the third change of a month is refused in words (the operator's contact when it is set), nothing reaches the provider; the 1st starts again; another person is not touched", async () => {
   const r = await changeReady();
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada is not the operator: the rule for everyone
   const ada = personId(r, "ada");
   const now = r.w.p.state.now;
   jobOf(r, ada, r.system.id, 42, now - 1000);
@@ -436,7 +453,10 @@ test("F8: the third change of a month is refused in words (the operator's contac
   assert.equal(r.w.p.storage.all("SELECT * FROM job WHERE kind = 'change' AND state = 'running'").length, 0);
   let page = unescape(await r.page());
   assert.ok(page.includes(USED) && !page.includes(">Ask for a change</button>") && !page.includes("To get more now"));
+  const asPerson = r.w.p.context.settings;
+  r.w.p.context.settings = { ...asPerson, SEAM_ALLOWED_ACCOUNTS: SETTINGS.SEAM_ALLOWED_ACCOUNTS }; // only the operator sets the contact
   await r.w.ada.post("/operator/legal", { name: "Acme", contact: "help@acme.example", law: "The law of Utopia" });
+  r.w.p.context.settings = asPerson;
   assert.ok(unescape(await r.page()).includes(`${USED} To get more now, contact Acme at help@acme.example.`));
   await r.press();
   await sees(r, `${USED} To get more now, contact Acme at help@acme.example.`);
@@ -464,6 +484,7 @@ test("F8: the third change of a month is refused in words (the operator's contac
 
 test("F8: a job that ended having cost nothing does not count; the caps of the whole Seam still refuse everyone with their own words", async () => {
   const r = await changeReady();
+  r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada is not the operator: the rule for everyone
   const ada = personId(r, "ada");
   const now = r.w.p.state.now;
   for (let at = 0; at < 3; at++) jobOf(r, ada, r.system.id, 0, now - 1000 - at, "failed"); // the key refused, the provider not reached, a request declined: no spend

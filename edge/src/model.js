@@ -11,6 +11,9 @@ export const INVITED = "invited";
 export const SETUP_TASK = "setup";
 // F8: the changes that each owner may ask for in a calendar month (UTC), across all their systems (jobs.js, pages-legal.js).
 export const PERSON_CHANGES = 2;
+export const OPERATOR_CHANGES = 20; // the operator of this Seam (AJ, 10 Dec 2026): more changes a month; the money caps still hold
+// The changes a month that this person may ask for: the operator's number, or everyone's.
+export const changeLimit = (person, settings) => (person && settings.operator !== null && person.hostId === settings.operator ? OPERATOR_CHANGES : PERSON_CHANGES);
 // D6: the first 1,500 characters of each README go to Nova, and no more of it is kept (extract.js, understand.js). Here, so that the code of the old Worker never reaches the parser.
 export const README_MOST = 1500;
 export const ROLE_NAMES = { owner: "Owner", admin: "Admin", reviewer: "Technical reviewer", invited: "Invited to one task" };

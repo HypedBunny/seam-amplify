@@ -288,7 +288,8 @@ test("on the change page the consent sits at its tick box and the cost at the bu
   const r = await looked({ ai: true });
   const { w, system } = r;
   const page = unescape((await w.ada.get(`/systems/${system.id}/change`)).text);
-  assert.match(page, /<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<div class="ls-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask for a change<\/button><span class="ls-counter">0 of 2 this month<\/span><\/div>/);
+  // here ada is the operator of this Seam, who may ask for 20 changes a month (model.js OPERATOR_CHANGES)
+  assert.match(page, /<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<div class="ls-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask for a change<\/button><span class="ls-counter">0 of 20 this month<\/span><\/div>/);
   assert.ok(page.includes("The operator of this Seam pays. One change costs at most $3.00.")); // the cost is behind Details
   assert.ok(page.includes('placeholder="For example: Add a page that lists our opening hours."'));
   assert.equal(page.split("sx-btn-primary").length - 1, 1, "one primary action");

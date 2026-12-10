@@ -21,7 +21,7 @@ import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage } from "./views-model.js";
 import { explainContext } from "./model-use.js";
 import { cardsOf, needsYou } from "./fixes.js";
-import { digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
+import { changeLimit, digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
 import * as pages from "./pages.js";
 import * as laterPages from "./pages-later.js";
@@ -1038,7 +1038,7 @@ export function appContext(req, system) {
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.
 function changeOf(req, system, most) {
   const jobs = req.storage.all("SELECT * FROM job WHERE system_id = ? AND kind = 'change' ORDER BY id DESC LIMIT ?", system.id, most);
-  return { on: Boolean(req.settings.aiKey), used: changesUsed(req.storage, req.person.id, req.now), limit: PERSON_CHANGES, usedWords: personUsed(contactOf(req.storage)), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
+  return { on: Boolean(req.settings.aiKey), used: changesUsed(req.storage, req.person.id, req.now), limit: changeLimit(req.person, req.settings), usedWords: personUsed(contactOf(req.storage), changeLimit(req.person, req.settings)), job: jobs[0] ?? null, jobs, spent: aiSpent(req.storage, req.now), caps: MODEL.agents.caps, provider: MODEL.agents.provider, most: REQUEST_MOST };
 }
 
 // The page's list: the known problems of one package in one file are one entry, the worst first,
@@ -1356,7 +1356,7 @@ export const askChange = {
         tell(session, at, refusal(category));
         return redirect(back);
       }
-      const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage)));
+      const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage), changeLimit(req.person, req.settings)));
       if (claimed.said) {
         tell(session, at, claimed.said);
         return redirect(back);
