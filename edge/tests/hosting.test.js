@@ -1,12 +1,16 @@
-// SEAM-HOST-1: the hosting beta. What Seam can host, the zip it uploads, the limits, the operator-only page (checked on
-// the server), and one start, deploy, meter and pause against a made-up AWS.
+// SEAM-HOST-1: the hosting beta, in each system's "Look after it". What Seam can host, the zip it uploads, the limits,
+// who reaches the page (checked on the server), and one start, deploy, meter and pause against a made-up AWS.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
 import { CAPS, estimate, hostingPlan, overLimit } from "../src/hosting.js";
 import { runHosting, zip } from "../src/hosting-run.js";
-import { plane, signedIn, withSystem } from "./plane.mjs";
+import { plane, SETTINGS, signedIn, withSystem } from "./plane.mjs";
+
+const ON = { ...SETTINGS, SEAM_HOSTING_ROLE: "arn:aws:iam::123456789012:role/seam-hosted-apps" };
+const at = (id) => `/systems/${id}/look-after`;
+const HOST = { do: "host", repository: "0" }; // a system of one repository, from the earlier way: its row is 0
 
 const files = (map) => Object.entries(map).map(([path, text]) => ({ path, data: new TextEncoder().encode(text) }));
 const SHOP = files({ "package.json": JSON.stringify({ scripts: { start: "node server.js" }, dependencies: { express: "4.22.3" } }), "package-lock.json": "{}", "server.js": "const app = require('express')(); app.get(\"/api/products\", f); app.use(\"/api\", g);", "public/index.html": "<h1>Shop</h1>" });
@@ -58,28 +62,38 @@ test("the estimate and the limits; break: just under each limit nothing pauses",
   assert.match(overLimit(0, 0, { ...quiet, cpu_ms: 4 * hour }), /free compute/);
 });
 
-test("only the operator reaches the page and its actions, on the server; it says Beta", async () => {
-  const p = await plane();
-  const { id } = await withSystem(p); // ada (the first account on the list) owns it and is the operator
+test("Look after it: the operator as owner or admin of the system; break: an owner who is not the operator, a system the operator is not in, the setting off", async () => {
+  const p = await plane({ settings: ON });
+  const { id } = await withSystem(p); // ada, the first account on the list, is the operator and owns it
   const ben = await signedIn(p, "code-of-ben");
-  assert.equal((await ben.get("/operator/hosting")).status, 403);
-  assert.equal((await ben.post("/operator/hosting", { do: "host", system: String(id) })).status, 403);
-  assert.equal(p.storage.one("SELECT COUNT(*) AS n FROM hosted_app").n, 0);
+  const bens = Number((await ben.post("/systems/add", { name: "Site", repository: "ben/site", branch: "main" })).headers.get("location").split("/")[2]);
+  assert.equal((await ben.get(at(bens))).status, 404); // the beta: ben owns it, but is not the operator
+  assert.equal((await ben.post(at(bens), HOST)).status, 404);
+  assert.equal((await ben.get(at(id))).status, 404); // not his system
   const ada = await signedIn(p);
-  const page = await ada.get("/operator/hosting");
+  assert.equal((await ada.get(at(bens))).status, 404); // the operator cannot host a system that is not hers
+  assert.equal((await ada.post(at(bens), HOST)).status, 404);
+  assert.equal(p.storage.one("SELECT COUNT(*) AS n FROM hosted_app").n, 0);
+  const page = await ada.get(at(id));
   assert.equal(page.status, 200);
-  assert.match(page.text, /Hosting <span class="sx-tag">Beta<\/span>/);
-  assert.match(page.text, /Host it/);
-  assert.equal((await ada.post("/operator/hosting", { do: "host", system: String(id) })).status, 302);
-  assert.equal(p.storage.one("SELECT step FROM hosted_app WHERE system_id = ?", id).step, "waiting");
-  assert.equal((await ada.post("/operator/hosting", { do: "host", system: String(id) })).status, 400); // once
+  assert.match(page.text, /Look after it <span class="sx-tag">Beta<\/span>/);
+  assert.match(page.text, /Put it live/);
+  assert.equal((await ada.post(at(id), HOST)).status, 302);
+  const row = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
+  assert.deepEqual([row.step, row.repository, row.app], ["waiting", "acme/shop", `seam-hosted-${id}`]);
+  assert.equal(row.person_id, p.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner'", id).person_id);
+  assert.equal((await ada.post(at(id), HOST)).status, 400); // once
+  assert.equal((await ada.post(at(id), { do: "host", repository: "999" })).status, 404); // a repository of no system of hers
+  const off = await plane();
+  const o = await withSystem(off);
+  assert.equal((await o.owner.get(at(o.id))).status, 404); // without SEAM_HOSTING_ROLE the stage does not exist
 });
 
 test("the tick starts it, follows the deploy, meters it and pauses it at its limit", async () => {
-  const p = await plane();
+  const p = await plane({ settings: ON });
   const { id } = await withSystem(p);
   const ada = await signedIn(p);
-  await ada.post("/operator/hosting", { do: "host", system: String(id) });
+  await ada.post(at(id), HOST);
   const calls = [];
   let status = "IN_PROGRESS";
   let cpu = 0;
@@ -121,15 +135,15 @@ test("the tick starts it, follows the deploy, meters it and pauses it at its lim
   ctx.now += 2 * 3600_000;
   await runHosting(ctx);
   assert.ok(!calls.includes("CreateDeployment"));
-  assert.equal((await ada.post("/operator/hosting", { do: "resume", system: String(id) })).status, 302);
+  assert.equal((await ada.post(at(id), { do: "resume", repository: "0" })).status, 302);
   assert.deepEqual([p.storage.one("SELECT step, paused FROM hosted_app WHERE id = ?", app.id)].map((one) => [one.step, one.paused]), [["waiting", null]]);
 });
 
 test("two ticks that overlap start one deploy; break: without the claim both would deploy", async () => {
-  const p = await plane();
+  const p = await plane({ settings: ON });
   const { id } = await withSystem(p);
   const ada = await signedIn(p);
-  await ada.post("/operator/hosting", { do: "host", system: String(id) });
+  await ada.post(at(id), HOST);
   let open;
   const gate = new Promise((resolve) => (open = resolve));
   const calls = [];
@@ -153,10 +167,10 @@ test("two ticks that overlap start one deploy; break: without the claim both wou
 });
 
 test("a metering that fails shows on the page, and clears when it works again", async () => {
-  const p = await plane();
+  const p = await plane({ settings: ON });
   const { id } = await withSystem(p);
   const ada = await signedIn(p);
-  await ada.post("/operator/hosting", { do: "host", system: String(id) });
+  await ada.post(at(id), HOST);
   p.storage.run("UPDATE hosted_app SET step = 'live', deployment = 'd123456789'");
   let broken = true;
   const aws = async (service, command) => {
@@ -167,9 +181,9 @@ test("a metering that fails shows on the page, and clears when it works again", 
   };
   const ctx = { storage: p.storage, settings: { hostingAccount: "123456789012" }, aws, now: p.state.now };
   await runHosting(ctx);
-  assert.match((await ada.get("/operator/hosting")).text, /Seam could not measure its use \(AccessDeniedException/);
+  assert.match((await ada.get(at(id))).text, /Seam could not measure its use \(AccessDeniedException/);
   broken = false;
   ctx.now += 2 * 3600_000;
   await runHosting(ctx);
-  assert.doesNotMatch((await ada.get("/operator/hosting")).text, /could not measure/);
+  assert.doesNotMatch((await ada.get(at(id))).text, /could not measure/);
 });

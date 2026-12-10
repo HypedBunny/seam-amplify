@@ -2,12 +2,16 @@
 
 ## ADDED Requirements
 
-### Requirement: Only the operator reaches hosting
-The hosting page and its actions SHALL answer only the operator of this Seam, checked on the server, and the page SHALL show the label Beta.
+### Requirement: Hosting is the system's own "Look after it"
+Each system SHALL have a "Look after it" page with one row for each of its repositories, where its owner and its admins put a repository live, deploy it again, pause it and resume it. The page SHALL show the label Beta. While it is a beta, the server SHALL answer "not found" to every person but the operator.
 
-#### Scenario: A person who is not the operator
-- **WHEN** a signed-in person who is not the operator opens or posts to `/operator/hosting`
-- **THEN** Seam answers 403 and changes nothing
+#### Scenario: An owner who is not the operator
+- **WHEN** the owner of a system, who is not the operator, opens or posts to `/systems/<id>/look-after`
+- **THEN** Seam answers 404 and changes nothing
+
+#### Scenario: The operator and another person's system
+- **WHEN** the operator opens or posts to the page of a system that the operator is not in
+- **THEN** Seam answers 404 and changes nothing
 
 ### Requirement: Seam hosts only what it can build
 Seam SHALL host a system only when its files show how to build it, and SHALL say why when it cannot.

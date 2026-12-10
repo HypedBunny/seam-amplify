@@ -355,6 +355,11 @@ export const MIGRATIONS = [
         PRIMARY KEY (hosted_app_id, month))`,
     ],
   },
+  {
+    number: 13,
+    about: "hosting in each system's Look after it: one hosted app for each repository of a system, not one for each system (SEAM-HOST-1, JavaScript only)",
+    statements: [`DROP INDEX hosted_app_system`, `CREATE UNIQUE INDEX hosted_app_repository ON hosted_app (system_id, repository)`],
+  },
 ];
 
 // Apply the migrations that this database has not had, in order. Returns the numbers applied.

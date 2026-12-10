@@ -17,6 +17,7 @@ export function shellOf(req) {
   if (person === null) return shell;
   shell.systems = req.storage.all("SELECT system.id, system.name FROM system JOIN membership ON membership.system_id = system.id WHERE membership.person_id = ? AND membership.role IN ('owner', 'admin', 'reviewer') AND system.removed IS NULL ORDER BY system.name, system.id", person.id);
   shell.operator = req.settings.operator !== null && person.hostId === req.settings.operator;
+  shell.hosting = shell.operator && req.settings.hostingAccount !== "" && ["owner", "admin"].includes(req.role); // SEAM-HOST-1, beta
   const system = req.system;
   if (system && req.role !== "invited" && system.via === VIA_APP) {
     const rows = systemRepositories(req.storage, system);
