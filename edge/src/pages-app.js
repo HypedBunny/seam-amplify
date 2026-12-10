@@ -4,7 +4,7 @@
 // (the advisory service, the host): it is shown as text, through html.js, and never in an address.
 
 import { html } from "./html.js";
-import { needsYou } from "./fixes.js";
+import { ACTIVE, needsYou } from "./fixes.js";
 import { mergeState } from "./merge.js";
 import { base, csrf, firstSteps, icon, more, plural, where } from "./pages.js";
 import { dateFormat } from "./py.js";
@@ -46,7 +46,6 @@ export function progressWords(host, scan) {
 // is made sit behind "Details".
 export const consentWords = (provider, days) => `I agree that Seam sends this repository's code and my request to ${provider}, which makes the change. It keeps them until Seam deletes them, ${days} days after the job ends.`;
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-const ACTIVE = ["waiting", "running", "publishing"];
 const requestOf = (job) => {
   try {
     const words = JSON.parse(job.detail || "{}").request;
@@ -75,6 +74,7 @@ function changeItem(f, job) {
 export function appChange(f, c) {
   const system = f.system;
   const ch = c.change;
+  const rec = c.recommended; // SEAM-RECOMMEND-1: from a card, the box holds the text that Seam prepared and vetted
   const jobs = ch.jobs;
   const active = jobs.length > 0 && ACTIVE.includes(jobs[0].state);
   let ask;
@@ -84,15 +84,15 @@ export function appChange(f, c) {
   else if (f.role !== "owner") ask = html`<p class="sx-small sx-muted">Only the owner of this system can ask for a change.</p>`;
   else if (ch.used >= ch.limit) ask = html`<p class="sx-note" role="status">${ch.usedWords}</p>`;
   else
-    ask = html`<form method="post" action="/systems/${system.id}/change" class="ls-ask">${csrf(f)}<label for="change-request" class="ls-label">What do you need changed?</label><textarea id="change-request" name="request" rows="7" maxlength="${ch.most}" required placeholder="For example: Add a page that lists our opening hours."></textarea>
+    ask = html`<form method="post" action="/systems/${system.id}/change" class="ls-ask">${csrf(f)}${rec && html`<input type="hidden" name="finding" value="${rec.id}">`}<label for="change-request" class="ls-label">${rec ? "The change that Seam recommends. You can edit it." : "What do you need changed?"}</label><textarea id="change-request" name="request" rows="7" maxlength="${ch.most}" required placeholder="For example: Add a page that lists our opening hours.">${rec ? rec.text : ""}</textarea>
 <label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>${consentWords(ch.provider, ch.caps.keepDays)}</span></label>
-<div class="ls-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask for a change</button><span class="ls-counter">${ch.used} of ${ch.limit} this month</span></div></form>`;
+<div class="ls-acts"><button class="sx-btn sx-btn-primary" type="submit">${rec ? "Make this change" : "Ask for a change"}</button>${rec ? html`<a class="sx-btn sx-btn-quiet" href="/systems/${system.id}/#finding-${rec.id}">Back to the security check</a>` : ""}<span class="ls-counter">${ch.used} of ${ch.limit} this month</span></div></form>`;
   return base(f, c, {
     title: html`Ask for a change · ${system.name} · Seam`,
     body: html`<main class="sx-body ls">
   ${where(f, "Ask for a change")}
   <h1>Ask for a change</h1>
-  <p class="ls-lead">Say what you need, in your own words. Seam prepares it, and you approve it.</p>
+  <p class="ls-lead">${rec ? "Seam prepared this change for you. Read it, then send it. Seam makes the change, and you approve it." : "Say what you need, in your own words. Seam prepares it, and you approve it."}</p>
   ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   ${ask}
   <section class="ls-history" aria-labelledby="ask-log"><h2 id="ask-log">Your changes</h2>${jobs.length ? html`<ol>${jobs.map((job) => changeItem(f, job))}</ol>` : html`<p class="sx-small sx-muted">No change asked yet. Each change you ask for shows here, newest first.</p>`}</section>
@@ -144,7 +144,8 @@ export function appHome(f, c) {
   const { cards, watch, placed, html: cardsHtml } = fixCards(f, c);
   const placedHere = Boolean(c.saidAt) && placed.includes(c.saidAt);
   const modelAsk = c.model === "ready";
-  const ready = c.change?.job && c.change.job.state === "done" && mergeState(c.change.job) === "ready" ? c.change.job : null; // a change waiting for Approve and merge
+  // a change waiting for Approve and merge; one that was started from a card waits on that card (SEAM-RECOMMEND-1), and counts there
+  const ready = c.change?.job && c.change.job.state === "done" && mergeState(c.change.job) === "ready" && !cards.some((card) => card.change?.id === c.change.job.id) ? c.change.job : null;
   const needing = cards.filter(needsYou).length + (modelAsk && f.role === "owner" ? 1 : 0) + (ready ? 1 : 0);
   const preparing = cards.filter((card) => card.kind === "job" && card.job.state === "running").length; // not "Nothing needs you" while Seam makes a fix
   const making = Boolean(c.change?.job && ACTIVE.includes(c.change.job.state)); // nor while it makes a change

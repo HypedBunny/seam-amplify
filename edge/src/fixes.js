@@ -64,10 +64,24 @@ export function claimRecommendation(storage, systemId, recommendation, personId,
 // approve, one for a fix to prepare, one for a problem that Seam cannot fix alone; a fix that runs or is merged is a card that
 // asks for nothing; the lower problems are only watched. Computed from the page's own entries, never stored.
 const packageOf = (entry) => (entry.single ? entry.package : entry);
-const headId = (entry) => (entry.single ? entry.single.id : entry.items[0].id);
+export const headId = (entry) => (entry.single ? entry.single.id : entry.items[0].id);
 export const severityOf = (entry) => (entry.single ? entry.single.severity : entry.severity);
 export const rankOf = (entry) => (entry.single ? entry.single.rank : entry.rank);
-export const needsYou = (card) => card.kind === "fix" || card.kind === "person" || (card.kind === "job" && card.job.state === "done" && mergeState(card.job) !== "merged");
+export const ACTIVE = ["waiting", "running", "publishing"];
+// Where a change of a card is: "running", "ready" (its pull request waits for a yes), "unknown" (no commit was recorded), "merged" or "failed".
+export const changeState = (job) => (ACTIVE.includes(job.state) ? "running" : job.state === "done" ? mergeState(job) : "failed");
+const waiting = (state) => state === "ready" || state === "unknown";
+// A card needs a person, except one whose change runs or is merged: that card only tells how it goes.
+export const needsYou = (card) => card.kind === "fix" || (card.kind === "person" && (card.change === undefined || !["running", "merged"].includes(changeState(card.change)))) || (card.kind === "job" && card.job.state === "done" && mergeState(card.job) !== "merged");
+
+// The kind of a card, for the security view: the kind of its worst entry, in the founder's words (the page of a CDN library is an HTML file).
+export function kindOf(one) {
+  const worst = one.entries.reduce((a, b) => (rankOf(b) > rankOf(a) ? b : a));
+  const item = worst.single ?? worst.items[0];
+  if (item.kind === "support") return "End of support";
+  if (item.kind === "secret") return "Alert";
+  return /\.html?$/.test(item.place) ? "CDN library" : "Package problem";
+}
 
 export function cardsOf(c) {
   const groups = c.groups ?? [];
@@ -92,11 +106,11 @@ export function cardsOf(c) {
   const watch = [];
   for (const entry of groups) {
     if (placed.has(headId(entry))) continue;
-    if (packageOf(entry)?.person || ["critical", "high"].includes(severityOf(entry))) cards.push({ kind: "person", entries: [entry] });
+    if (packageOf(entry)?.person || ["critical", "high"].includes(severityOf(entry))) cards.push({ kind: "person", entries: [entry], change: (entry.single ? [entry.single] : entry.items).map((one) => c.changes?.get(one.id)).find(Boolean) }); // the change that was started from this card, when there is one
     else watch.push(entry);
   }
   const top = (card) => Math.max(...card.entries.map(rankOf), 0);
-  const ready = (card) => card.kind === "job" && needsYou(card); // a fix that waits for a yes comes first
+  const ready = (card) => (card.kind === "job" ? needsYou(card) : card.change !== undefined && waiting(changeState(card.change))); // a fix or a change that waits for a yes comes first
   cards.sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)) || Number(ready(b)) - Number(ready(a)) || top(b) - top(a));
   return { cards, watch };
 }
