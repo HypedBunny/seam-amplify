@@ -174,6 +174,14 @@ test("break: a pull request whose branch is not Seam's, or that targets another 
   await x.press();
   assert.equal(x.host.merges.length, 0);
   assert.ok((await x.said()).includes("is not open any more"));
+  // merged on the host, outside Seam (seen live): Seam records it, merges nothing, and the button goes away
+  x = await opened();
+  x.pull.merged = true;
+  x.pull.mergeSha = "sha-merged-outside";
+  await x.press();
+  assert.equal(x.host.merges.length, 0);
+  assert.ok((await x.said()).includes("was merged on"));
+  assert.deepEqual([JSON.parse(x.w.p.storage.one("SELECT detail FROM job WHERE id = ?", x.job.id).detail).merged.outside, JSON.parse(x.w.p.storage.one("SELECT detail FROM job WHERE id = ?", x.job.id).detail).merged.sha], [true, "sha-merged-outside"]);
   // each guard is a guard: with it taken out, the same case merges
   for (const [name, change] of [["isOpen", (y) => (y.pull.state = "closed")], ["chosenBase", (y) => (y.pull.base = "release")]]) {
     const y = await opened();

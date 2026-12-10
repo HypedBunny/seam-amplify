@@ -727,6 +727,7 @@ export const STEP_WORDS = "Seam could not follow this change, so it made no pull
 export const CLONE_WORDS = `${AI.provider}'s sandbox could not get a copy of this repository from ${HOST} with the read-only token Seam gives it, so nothing was changed.`;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
+const LEASE = 2 * MINUTE; // longer than one step of a change job takes
 const FILES_MOST = 20;
 const BYTES_MOST = 1024 * 1024; // all files of a result together
 const RESULT_MOST = 3 * BYTES_MOST; // the result file, its JSON escapes included
@@ -1016,6 +1017,10 @@ export const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 export async function stepChange(ctx, parts = {}) {
   const job = ctx.storage.one("SELECT job.*, system.repository, system.installation_id FROM job JOIN system ON system.id = job.system_id WHERE job.kind = 'change' AND job.state = 'running' AND job.next_at <= ? ORDER BY job.next_at LIMIT 1", ctx.now);
   if (job === null) return false;
+  // The lease: the step lets go of the turn while it waits for the host or the provider, so a page request and the tick could both
+  // step this job (seen live: one run opened the pull request, the other found the branch made and failed the job). The first run
+  // moves next_at on; a second finds nothing to do. A run that dies leaves the job to the next one after the lease.
+  if (ctx.storage.one("UPDATE job SET next_at = ? WHERE id = ? AND state = 'running' AND next_at = ? RETURNING id", ctx.now + LEASE, job.id, job.next_at) === null) return false;
   try {
     return await stepJob(ctx, job, parts);
   } catch (error) {
