@@ -52,9 +52,9 @@ function partOfNode(graph, id) {
 
 const KIND_WORDS = { route: "calls the API of", api_description: "uses a client made from the API description of", database: "shares a database with", package: "uses a package that is made in" };
 
-// The outside services that the graphs show, grouped by kind (the table of graph.js), each with the parts that use it. Only what a graph holds: a
+// The outside services that the graphs show, grouped by kind (the table of graph.js), each with the ids of the parts that use it. Only what a graph holds: a
 // service that is not a node of a graph is never listed, whatever the stored links say.
-function connectsOf(loaded, said) {
+function connectsOf(loaded) {
   const found = new Map();
   for (const { graph } of loaded) {
     const short = graph.graph.repo;
@@ -65,8 +65,7 @@ function connectsOf(loaded, said) {
       if (!one.repos.includes(short)) one.repos.push(short);
       for (const link of graph.links) {
         const from = link.target === node.id && link.relation === "uses_service" ? nodes.get(link.source) : undefined;
-        const part = from?.kind === "part" ? `${said.get(from.id)?.name || from.label} (${short})` : "";
-        if (part && !one.parts.includes(part)) one.parts.push(part);
+        if (from?.kind === "part" && !one.parts.includes(from.id)) one.parts.push(from.id);
       }
       found.set(name, one);
     }
@@ -113,7 +112,12 @@ export function modelContext(req, system) {
     const [fromPart, toPart] = [from?.graph ? partOfNode(from.graph, one.from.id) : "", to?.graph ? partOfNode(to.graph, one.to.id) : ""];
     return { ...one, words: `${one.from.repo} ${KIND_WORDS[one.kind] ?? "is linked to"} ${one.to.repo}`, fromPart, toPart, fromName: nameOf(fromPart), toName: nameOf(toPart) };
   });
-  const connects = connectsOf(loaded, said);
+  const connects = connectsOf(loaded);
+  // Which part uses which: the links "depends_on" that the condensed graph keeps between two parts of a repository (one for each ordered pair).
+  const uses = loaded.flatMap(({ graph }) => {
+    const parts = new Set(graph.nodes.filter((one) => one.kind === "part").map((one) => one.id));
+    return graph.links.filter((one) => one.relation === "depends_on" && parts.has(one.source) && parts.has(one.target)).map((one) => ({ from: one.source, to: one.target }));
+  });
   const open = connects.length > 0 ? touched(req, system) : new Map();
   const tools = connects.flatMap((group) => group.items.map((one) => ({ ...one, ...serviceWords(one), open: open.get(one.name) ?? 0 })));
   const person = row?.confirmed_by ? storage.one("SELECT login FROM person WHERE id = ?", row.confirmed_by) : null;
@@ -123,6 +127,7 @@ export function modelContext(req, system) {
     state: row ? row.state : repos.every((one) => one.done) ? "linking" : "reading",
     repos: repos.map(({ graph, ...rest }) => rest),
     links,
+    uses,
     connects,
     tools,
     homeHref: isDemo(req.person) ? "/demo" : `/systems/${system.id}/`,

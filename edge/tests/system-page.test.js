@@ -31,20 +31,20 @@ const toolCards = (html) => [...html.matchAll(/<div class="fx-card"><span class=
 
 test("the demo's page says what you run, shows the tools, asks if the picture is right, and folds the rest, in that order", async () => {
   const html = await demoPage();
-  const heads = ["This is what you run.", "The tools your system depends on", "Is this picture right?", "How it fits together"];
+  const heads = ["This is what you run.", "The tools your system depends on", "How your system fits together", "Is this picture right?", "More about your system"];
   heads.reduce((a, b) => (assert.ok(before(html, `>${a}<`, `>${b}<`), `${a} comes before ${b}`), b));
   const main = html.slice(0, html.indexOf('id="fits"'));
   const text = textOf(main);
   assert.ok(text.includes("Bakery orders lets the customers"), "the purpose is the first line under the verdict");
   assert.ok(/confirmed it on \d+ \w+\. Seam keeps it up to date\./.test(text) && !text.includes("Yes, this is my system"), "a confirmed picture is one quiet row, and the demo has no button");
-  // under "How it fits together": at most three folds, in this order
+  // under "More about your system": at most three folds, in this order
   const names = [...folds(html).matchAll(/<details class="fx-more fx-fold"><summary>([^<]*)<\/summary>/g)].map((one) => one[1]);
   assert.deepEqual(names, ["What it does", "What it is made of", "For your developer"]);
   const fits = textOf(folds(html));
   for (const words of ["A customer orders", "The customer fills in the order form on the web site.", "The order desk", "Takes an order from the web site", "The shop window", "bakery-site calls the API of bakery-orders", "From The shop window to The order desk."]) assert.ok(fits.includes(words), words);
   assert.equal(fits.split("bakery-site calls the API of bakery-orders.").length - 1, 1, "two calls between the same two parts are one line");
   assert.ok(!/Seam's guess/.test(fits), "a confirmed picture has solid links and no guess");
-  assert.ok(html.includes('id="model-map"'));
+  assert.ok(html.includes('id="picture"') && html.includes('id="pic-uses"'), "the picture and its list are on the face");
   const dev = folds(html).slice(folds(html).indexOf("For your developer"));
   assert.ok(dev.includes("Built from") && dev.includes("Cost"), "the legal and cost lines are for the developer");
   assert.ok(!main.includes("Built from"), "and not on the face");
@@ -117,7 +117,7 @@ test("a system with no outside tool says what Seam found, and that it can miss o
   assert.ok(text.includes("Seam found no outside tool in the code. It can miss a tool that it does not know."));
   const early = await twoRepositories();
   const first = textOf((await early.w.ada.get(`/systems/${early.system.id}/model`)).text);
-  assert.ok(!first.includes("The tools your system depends on") && !first.includes("How it fits together") && first.includes("Seam is reading your system."), "before the repositories are read there is no section: the plain message");
+  assert.ok(!first.includes("The tools your system depends on") && !first.includes("How your system fits together") && !first.includes("More about your system") && first.includes("Seam is reading your system."), "before the repositories are read there is no section: the plain message");
 });
 
 test("the question card: a picture that waits asks Is this picture right? with Yes and Correct it; a confirmed one is one quiet row with Correct it, and Sync only when the code changed outside Seam; a reviewer sees no button", async () => {

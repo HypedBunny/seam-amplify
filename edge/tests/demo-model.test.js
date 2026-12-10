@@ -91,10 +91,15 @@ test("3.5: a client with no cookie reads the model at /demo/model, every time, a
     const once = await browser(p).get("/demo/model"); // a new client each time: no cookie is sent
     assert.equal(once.status, 200);
     const text = unescape(once.text);
-    for (const words of ["This is what you run.", "confirmed it on", "Bakery orders lets the customers of a small bakery", "The shop window", "The order desk", "A customer orders", "bakery-site calls the API of bakery-orders", "id=\"model-map\"", "<dt>Seam asks</dt>", DEMO_WORDS]) assert.ok(text.includes(words), words);
+    for (const words of ["This is what you run.", "confirmed it on", "Bakery orders lets the customers of a small bakery", "The shop window", "The order desk", "A customer orders", "bakery-site calls the API of bakery-orders", "id=\"picture\"", "<dt>Seam asks</dt>", DEMO_WORDS]) assert.ok(text.includes(words), words);
     assert.ok(!text.includes("Yes, this is my system") && !text.includes("Ask again") && !text.includes("/model/confirm"), "the demo shows no button of the model");
     assert.ok(!/ style=|<script(?![^>]*\ssrc=)|\son[a-z]+=/.test(once.text));
-    assert.match(once.text, /<svg class="sx-map"/);
+    assert.match(once.text, /<svg class="sx-pic"/);
+    const svg = /<svg class="sx-pic"[\s\S]*?<\/svg>/.exec(once.text)[0];
+    assert.equal(svg.split('<g class="sx-pic-part"').length - 1, 5, "the bakery's five parts");
+    assert.equal(svg.split('<g class="sx-pic-tool').length - 1, 7, "and the tools that its code uses");
+    const titles = [...svg.matchAll(/<path class="sx-pic-line[^"]*"[^>]*><title>([^<]*)<\/title>/g)].map((one) => unescape(one[1]));
+    for (const line of ["The order desk uses The back office", "The shop window uses The order desk", "The back office uses Stripe", "The shop window uses Google sign-in"]) assert.ok(titles.includes(line), line);
     assert.ok(!once.text.includes("{HOST}"));
   }
   assert.equal(p.storage.one("SELECT count(*) AS n FROM system").n, 1);

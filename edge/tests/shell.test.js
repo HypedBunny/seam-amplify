@@ -42,7 +42,7 @@ test("the bar of a system holds four places in order, Home, Ask Seam, Your syste
   // the Learn place opens the model page, and is the one that is current there
   const model = (await w.ada.get(`/systems/${system.id}/model`)).text;
   assert.match(barOf(model), /<a class="sh-tab" href="\/systems\/\d+\/model" aria-current="page">Your system/);
-  assert.ok(model.includes('id="model-map"') || !model.includes("The map"), "the anchor of Graphs is on the page that the place opens");
+  assert.ok(model.includes('id="picture"') || !model.includes("The map"), "the anchor of Graphs is on the page that the place opens");
   // Ask Seam is the active place on its own page
   assert.match(barOf((await w.ada.get(`/systems/${system.id}/change`)).text), /<a class="sh-tab" href="\/systems\/\d+\/change" aria-current="page">Ask Seam/);
   // the system's name and the other systems, and the account, are in the bar

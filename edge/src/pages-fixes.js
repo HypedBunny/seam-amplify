@@ -19,9 +19,10 @@ const day = (ms) => dateFormat(new Date(ms), "j M");
 // A job's pull request on the host, as a link in a sentence ("pull request #5 on the host"): its number alone when no address is kept (the demo keeps none).
 export const prLink = (job, host) => (job.pr_url ? html`<a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${host}</a>` : html`pull request #${job.pr_number} on ${host}`);
 
-// How far a thing is: the same four steps on every item. `at` is the step that it is at.
+// How far a thing is: the same four steps on every item. `at` is the step that it is at. The last step (Live) is a finished step, so all four show as done.
+// `stopped` is an item that failed: the steps it reached are done and the step it stopped at shows in the error colour.
 const STEPS = ["Found", "Seam is fixing", "Ready for you", "Live"];
-export const track = (at) => html`<ol class="fx-track" aria-label="How far it is: ${STEPS[at]}">${STEPS.map((name, one) => html`<li class="${one < at ? "did" : one === at ? "now" : ""}">${name}</li>`)}</ol>`;
+export const track = (at, stopped = false) => html`<ol class="fx-track" aria-label="${stopped ? `Not done, stopped at: ${STEPS[at]}` : `How far it is: ${STEPS[at]}`}">${STEPS.map((name, one) => html`<li class="${one < at || (at === STEPS.length - 1 && !stopped) ? "did" : one === at ? (stopped ? "stop" : "now") : ""}">${name}</li>`)}</ol>`;
 
 const SEVERITY = {
   critical: html`<span class="sx-status sx-bad">${icon("bad")}Critical</span>`,
