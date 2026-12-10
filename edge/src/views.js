@@ -21,6 +21,7 @@ import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage } from "./views-model.js";
 import { explainContext } from "./model-use.js";
 import { cardsOf, needsYou } from "./fixes.js";
+import { lastMerge } from "./merge.js";
 import { changeLimit, digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
 import * as pages from "./pages.js";
@@ -1032,7 +1033,7 @@ export function appContext(req, system) {
     : { on: false, kept: new Map() };
   const model = req.settings.learn ? (req.storage.one("SELECT state FROM system_model WHERE system_id = ?", system.id)?.state ?? null) : null; // SEAM-LEARN-1, slice 3: the line that leads to the model page, once the repositories are linked (before it the page reads as it did)
   const outside = req.settings.learn && !isDemo(req.person) ? outsideOf(req.storage, system) : null; // SEAM-LEARN-1, slice 4: changes made outside Seam, seen by the daily look
-  return { now: req.now, repositories, model, learning: req.settings.learn && !isDemo(req.person), modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
+  return { now: req.now, repositories, model, learning: req.settings.learn && !isDemo(req.person), modelHref: isDemo(req.person) ? "/demo/model" : `/systems/${system.id}/model`, outside, updating: outside !== null && updating(req.storage, system.id), explain, app, scan, picked: picked?.repository, findings, groups: groupFindings(findings, req.now), jobs, lastMerge: lastMerge(req.storage, system.id), packageKey, pinnable, lockable, lockOn: Boolean(req.settings.jobsRepository), change, gone, critical: critical.length, unfiledCritical: critical.filter((one) => one.issue_number === null && one.acts !== false).length, connect: app ? REPOSITORY_APP.install(app.slug) : "" };
 }
 
 // "Ask for a change": the switch, this system's latest changes (newest first), and what the changes cost.

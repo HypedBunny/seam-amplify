@@ -85,13 +85,38 @@ function actions(f, c) {
   return html`<div class="ls-acts" aria-label="Confirm or correct the map">${confirm}${sync}${correct}</div>`;
 }
 
+// The sections of the page, in the order that a founder needs them: what it does, what it is made of, what it connects to, how the parts
+// connect. Each is short and in plain words; the sources behind each statement are behind "Details".
+const FLOWS_SHOWN = 5;
+
+const whatItDoes = (c) => html`<section class="ls-sec" aria-labelledby="sys-does"><h2 id="sys-does">What it does</h2><div class="sx-stack">${c.flows.slice(0, FLOWS_SHOWN).map((flow) => html`<div class="sx-stack-s"><h3>${flow.name}</h3><ol>${flow.steps.map((step) => html`<li>${step}</li>`)}</ol></div>`)}</div></section>`;
+
+function partLine(part, ready) {
+  if (part.job) return html`<p>${part.job}</p>`;
+  return html`<p class="sx-small sx-muted">${ready ? "Seam has no description of this part that its files support." : `${part.files} files, ${part.tests} with tests.`}</p>`;
+}
+
+const madeOf = (c, ready, drawn) => html`<section class="ls-sec" aria-labelledby="sys-made"><h2 id="sys-made">What it is made of</h2>${c.repos.map((repo) => html`<div class="sx-stack-s"><h3>${repo.short}</h3>${repo.parts.length ? html`<ul class="sx-rows">${repo.parts.map((part) => html`<li><p><b>${part.name || part.label}</b></p>${partLine(part, ready)}</li>`)}</ul>` : html`<p class="sx-small sx-muted">${repo.stage}</p>`}</div>`)}${drawn}</section>`;
+
+// Only when every repository is read: Seam says that it found none only when it looked at all of them.
+const connectsTo = (c) => html`<section class="ls-sec" aria-labelledby="sys-connects"><h2 id="sys-connects">What it connects to</h2>${c.connects.length === 0
+  ? html`<p class="ls-line">Seam found no outside service in the code. It can miss a service that it does not know.</p>`
+  : html`<p class="ls-line">Seam found these in the code.</p>${c.connects.map((group) => html`<div class="sx-stack-s"><h3>${group.label}</h3><ul class="sx-rows">${group.items.map((one) => html`<li><p><b>${one.name}</b></p><p>${one.parts.length ? `Used by ${one.parts.join(", ")}.` : `Seam found it in ${one.repos.join(", ")}.`}</p></li>`)}</ul></div>`)}`}</section>`;
+
+const howConnect = (c, inferred, drawn) => html`<section class="ls-sec" aria-labelledby="sys-links"><h2 id="sys-links">How the parts connect</h2>${drawn}${c.links.length === 0
+  ? html`<p class="ls-line">Seam found no link between these repositories.</p>`
+  : html`<ul class="sx-rows">${c.links.filter((one, at) => c.links.findIndex((other) => other.words === one.words && other.fromName === one.fromName && other.toName === one.toName) === at).map((one) => html`<li><p>${inferred} ${one.words}.</p>${one.fromName && one.toName && html`<p class="sx-small sx-muted">From ${one.fromName} to ${one.toName}.</p>`}</li>`)}</ul>`}</section>`;
+
 export function model(f, c) {
   const system = f.system;
   const row = c.row;
-  const inferred = row?.state === "confirmed" ? html`<span class="sx-status sx-good">${icon("good")}Confirmed</span>` : html`<span class="sx-status sx-info">${icon("idle")}Inferred</span>`;
+  const confirmed = row?.state === "confirmed";
+  const inferred = confirmed ? html`<span class="sx-status sx-good">${icon("good")}Confirmed</span>` : html`<span class="sx-status sx-info">${icon("idle")}Seam's guess</span>`;
   const ready = row !== null && row.state !== "learning";
   const parted = c.repos.some((one) => one.parts.length);
-  const confirmed = row?.state === "confirmed";
+  const read = c.repos.length > 0 && c.repos.every((one) => one.done);
+  const linked = c.repos.length > 1;
+  const drawn = parted && html`<div class="ls-mapbox" id="model-map">${mapOf(c.repos, c.links, confirmed)}</div>${confirmed ? "" : html`<p class="ls-key">Dashed lines are links that Seam guessed.</p>`}`;
   const state = confirmed ? (c.updating ? html`<span class="sx-status sx-wait">${icon("wait")}Updating</span>` : c.outside ? "" : html`<span class="sx-status sx-good">${icon("good")}Up to date</span>`) : "";
   return base(f, c, {
     title: html`${confirmed ? "Your system" : "Is this your system?"} · ${system.name} · Seam`,
@@ -99,20 +124,23 @@ export function model(f, c) {
   ${where(f, "Your system")}
   <h1>${confirmed ? "This is your system." : "Is this your system?"}</h1>
   ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
-  ${ready && html`<p class="ls-purpose">${row.purpose}</p>`}
+  ${ready && html`<section class="ls-sec" aria-labelledby="sys-for"><h2 id="sys-for">What it is for</h2><p class="ls-purpose">${row.purpose}</p></section>`}
   <p class="ls-chips">${chip(f, c)}</p>
   ${waiting(c)}
-  ${parted && html`<div class="ls-mapbox" id="model-map">${mapOf(c.repos, c.links, confirmed)}</div>${confirmed ? "" : html`<p class="ls-key">Dashed lines are links that Seam guessed.</p>`}`}
   ${c.changes.length > 0 && html`<section class="ls-details-open" aria-labelledby="model-changes"><h2 id="model-changes">Your map changed: ${c.changes.length} change${c.changes.length === 1 ? "" : "s"} to check</h2><ul class="sx-rows">${c.changes.map((one) => html`<li><p>${one}</p></li>`)}</ul></section>`}
+  ${ready && c.flows.length > 0 && whatItDoes(c)}
+  ${parted && madeOf(c, ready, linked ? "" : drawn)}
+  ${parted && read && connectsTo(c)}
+  ${parted && read && linked && howConnect(c, inferred, drawn)}
   ${state && html`<p class="ls-chips">${state}<span class="sx-small sx-muted">Seam updates this after each fix it merges.</span></p>`}
   ${actions(f, c)}
   ${syncLine(f, c)}
   ${c.save && html`<p class="sx-changeline" role="status"><span>The copy of the map in your repository is out of date.</span><span class="sx-sync"><form method="post" action="/systems/${f.system.id}/model/save">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Save the map to your repository</button></form></span></p>`}
   ${more(
     "Details",
-    html`<dl class="ls-facts">${c.repos.map((one) => html`<dt>${one.short}</dt><dd><code>${one.repository}</code>, branch ${one.branch}. ${one.stage}</dd>`)}${c.links.length > 0 && html`<dt>Links</dt><dd><ul class="sx-rows">${c.links.map((one) => html`<li>${inferred} ${one.words}: <span class="sx-ver">${one.via}</span></li>`)}</ul></dd>`}${(c.services.length > 0 || c.shared.length > 0) && html`<dt>Outside</dt><dd>${c.services.length > 0 && html`<p>Outside services: ${c.services.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}${c.shared.length > 0 && html`<p>Settings that more than one repository reads (their names only, never their values): ${c.shared.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p>`}</dd>`}${c.questions.length > 0 && html`<dt>Seam asks</dt><dd><ul class="sx-rows">${c.questions.map((one) => html`<li>${one.text}</li>`)}</ul></dd>`}<dt>Built from</dt><dd>The names of your files, never from your code. ${confirmed ? "Seam's actions use this map." : "Until you confirm it, no action of Seam uses this map."}${c.dropped > 0 && ` Seam left out ${c.dropped} statement${c.dropped === 1 ? "" : "s"} of ${c.modelName || "the AI"} that no file supports.`}</dd><dt>Cost</dt><dd>Correcting it uses part of the AI budget of this Seam. Explain and Learn share ${dollars(LIMITS.allCost)} a month.</dd></dl>
-${parted && html`<div class="sx-stack"><h3>The parts</h3>${c.repos.filter((one) => one.parts.length).map((repo) => html`<div class="sx-stack-s"><b>${repo.repository}</b><ul class="sx-rows">${repo.parts.map((part) => html`<li><p><b>${part.name || part.label}</b>${part.name && html` <span class="sx-small sx-muted">(${part.label}: ${part.files} files, ${part.tests} with tests)</span>`}</p>${part.job ? html`<p>${part.job}</p>${sourceList(c, part.sources)}` : html`<p class="sx-small sx-muted">${ready ? "Seam has no description of this part that its files support." : `${part.files} files, ${part.tests} with tests.`}</p>`}</li>`)}</ul></div>`)}</div>`}
-${c.flows.length > 0 && html`<div class="sx-stack"><h3>What it does</h3>${c.flows.map((flow) => html`<div class="sx-stack-s"><b>${flow.name}</b><ol>${flow.steps.map((step) => html`<li>${step}</li>`)}</ol>${sourceList(c, flow.sources)}</div>`)}</div>`}`,
+    html`<dl class="ls-facts">${c.repos.map((one) => html`<dt>${one.short}</dt><dd><code>${one.repository}</code>, branch ${one.branch}. ${one.stage}</dd>`)}${c.links.length > 0 && html`<dt>Links</dt><dd><ul class="sx-rows">${c.links.map((one) => html`<li>${one.words}: <span class="sx-ver">${one.via}</span></li>`)}</ul></dd>`}${c.shared.length > 0 && html`<dt>Settings</dt><dd><p>Settings that more than one repository reads (their names only, never their values): ${c.shared.map((one) => `${one.name} (${one.repos.join(", ")})`).join("; ")}.</p></dd>`}${c.questions.length > 0 && html`<dt>Seam asks</dt><dd><ul class="sx-rows">${c.questions.map((one) => html`<li>${one.text}</li>`)}</ul></dd>`}<dt>Built from</dt><dd>The names of your files, never from your code. ${confirmed ? "Seam's actions use this map." : "Until you confirm it, no action of Seam uses this map."}${c.dropped > 0 && ` Seam left out ${c.dropped} statement${c.dropped === 1 ? "" : "s"} of ${c.modelName || "the AI"} that no file supports.`}</dd><dt>Cost</dt><dd>Correcting it uses part of the AI budget of this Seam. Explain and Learn share ${dollars(LIMITS.allCost)} a month.</dd></dl>
+${parted && html`<div class="sx-stack"><h3>What the parts rest on</h3>${c.repos.filter((one) => one.parts.length).map((repo) => html`<div class="sx-stack-s"><b>${repo.repository}</b><ul class="sx-rows">${repo.parts.map((part) => html`<li><p><b>${part.name || part.label}</b>${part.name && html` <span class="sx-small sx-muted">(${part.label}: ${part.files} files, ${part.tests} with tests)</span>`}</p>${part.job && sourceList(c, part.sources)}</li>`)}</ul></div>`)}</div>`}
+${c.flows.length > 0 && html`<div class="sx-stack"><h3>What the flows rest on</h3>${c.flows.map((flow, at) => html`<div class="sx-stack-s"><b>${flow.name}</b>${at >= FLOWS_SHOWN && html`<ol>${flow.steps.map((step) => html`<li>${step}</li>`)}</ol>`}${sourceList(c, flow.sources)}</div>`)}</div>`}`,
     true,
   )}
 </main>`,

@@ -34,6 +34,9 @@ export function mergeState(job) {
   return d.merged ? "merged" : d.head ? "ready" : "unknown";
 }
 
+// The time of the latest pull request of this system that Seam merged, or that the watch or a press recorded as merged on the host (ms; 0 when none): fixes and changes alike.
+export const lastMerge = (storage, systemId) => storage.all("SELECT detail FROM job WHERE system_id = ? AND kind IN ('pin', 'lock', 'change') AND pr_number IS NOT NULL", systemId).reduce((most, row) => Math.max(most, JSON.parse(row.detail || "{}").merged?.at ?? 0), 0);
+
 // The press, in the person's synchronous stretch: the job of this system, ready to merge, claimed once.
 export function claimMerge(storage, systemId, jobId, now) {
   const job = storage.one("SELECT * FROM job WHERE id = ? AND system_id = ?", jobId, systemId);

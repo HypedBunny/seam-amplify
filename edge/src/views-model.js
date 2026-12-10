@@ -6,6 +6,7 @@
 // after Seam stopped asking is the same press as a correction, with no words.
 
 import { isDemo } from "./demo.js";
+import { SERVICE_KINDS, serviceKind } from "./link.js";
 import { CORRECTION_MOST, FAILED, graphsOf, claimModel, contactOf, metaOf, OFF, performModel } from "./understand.js";
 import { note, OWNER, systemRepositories } from "./model.js";
 import * as pages from "./pages-model.js";
@@ -43,7 +44,29 @@ function partOfNode(graph, id) {
   return "";
 }
 
-const KIND_WORDS = { route: "calls a route of", api_description: "uses a client made from the API description of", database: "shares a database with", package: "depends on a package of" };
+const KIND_WORDS = { route: "calls the API of", api_description: "uses a client made from the API description of", database: "shares a database with", package: "uses a package that is made in" };
+
+// The outside services that the graphs show, grouped by kind (the table of graph.js), each with the parts that use it. Only what a graph holds: a
+// service that is not a node of a graph is never listed, whatever the stored links say.
+function connectsOf(loaded, said) {
+  const found = new Map();
+  for (const { graph } of loaded) {
+    const short = graph.graph.repo;
+    const nodes = new Map(graph.nodes.map((one) => [one.id, one]));
+    for (const node of graph.nodes.filter((one) => one.kind === "service")) {
+      const { kind, name } = serviceKind(node.label);
+      const one = found.get(name) ?? { name, kind, repos: [], parts: [] };
+      if (!one.repos.includes(short)) one.repos.push(short);
+      for (const link of graph.links) {
+        const from = link.target === node.id && link.relation === "uses_service" ? nodes.get(link.source) : undefined;
+        const part = from?.kind === "part" ? `${said.get(from.id)?.name || from.label} (${short})` : "";
+        if (part && !one.parts.includes(part)) one.parts.push(part);
+      }
+      found.set(name, one);
+    }
+  }
+  return SERVICE_KINDS.map(([kind, label]) => ({ kind, label, items: [...found.values()].filter((one) => one.kind === kind).sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1)) })).filter((one) => one.items.length > 0);
+}
 
 export function modelContext(req, system) {
   const { storage } = req;
@@ -63,11 +86,14 @@ export function modelContext(req, system) {
     const parts = (graph?.nodes ?? []).filter((node) => node.kind === "part").map((node) => ({ id: node.id, label: node.label, files: node.file_count, tests: node.test_count, name: said.get(node.id)?.name ?? "", job: said.get(node.id)?.job ?? "", sources: said.get(node.id)?.sources ?? [] }));
     return { repository: one.repository, short, branch: one.branch, stage: stageOf(graphRows.get(one.id) ?? null), done: graph !== null, parts, graph };
   });
+  const nameOf = (id) => (id ? (said.get(id)?.name || repos.flatMap((repo) => repo.parts).find((part) => part.id === id)?.label || "") : "");
   const links = (meta.links ?? []).map((one) => {
     const from = repos.find((repo) => repo.short === one.from.repo);
     const to = repos.find((repo) => repo.short === one.to.repo);
-    return { ...one, words: `${one.from.repo} ${KIND_WORDS[one.kind] ?? "is linked to"} ${one.to.repo}`, fromPart: from?.graph ? partOfNode(from.graph, one.from.id) : "", toPart: to?.graph ? partOfNode(to.graph, one.to.id) : "" };
+    const [fromPart, toPart] = [from?.graph ? partOfNode(from.graph, one.from.id) : "", to?.graph ? partOfNode(to.graph, one.to.id) : ""];
+    return { ...one, words: `${one.from.repo} ${KIND_WORDS[one.kind] ?? "is linked to"} ${one.to.repo}`, fromPart, toPart, fromName: nameOf(fromPart), toName: nameOf(toPart) };
   });
+  const connects = connectsOf(loaded, said);
   const person = row?.confirmed_by ? storage.one("SELECT login FROM person WHERE id = ?", row.confirmed_by) : null;
   return {
     place: "model",
@@ -75,7 +101,7 @@ export function modelContext(req, system) {
     state: row ? row.state : repos.every((one) => one.done) ? "linking" : "reading",
     repos: repos.map(({ graph, ...rest }) => rest),
     links,
-    services: meta.services ?? [],
+    connects,
     shared: meta.settings ?? [],
     questions: [...JSON.parse(row?.questions || "[]").map((text) => ({ text, from: "Amazon Nova" })), ...(meta.questions ?? []).map((one) => ({ text: one.text, from: "Seam" }))],
     flows: JSON.parse(row?.flows || "[]"),

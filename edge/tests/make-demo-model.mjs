@@ -12,7 +12,7 @@ import { graphOf } from "./graphs.mjs";
 
 export const ORDERS = {
   "README.md": "# Bakery orders\n\nThe order system of a small bakery. Customers order bread and cakes; the bakers see what to bake.\n",
-  "requirements.txt": "fastapi==0.110.0\nrequests==2.31.0\n",
+  "requirements.txt": "fastapi==0.110.0\nrequests==2.31.0\nstripe==8.0.0\nsendgrid==6.11.0\nboto3==1.34.0\nsentry-sdk==1.40.0\n",
   "app/__init__.py": "",
   "app/main.py": "import os\nfrom fastapi import FastAPI\nfrom app.routes import orders, menu\n\napp = FastAPI()\napp.include_router(orders.router, prefix=\"/api\")\napp.include_router(menu.router, prefix=\"/api\")\nDATABASE_URL = os.environ[\"DATABASE_URL\"]\nPAYMENTS_KEY = os.environ[\"PAYMENTS_KEY\"]\n",
   "app/routes/__init__.py": "",
@@ -47,6 +47,10 @@ def show_order(order_id):
   "app/models.py": "from sqlalchemy import Column, Integer, String\nfrom sqlalchemy.orm import declarative_base\n\nBase = declarative_base()\n\n\nclass Order(Base):\n    __tablename__ = \"orders\"\n    id = Column(Integer, primary_key=True)\n    customer = Column(String)\n    pickup = Column(String)\n\n\nclass Product(Base):\n    __tablename__ = \"products\"\n    id = Column(Integer, primary_key=True)\n    name = Column(String)\n",
   "app/services/__init__.py": "",
   "app/services/baking.py": "import requests\n\n\ndef schedule_bake(order):\n    requests.post(\"https://kitchen.example.com/v1/bake\", json={\"order\": order.id})\n",
+  "app/services/payments.py": "import os\nimport stripe\n\nstripe.api_key = os.environ[\"PAYMENTS_KEY\"]\n\n\ndef charge(order):\n    return stripe.PaymentIntent.create(amount=order.total, currency=\"zar\")\n",
+  "app/services/notify.py": "import sendgrid\n\n\ndef tell_customer(order):\n    return sendgrid.SendGridAPIClient().send(order.email)\n",
+  "app/services/photos.py": "import boto3\n\n\ndef keep_photo(name, data):\n    boto3.client(\"s3\").put_object(Bucket=\"bakery-photos\", Key=name, Body=data)\n",
+  "app/services/watch.py": "import sentry_sdk\n\n\ndef watch():\n    sentry_sdk.init()\n",
   "migrations/0001_orders.sql": "CREATE TABLE orders (id integer, customer text, pickup text);\nCREATE TABLE products (id integer, name text);\n",
   "tests/test_orders.py": "from app.routes.orders import place_order\n\n\ndef test_place_order():\n    assert place_order is not None\n",
 };
@@ -58,6 +62,7 @@ export const SITE = {
   "src/api.ts": "export async function menu() {\n  return fetch(`${process.env.API_URL}/api/menu/`);\n}\n\nexport async function order(body: unknown) {\n  return fetch(`${process.env.API_URL}/api/orders/`, { method: \"POST\", body: JSON.stringify(body) });\n}\n",
   "src/OrderForm.tsx": "import React from \"react\";\nimport { order } from \"./api\";\n\nexport function OrderForm() {\n  return <button onClick={() => order({})}>Order</button>;\n}\n",
   "src/Menu.tsx": "import React from \"react\";\nimport { menu } from \"./api\";\n\nexport function Menu() {\n  return <ul>{menu.length}</ul>;\n}\n",
+  "src/signin.ts": "export function signIn() {\n  return fetch(\"https://accounts.google.com/o/oauth2/v2/auth\");\n}\n",
   ".env.example": "API_URL=\n",
 };
 
@@ -79,17 +84,18 @@ export async function made() {
   const answer = {
     purpose: "Bakery orders lets the customers of a small bakery choose bread and cakes on a web site and order them for pick-up, and lets the bakers see what to bake.",
     parts: [
-      { id: id("bakery-orders", "app/routes"), name: "The order desk", job: "Takes an order from the web site, and shows the menu and an order that was placed.", sources: [id("bakery-orders", "app/routes"), id("bakery-orders", "POST /api/orders/"), id("bakery-orders", "GET /api/menu/")] },
+      { id: id("bakery-orders", "app/routes"), name: "The order desk", job: "Takes an order from the web site, shows the menu and an order that was placed, and tells the kitchen's own system to bake it.", sources: [id("bakery-orders", "app/routes"), id("bakery-orders", "POST /api/orders/"), id("bakery-orders", "GET /api/menu/"), id("bakery-orders", "POST kitchen.example.com/v1/bake")] },
       { id: id("bakery-orders", "app"), name: "The order book", job: "Keeps the orders and the products of the bakery in its database, and starts the work when the system starts.", sources: [id("bakery-orders", "app"), id("bakery-orders", "orders"), id("bakery-orders", "products"), id("bakery-orders", "DATABASE_URL")] },
-      { id: id("bakery-orders", "app/services"), name: "The kitchen link", job: "Tells the kitchen's own system to bake what was ordered.", sources: [id("bakery-orders", "app/services"), id("bakery-orders", "POST kitchen.example.com/v1/bake")] },
+      { id: id("bakery-orders", "app/services"), name: "The back office", job: "Takes the card payment for an order, e-mails the customer and keeps the photos of the cakes and reports its own errors.", sources: [id("bakery-orders", "app/services"), id("bakery-orders", "Stripe"), id("bakery-orders", "SendGrid"), id("bakery-orders", "AWS"), id("bakery-orders", "Sentry")] },
       { id: id("bakery-site", "src"), name: "The shop window", job: "The pages that customers see: the menu and the order form. They ask the order desk for the menu and send each order to it.", sources: [id("bakery-site", "src"), id("bakery-site", "GET /api/menu/"), id("bakery-site", "POST /api/orders/")] },
       { id: id("bakery-site", "server"), name: "The site's own server", job: "Serves the web site and answers a check that it is alive.", sources: [id("bakery-site", "server"), id("bakery-site", "GET /health")] },
     ],
     flows: [
-      { name: "A customer orders", steps: ["The customer fills in the order form on the web site.", "The site sends the order to the order desk.", "The order desk writes the order in the order book.", "The kitchen link tells the kitchen to bake it."], sources: [id("bakery-site", "POST /api/orders/"), id("bakery-orders", "POST /api/orders/"), id("bakery-orders", "orders"), id("bakery-orders", "POST kitchen.example.com/v1/bake")] },
+      { name: "A customer orders", steps: ["The customer fills in the order form on the web site.", "The site sends the order to the order desk.", "The order desk writes the order in the order book.", "The back office takes the card payment and e-mails the customer.", "The order desk tells the kitchen's own system to bake it."], sources: [id("bakery-site", "POST /api/orders/"), id("bakery-orders", "POST /api/orders/"), id("bakery-orders", "orders"), id("bakery-orders", "Stripe"), id("bakery-orders", "SendGrid"), id("bakery-orders", "POST kitchen.example.com/v1/bake")] },
       { name: "A customer reads the menu", steps: ["The web site asks the order desk for the menu.", "The order desk answers from the products in the order book."], sources: [id("bakery-site", "GET /api/menu/"), id("bakery-orders", "GET /api/menu/"), id("bakery-orders", "products")] },
+      { name: "A photo of a cake is kept", steps: ["The back office receives the photo of a cake.", "It keeps the photo in a storage space of AWS."], sources: [id("bakery-orders", "app/services"), id("bakery-orders", "AWS")] },
     ],
-    questions: ["The orders are paid for with a payments service whose name is not in the files. Which one is it?"],
+    questions: ["The kitchen's own system is at kitchen.example.com, a service that Seam does not know. What is it?"],
   };
   const built = buildPrompt(graphs);
   const kept = validate(JSON.stringify(answer), built);

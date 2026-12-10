@@ -624,7 +624,7 @@
 .seam-ui .sx-can li .sx-i { flex: none; margin-top: 3px; }
 /* SEAM-ONBOARD-1: the first-time tour, one card at the foot of the screen (outside the size container,
    so that it is fixed to the screen) and a ring on the element it is about; the operator's People. */
-.seam-ui .sx-tour { position: fixed; z-index: 20; left: 50%; bottom: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 14px 18px 12px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); box-shadow: 0 10px 30px rgb(0 0 0 / 0.28); }
+.seam-ui .sx-tour { --sx-glow: color-mix(in srgb, var(--sx-primary) 55%, transparent); --sx-glow-soft: color-mix(in srgb, var(--sx-primary) 30%, transparent); position: fixed; z-index: 20; left: 50%; bottom: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(460px, calc(100vw - 24px)); max-height: 50vh; overflow: auto; padding: 14px 18px 12px; border: 2px solid var(--sx-primary); border-radius: 12px; background: var(--sx-panel); box-shadow: 0 0 0 4px var(--sx-glow-soft), 0 0 32px 6px var(--sx-glow), 0 10px 30px rgb(0 0 0 / 0.28); }
 .seam-ui .sx-tour[hidden], .seam-ui .sx-tour-step[hidden], .seam-ui .sx-tour [hidden] { display: none; }
 .seam-ui .sx-tour h2 { margin: 2px 0 6px; font-size: 17px; }
 .seam-ui .sx-tour p { margin: 0; }
@@ -633,7 +633,19 @@
 .seam-ui .sx-tour .sx-btn { min-height: 44px; }
 .seam-ui .sx-tour-next { border-color: var(--sx-primary); background: var(--sx-primary); color: var(--sx-on-primary); }
 .seam-ui .sx-tour-next:hover { border-color: var(--sx-primary-hover); background: var(--sx-primary-hover); }
-.seam-ui .sx-tour-ring { outline: 3px solid var(--sx-focus); outline-offset: 4px; border-radius: 6px; scroll-margin-top: 84px; }
+.seam-ui .sx-tour-ring { --sx-glow: color-mix(in srgb, var(--sx-primary) 55%, transparent); outline: 3px solid var(--sx-focus); outline-offset: 4px; border-radius: 6px; box-shadow: 0 0 0 9px var(--sx-glow), 0 0 28px 10px var(--sx-glow); scroll-margin-top: 84px; }
+/* The card and its target pulse gently, and only for a person who has not asked for less motion. */
+@keyframes sx-tour-pulse { 50% { box-shadow: 0 0 0 7px var(--sx-glow-soft), 0 0 44px 12px var(--sx-glow), 0 10px 30px rgb(0 0 0 / 0.28); } }
+@keyframes sx-ring-pulse { 50% { box-shadow: 0 0 0 12px var(--sx-glow), 0 0 40px 16px var(--sx-glow); } }
+@media (prefers-reduced-motion: no-preference) {
+  .seam-ui .sx-tour { animation: sx-tour-pulse 2.8s ease-in-out infinite; }
+  .seam-ui .sx-tour-ring { animation: sx-ring-pulse 2.8s ease-in-out infinite; }
+}
+/* On a phone the card docks at the foot of the screen, and the page keeps room to scroll past it. */
+@media (max-width: 600px) {
+  .seam-ui .sx-tour { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 40vh; border-width: 2px 0 0; border-radius: 14px 14px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  body.sx-has-tour .seam-ui .sx-body { padding-bottom: 44vh; }
+}
 .seam-ui .sx-tour-again { margin: 0; }
 .seam-ui .sh-top .sx-tour-ring, .seam-ui .sh-side .sx-tour-ring { outline-color: var(--sx-signal); }
 .seam-ui .sx-tour-note { margin: 0 16px 20px; }
@@ -897,6 +909,10 @@
 .seam-ui .ls-more-body { display: grid; gap: 22px; padding: 4px 28px 28px; font-size: 14.5px; }
 .seam-ui .ls-flat { margin-top: 28px; }
 .seam-ui .ls-flat > summary, .seam-ui .ls-flat .ls-more-body { padding-inline: 0; }
+.seam-ui .ls-sec { display: grid; gap: 12px; margin-top: 36px; }
+.seam-ui .ls-sec > h2, .seam-ui .ls-sec h3, .seam-ui .ls-sec p { margin: 0; }
+.seam-ui .ls-sec h3 { color: var(--sx-muted); font-size: 14px; font-weight: 800; }
+.seam-ui .ls-sec .sx-rows > li { gap: 2px; padding: 10px 0; }
 .seam-ui .ls-more h3 { margin-bottom: 6px; color: var(--sx-muted); font-size: 13.5px; font-weight: 800; letter-spacing: 0; }
 .seam-ui .ls-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; }
 .seam-ui .ls-facts dt { color: var(--sx-muted); }

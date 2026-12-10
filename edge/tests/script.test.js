@@ -110,7 +110,7 @@ function tourRun(found, script = SCRIPT) {
   const button = { hidden: false, value: "", textContent: "" };
   const tour = { hidden: true, setAttribute: () => {}, addEventListener: () => {}, getAttribute: (n) => ({ "data-at": "0", "data-last": "5" })[n] ?? null, querySelectorAll: () => [step], querySelector: () => button };
   const window = { location: { hash: "" }, setTimeout: () => {}, history: {}, getComputedStyle: (el) => ({ visibility: el.visibility }) };
-  const document = { body: { getAttribute: () => null }, addEventListener: () => {}, getElementById: (id) => (id === "sx-tour" ? tour : null), querySelectorAll: (selector) => (selector === ".go" ? Object.values(rings) : []), activeElement: null };
+  const document = { body: { getAttribute: () => null, classList: { add: () => {} } }, addEventListener: () => {}, getElementById: (id) => (id === "sx-tour" ? tour : null), querySelectorAll: (selector) => (selector === ".go" ? Object.values(rings) : []), activeElement: null };
   vm.runInNewContext(script, { window, document, navigator: {} });
   return calls.filter(([what]) => what === "add").map(([, name]) => name);
 }
