@@ -181,7 +181,11 @@ test("break: a pull request whose branch is not Seam's, or that targets another 
   x.pull.state = "closed";
   await x.press();
   assert.equal(x.host.merges.length, 0);
-  assert.ok((await x.said()).includes("is not open any more"));
+  assert.ok((await x.said()).includes("was closed on"), "closed on the host: Seam says so");
+  // seen live: a closed pull request stayed under "Seam asks you". Its job ends as not done, so the question goes away.
+  const ended = x.w.p.storage.one("SELECT state, said, detail FROM job WHERE id = ?", x.job.id);
+  assert.deepEqual([ended.state, JSON.parse(ended.detail).merged], ["failed", false]);
+  assert.match(ended.said, /^This was closed on /);
   // merged on the host, outside Seam (seen live): Seam records it, merges nothing, and the button goes away
   x = await opened();
   x.pull.merged = true;

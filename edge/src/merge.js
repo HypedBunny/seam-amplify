@@ -26,6 +26,15 @@ export const MERGING = "Seam is putting this change live now.";
 export const MERGED = "This change is live already.";
 
 // A pull request that Seam opened (a fix, a group, a change), on a branch of Seam's own.
+// A pull request of Seam that a person closed on the host without a merge: the item is not ready any more. Seam ends its job as
+// "not done", so that every screen treats it as one (it leaves "Seam asks you", and Seam can suggest the thing again).
+export const CLOSED_WORDS = `This was closed on ${HOST} before it went live.`;
+export function endClosed(storage, jobId, now) {
+  const row = storage.one("SELECT detail FROM job WHERE id = ? AND state = 'done'", jobId);
+  if (row === null) return;
+  storage.run("UPDATE job SET state = 'failed', said = ?, finished = ?, detail = ? WHERE id = ?", CLOSED_WORDS, now, JSON.stringify({ ...JSON.parse(row.detail || "{}"), merged: false }), jobId);
+}
+
 export const mergeable = (job) => job.state === "done" && job.pr_number > 0 && job.branch.startsWith(REPOSITORY_APP.branchPrefix) && ["pin", "lock", "change"].includes(job.kind);
 
 // What a person sees for a job's pull request: "merged", "unknown" (no commit was recorded) or "ready".
@@ -109,6 +118,10 @@ export async function approveAndMerge(ctx, system, job, d, { guards = MERGE_GUAR
   try {
     const pull = await ask(REPOSITORY_APP.pull(system.repository, job.pr_number));
     const c = { pull, d, job, system };
+    if (pull?.state === "closed" && pull?.merged !== true) {
+      endClosed(ctx.storage, job.id, ctx.now); // closed on the host: the question goes away, and Seam says why
+      return { said: `${CLOSED_WORDS} Seam took it off your list.` };
+    }
     if (pull?.merged === true) {
       // merged on the host, outside Seam: record it, so the page stops offering a button that can only refuse
       release({ merged: { by: "", at: Date.parse(pull.merged_at) || ctx.now, sha: typeof pull.merge_commit_sha === "string" ? pull.merge_commit_sha : "", outside: true } });

@@ -238,3 +238,21 @@ test("a tool named by its web address may break after a dot, never in the middle
   const page = (await browser(p).get("/demo/model")).text;
   assert.ok(page.includes("<b>kitchen.<wbr>example.<wbr>com</b>"), "break: without it the name is one unbreakable word");
 });
+
+test("the daily watch ends the job of a pull request that a person closed on the host without a merge, so Seam stops asking about it; break: before the watch it is still ready (seen live)", async () => {
+  const w = await twoRepositories();
+  await w.steps();
+  await w.w.ada.post(`/systems/${w.system.id}/model/confirm`, {});
+  await w.steps();
+  const storage = w.w.p.storage;
+  const number = 302;
+  addJob(w, "pin", number, undefined);
+  w.w.host.pulls.push({ repository: "ada/shop", number, title: "t", body: "b", head: `seam/pin/${number}-x`, base: "main" });
+  const job = () => storage.one("SELECT * FROM job WHERE pr_number = ?", number);
+  assert.equal(mergeState(job()), "ready", "before the watch: Seam still asks");
+  w.w.host.pulls.at(-1).closed = true;
+  w.w.p.state.now += 26 * 3600 * 1000;
+  await w.steps();
+  assert.deepEqual([job().state, JSON.parse(job().detail).merged], ["failed", false]);
+  assert.match(job().said, /^This was closed on /);
+});
