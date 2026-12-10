@@ -1314,6 +1314,7 @@ export const fixPackage = {
 // SEAM-RECOMMEND-1: the card of this system that needs a person and has this id (recommend.cardOf), or null. The id is read again at every
 // step, never trusted from the form.
 const personCard = (req, system, id) => cardOf(cardsOf(appContext(req, system)).cards, id);
+const KEPT_TEXT = "change_text"; // the session key of the words of a refused press
 export const NO_RECOMMENDATION = "Seam has no recommended change for this problem now. Look at the list again.";
 
 // SEAM-RECOMMEND-1: "Prepare this change", by the owner, from a card that Seam cannot fix by itself. The press, never a page view, is
@@ -1370,7 +1371,8 @@ export const askChange = {
       const id = Number(req.query().get("finding", ""));
       const card = isDemo(req.person) ? null : personCard(req, system, id);
       const recommended = card === null ? null : { id, text: explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card) };
-      return req.page(appPages.appChange, { place: "change", change, recommended, reload: active && system.accessLost === null, ...saidOf(req) });
+      const keptText = req.session.pop(KEPT_TEXT, ""); // the words of a press that Seam refused, so the person does not type them again
+      return req.page(appPages.appChange, { place: "change", change, recommended, keptText, reload: active && system.accessLost === null, ...saidOf(req) });
     }
     if (req.role !== OWNER) return refuse();
     if (system.accessLost !== null) return redirect(back);
@@ -1401,6 +1403,7 @@ export const askChange = {
     const unify = (text) => text.split(String.fromCharCode(13)).join(""); // a browser may send the box with CR LF line ends
     const ours = card === null ? null : explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card);
     const seamsOwn = ours !== null && unify(request) === unify(pyStrip(ours));
+    req.session.set(KEPT_TEXT, request.slice(0, REQUEST_MOST)); // kept until the change starts: a refused press shows the words again (seen live: the box came back empty)
     if (form.get("consent") !== "yes") {
       tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.", "error");
       return redirect(again);
@@ -1442,6 +1445,7 @@ export const askChange = {
         tell(session, at, claimed.said, "error");
         return redirect(again);
       }
+      session.set(KEPT_TEXT, ""); // the change started: nothing to show again
       if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
       const done = await startChange(ctx, system, claimed.job);
       tell(session, card === null ? at : `finding-${named}`, done.said, kindOf(done));
