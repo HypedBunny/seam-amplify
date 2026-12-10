@@ -18,6 +18,7 @@ import { ALARM_STEPS, alarmSteps, OLDER, randomBytes } from "../../edge/src/dura
 import { handle as edgeHandle } from "../../edge/src/handle.js";
 import { changeDue, endLate, forgetChange, lockDue, stepChange } from "../../edge/src/jobs.js";
 import { runLearn } from "../../edge/src/learn.js";
+import { runHosting } from "../../edge/src/hosting-run.js";
 import { readSettings } from "../../edge/src/settings.js";
 import { resolve, ROUTES } from "../../edge/src/routes.js";
 import { migrate } from "../../edge/src/storage.js";
@@ -37,6 +38,7 @@ export const PLANE_ENV = [
   "SEAM_OPEN_SIGN_IN",
   "SEAM_CONTACT_OPT_IN",
   "SEAM_LEARN",
+  "SEAM_HOSTING_ROLE",
   "TURNSTILE_SITE_KEY",
   "TURNSTILE_SECRET",
   "TURNSTILE_HOSTNAMES",
@@ -48,7 +50,7 @@ export const PLANE_ENV = [
 
 // The schedule's tick runs the alarm's steps and, after them, Learn (SEAM-LEARN-1): it needs node:zlib and web-tree-sitter,
 // which the old Worker front (edge/src/durable.js) must not load, so only this server adds it.
-export const TICK_STEPS = [...ALARM_STEPS, runLearn];
+export const TICK_STEPS = [...ALARM_STEPS, runLearn, runHosting]; // SEAM-HOST-1: the hosting beta, after Learn
 export const TICK_PATH = "/internal/tick";
 export const TICK_HEADER = "seam-tick";
 
@@ -199,8 +201,19 @@ export function bedrockConverse(env = process.env) {
   };
 }
 
+// SEAM-HOST-1: one call to AWS for the hosting beta, `aws("amplify" | "cloudwatch", "<Command>", input)`, with the role of
+// this environment (FULL mode, hosting/amplify/hosting-roles.sh). The SDK is loaded on the first call only.
+export function awsCall(env = process.env) {
+  const clients = {};
+  return async (service, command, input) => {
+    const sdk = service === "cloudwatch" ? await import("@aws-sdk/client-cloudwatch") : await import("@aws-sdk/client-amplifygen3");
+    clients[service] ??= new (service === "cloudwatch" ? sdk.CloudWatchClient : sdk.AmplifyGen3Client)({ region: env.AWS_REGION || "eu-west-1" });
+    return clients[service].send(new sdk[`${command}Command`](input), { abortSignal: AbortSignal.timeout(30_000) });
+  };
+}
+
 // `open` gives { storage, take, give }: the storage of storage.js's interface and the database lock.
-export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), converse = bedrockConverse(env), learnConverse = bedrockConverse({ BEDROCK_REGION: env.LEARN_BEDROCK_REGION }), alarm = alarmSteps }) {
+export function makeServer({ storage, take = () => {}, give = () => {}, env = process.env, handle = edgeHandle, clock = () => Date.now(), fetcher = (...args) => fetch(...args), converse = bedrockConverse(env), learnConverse = bedrockConverse({ BEDROCK_REGION: env.LEARN_BEDROCK_REGION }), alarm = alarmSteps, aws = awsCall(env) }) {
   const turn = new Turn(take, give);
   const memory = {};
   const settings = Object.freeze({ ...planeValues(env), SEAM_BEHIND_PROXY: "1" });
@@ -241,7 +254,7 @@ export function makeServer({ storage, take = () => {}, give = () => {}, env = pr
     let ctx;
     try {
       // `away` runs work with the turn let go, as an outbound call does (Learn's archive read and parse: edge/src/learn.js)
-      ctx = { storage, settings: readSettings(settings), fetch: turnFetch(state), away: turnFetch(state, (work) => work()), converse: turnFetch(state, learnConverse), memory, now: clock(), random: randomBytes };
+      ctx = { storage, settings: readSettings(settings), fetch: turnFetch(state), away: turnFetch(state, (work) => work()), converse: turnFetch(state, learnConverse), aws: turnFetch(state, aws), memory, now: clock(), random: randomBytes };
     } catch {
       return; // not set up: nothing to step
     }

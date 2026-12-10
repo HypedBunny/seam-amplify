@@ -53,7 +53,7 @@ test("migration 11 applies to a copy at 10, keeps the rows, and gives the new co
   old.run("INSERT INTO system (id, name, repository, branch, pairing, pairing_digest, created, via, installation_id, repository_id) VALUES (1, 'S', 'ada/shop', 'main', 'p', 'd', 1, 'app', '11', '77')");
   old.run("INSERT INTO system_repository (id, system_id, repository, branch, added) VALUES (1, 1, 'ada/shop', 'main', 1)");
   old.run("INSERT INTO repo_graph (system_id, system_repository_id, sha, step, graph) VALUES (1, 1, 'abc', 'done', '{}')");
-  assert.deepEqual(migrate(old, 2), [11]);
+  assert.deepEqual(migrate(old, 2, MIGRATIONS.filter((one) => one.number <= 11)), [11]);
   const row = old.one("SELECT * FROM repo_graph");
   assert.deepEqual([row.sha, row.step, row.checked, row.outside, row.saved], ["abc", "done", null, "", ""]);
   assert.deepEqual(old.all("SELECT * FROM repo_facts"), []);

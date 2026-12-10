@@ -175,17 +175,18 @@ test("the control plane gets Bedrock's Converse, and the request's turn is let g
   assert.equal(seen.settings.BEDROCK_MODEL_ID, "eu.amazon.nova-2-lite-v1:0");
 });
 
-test("the tick's steps are the alarm's and then Learn's; a request's own steps never include Learn", async () => {
+test("the tick's steps are the alarm's, then Learn's, then the hosting beta's; a request's own steps never include Learn", async () => {
   const { runLearn } = await import("../../../edge/src/learn.js");
+  const { runHosting } = await import("../../../edge/src/hosting-run.js");
   const { ALARM_STEPS } = await import("../../../edge/src/durable.js");
   const { TICK_STEPS } = await import("../serve.js");
-  assert.deepEqual(TICK_STEPS, [...ALARM_STEPS, runLearn]);
+  assert.deepEqual(TICK_STEPS, [...ALARM_STEPS, runLearn, runHosting]);
   const seen = [];
   const serve = makeServer({ storage: openNode(), env: ENV, alarm: async (ctx, which) => void seen.push(which) });
   await serve("POST", at(TICK_PATH), { [TICK_HEADER]: SECRET });
   assert.deepEqual(seen, [TICK_STEPS], "the tick passes the whole list");
   // break: the old front's list has no Learn, so the old Worker never loads node:zlib or web-tree-sitter
-  assert.ok(!ALARM_STEPS.includes(runLearn));
+  assert.ok(!ALARM_STEPS.includes(runLearn) && !ALARM_STEPS.includes(runHosting));
 });
 
 // F5: Learn's archive read, unpack and parse run with the turn let go, so the database lock is held for database work only.
