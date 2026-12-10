@@ -101,7 +101,7 @@ const madeOf = (c, ready, drawn) => html`<section class="ls-sec" aria-labelledby
 // Only when every repository is read: Seam says that it found none only when it looked at all of them.
 const connectsTo = (c) => html`<section class="ls-sec" aria-labelledby="sys-connects"><h2 id="sys-connects">What it connects to</h2>${c.connects.length === 0
   ? html`<p class="ls-line">Seam found no outside service in the code. It can miss a service that it does not know.</p>`
-  : html`<p class="ls-line">Seam found these in the code.</p>${c.connects.map((group) => html`<div class="sx-stack-s"><h3>${group.label}</h3><ul class="sx-rows">${group.items.map((one) => html`<li><p><b>${one.name}</b></p><p>${one.parts.length ? `Used by ${one.parts.join(", ")}.` : `Seam found it in ${one.repos.join(", ")}.`}</p></li>`)}</ul></div>`)}`}</section>`;
+  : html`<p class="ls-line">Seam found these in the code.</p>${c.connects.map((group) => html`<div class="sx-stack-s"><h3>${group.label}</h3><ul class="sx-rows">${group.items.map((one) => html`<li><p><b>${one.name}</b></p><p>${one.parts.length ? `Used by ${one.parts.map((name) => name.replace(/^The /, "the ")).join(", ")}.` : `Seam found it in ${one.repos.join(", ")}.`}</p></li>`)}</ul></div>`)}`}</section>`;
 
 const howConnect = (c, inferred, drawn) => html`<section class="ls-sec" aria-labelledby="sys-links"><h2 id="sys-links">How the parts connect</h2>${drawn}${c.links.length === 0
   ? html`<p class="ls-line">Seam found no link between these repositories.</p>`

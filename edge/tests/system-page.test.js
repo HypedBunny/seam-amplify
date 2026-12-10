@@ -46,15 +46,15 @@ test("what it connects to: each outside service of the bakery, under its kind, w
   const text = textOf(await demoPage());
   const section = text.slice(text.indexOf("What it connects to"), text.indexOf("How the parts connect"));
   assert.ok(section.includes("Seam found these in the code."));
-  const order = [["Payments", "Stripe"], ["Databases", "SQL database"], ["E-mail", "SendGrid"], ["Hosting and cloud", "AWS"], ["Sign-in", "accounts.google.com"], ["Analytics and monitoring", "Sentry"], ["Other", "kitchen.example.com"]];
+  const order = [["Payments", "Stripe"], ["Databases", "SQL database"], ["E-mail", "SendGrid"], ["Hosting and cloud", "AWS"], ["Sign-in", "Google sign-in"], ["Analytics and monitoring", "Sentry"], ["Other", "kitchen.example.com"]];
   let last = -1;
   for (const [kind, name] of order) {
     const [k, n] = [section.indexOf(kind), section.indexOf(name)];
     assert.ok(k > last && n > k, `${kind}: ${name}`);
     last = n;
   }
-  assert.ok(section.includes("Used by The back office (bakery-orders)."));
-  assert.ok(section.includes("Used by The shop window (bakery-site)."), "a service of the other repository names that repository's part");
+  assert.ok(section.includes("Used by the back office (bakery-orders)."));
+  assert.ok(section.includes("Used by the shop window (bakery-site)."), "a service of the other repository names that repository's part");
 });
 
 test("the table of kinds: a name or a host gives a kind and the name to show; what is not in it is Other, under its own name; break: a table with one row wrong gives the wrong kind", () => {
