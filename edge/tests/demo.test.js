@@ -156,3 +156,23 @@ test("a client that keeps no cookie (a crawler, an AI scorer) reads the demo sys
   }
   assert.equal(p.storage.one("SELECT count(*) AS n FROM system").n, 1); // one demo system, made once
 });
+
+test("a signed-in person who opens the demo can go back to their own systems (seen live: the demo signed the founder out); break: a visitor gets no such button, and a leave with nothing kept goes home", async () => {
+  const p = await plane({ settings: ON });
+  const ada = await signedIn(p);
+  const page = await ada.get("/demo");
+  assert.ok(page.text.includes("Back to your systems"), "the demo offers the way back");
+  await ada.get("/demo/model").catch(() => null); // a second demo page keeps the same way back
+  const back = await ada.post("/demo/leave");
+  assert.equal(back.status, 302);
+  assert.equal(back.headers.get("location"), "/systems/");
+  const mine = await ada.get("/systems/");
+  assert.equal(mine.status, 200);
+  assert.ok(!mine.text.includes(DEMO_WORDS), "signed in as themselves again, not as the demo person");
+  // break: a visitor who was never signed in has no way back to offer, and a leave goes to the home page
+  const visitor = browser(p);
+  const seen = await visitor.get("/demo");
+  assert.ok(!seen.text.includes("Back to your systems"));
+  const home = await visitor.post("/demo/leave");
+  assert.equal(home.headers.get("location"), "/");
+});

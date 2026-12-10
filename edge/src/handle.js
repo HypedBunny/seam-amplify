@@ -24,7 +24,7 @@ import { administers, current as currentApp, ownedInstallations } from "./hostap
 import { Fields, parseQs, pyStrip, quote, TooManyFields } from "./py.js";
 import { defaultVerify } from "./tokens.js";
 import * as record from "./record.js";
-import { enforce, NotFoundError, RULES } from "./roles.js";
+import { enforce, NotFoundError, RULES, SESSION_RETURN } from "./roles.js";
 import { resolve, ROUTES } from "./routes.js";
 import { CSRF_AGE, CSRF_COOKIE, FormToken, fromThisSite, KEY_LETTERS, keyDigest, randomString, Session, SESSION_COOKIE } from "./session.js";
 import { allowed, NotSetUp, readSettings } from "./settings.js";
@@ -291,7 +291,7 @@ export function makeHandle(parts = {}) {
         return (formFields = new Fields(parseQs(words, FIELDS_MOST)));
       },
       page(template, values, status = 200) {
-        const frame = { host: HOST, person: req.person, system: req.system, role: req.role, csrf: () => token.token(), path, tour: tourAt(req), shell: shellOf(req) };
+        const frame = { host: HOST, person: req.person, system: req.system, role: req.role, csrf: () => token.token(), path, tour: tourAt(req), shell: shellOf(req), canReturn: req.session.get(SESSION_RETURN, null) !== null };
         const answer = rendered(template(frame, values), status);
         // SEAM-AMPLIFY-1: a page that holds the tour saves its steps in the background (seam.js), so it may
         // call this site; no other page may.
