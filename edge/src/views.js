@@ -18,7 +18,7 @@ import { netSteps, readNet, readNetQuote, readNetRecipe, readPlan, readPlanQuote
 import { addTarget, heldAsExtra, heldElsewhere, join, keepListed, learnOn, roomFor } from "./repos.js";
 import { contactOf } from "./understand.js";
 import { dropGraphs, outsideOf, updating } from "./update.js";
-import { modelPage } from "./views-model.js";
+import { modelPage, SAID_KIND } from "./views-model.js";
 import { explainContext } from "./model-use.js";
 import { cardsOf, changeState, needsYou } from "./fixes.js";
 import { cardOf, draftFor, findingOf, groupOf, vet } from "./recommend.js";
@@ -73,18 +73,24 @@ const STATE = "signin_state";
 const NEXT = "signin_next";
 const ASKED = "repositories_asked"; // the state of one listing, with the account and page it asks for
 const OPERATOR_STATE = "operator_state"; // the state of one making of the repository application
-const OPERATOR_SAID = "operator_said";
 const CONNECT = "connect_asked"; // the state of one way back from the host after installing Seam's application
-const CONNECT_SAID = "connect_said";
 const CONNECT_WHERE = "connect_where"; // SEAM-RECONNECT: { installation, repositories: [{ repository, name, branch }] } that wait for the owner to say where they belong
 const ISSUE_SAID = "issue_said";
+const CONNECT_SAID = "connect_said"; // the same kind of message, for the page of Your systems; the operator's two pages have their own keys
+const OPERATOR_SAID = "operator_said";
+const LEGAL_SAID = "legal_said";
 const SAID_AT = "said_at"; // SEAM-UX-1: the element of the home the note is about; the answer goes there
-export const tell = (session, at, words) => {
-  session.set(ISSUE_SAID, words);
+// A press leaves one message for the next page: the page shows it as a toast (pages.js `toast`), red with role "alert" for an error.
+const say = (session, key, words, kind, at = "") => {
+  session.set(key, words);
   session.set(SAID_AT, at);
+  session.set(SAID_KIND, kind);
 };
-// The note that a press left for this page, and the element it is about.
-export const saidOf = (req) => ({ said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, "") });
+export const tell = (session, at, words, kind = "info") => say(session, ISSUE_SAID, words, kind, at);
+// The kind of a finished job's words: a job that failed is an error.
+export const kindOf = (done) => (done.failed ? "error" : "info");
+// The message that a press left for this page, the element it is about, and its kind.
+export const saidOf = (req, key = ISSUE_SAID) => ({ said: req.session.pop(key, ""), saidAt: req.session.pop(SAID_AT, ""), saidKind: req.session.pop(SAID_KIND, "info") });
 const CONNECT_PAGE = 100; // the repositories of one installation that one way back reads: the host's largest page
 
 export class NotFound extends Error {}
@@ -454,11 +460,11 @@ export const afterSignIn = {
 
 export const systemsList = {
   rule: PERSON,
-  run: methods(GET, (req) => systemsPage(req, req.session.pop(CONNECT_SAID, ""))), // popped whatever the application's state: a session without it is not written
+  run: methods(GET, (req) => systemsPage(req)), // popped whatever the application's state: a session without it is not written
 };
 
 // Your systems, with Seam's words of the last way back.
-function systemsPage(req, said) {
+function systemsPage(req) {
   const rows = [];
   for (const row of mine(req)) {
     const system = { id: row.id, name: row.name, repository: row.repository, paired: row.paired, progress: row.progress };
@@ -470,7 +476,7 @@ function systemsPage(req, said) {
   // SEAM-APP: with the application and its key, connecting comes first, and Seam's words of the last way back.
   const ready = appReady(app);
   const contactAsk = req.settings.contactOptIn && req.person.contactAsked === null; // SEAM-AMPLIFY-1: asked once
-  return req.page(pages.systems, { rows, needing: rows.filter((row) => row.needs).length, today: new Date(req.now), place: "systems", connect: app ? REPOSITORY_APP.install(app.slug) : "", ready, said, ...(contactAsk ? { contactAsk } : {}) });
+  return req.page(pages.systems, { rows, needing: rows.filter((row) => row.needs).length, today: new Date(req.now), place: "systems", connect: app ? REPOSITORY_APP.install(app.slug) : "", ready, ...saidOf(req, CONNECT_SAID), ...(contactAsk ? { contactAsk } : {}) });
 }
 
 // Where Seam's own look at a system of the application is, for its row on Your systems (as its home says it).
@@ -622,7 +628,7 @@ export const connected = {
     const target = addTarget(req, req.query().get("add", "")); // SEAM-LEARN-1: the way of "Add another repository": for the installation of this system
     if (req.settings.learn && req.query().get("add", "") !== "" && target === null) {
       // not the owner's system, or Seam lost its access: never the ordinary connecting, which would make systems
-      req.session.set(CONNECT_SAID, "Seam cannot add a repository to that system. Only its owner can, and only while Seam has access to it.");
+      say(req.session, CONNECT_SAID, "Seam cannot add a repository to that system. Only its owner can, and only while Seam has access to it.", "error");
       return redirect("/systems/");
     }
     req.session.set(CONNECT, { state, installation: target ? target.installation : /^[0-9]{1,20}$/.test(asked) ? asked : null, ...(target ? { add: target.id } : {}) });
@@ -674,15 +680,15 @@ export const connectedBackView = {
     const c = req.connected;
     // A refusal is said on Your systems after a redirect (SEAM-SPEC-1, S1): the way back's address holds the host's code.
     if (c.refused || c.notTheirs) {
-      req.session.set(CONNECT_SAID, c.refused ? "This was not asked for here. Go back to Your systems, press Add a system, and press Connect again." : `${HOST} does not list this installation of Seam's application for your account, so Seam added nothing. Install it on your own account: press Add a system on Your systems.`);
+      say(req.session, CONNECT_SAID, c.refused ? "This was not asked for here. Go back to Your systems, press Add a system, and press Connect again." : `${HOST} does not list this installation of Seam's application for your account, so Seam added nothing. Install it on your own account: press Add a system on Your systems.`, "error");
       return redirect("/systems/");
     }
     if (c.failed) {
-      req.session.set(CONNECT_SAID, `${HOST} did not answer as Seam needs (${c.failed}). Seam added nothing; press Check what ${HOST} gives Seam to try again.`);
+      say(req.session, CONNECT_SAID, `${HOST} did not answer as Seam needs (${c.failed}). Seam added nothing; press Check what ${HOST} gives Seam to try again.`, "error");
       return redirect("/systems/");
     }
     if (c.none) {
-      req.session.set(CONNECT_SAID, `Seam's application is not installed on your account on ${HOST} yet. Press Connect, pick your repositories there, and you come back here.`);
+      say(req.session, CONNECT_SAID, `Seam's application is not installed on your account on ${HOST} yet. Press Connect, pick your repositories there, and you come back here.`, "error");
       return redirect("/systems/");
     }
     if (c.add !== null && c.add !== undefined) {
@@ -758,12 +764,13 @@ export const connectedBackView = {
     if (c.found.some((one) => one.more)) said.push(`Seam read the first ${CONNECT_PAGE} repositories of an account; pick fewer on ${HOST} to choose which.`);
     if (asking) {
       req.session.set(CONNECT_WHERE, { installation: fresh[0].installation, repositories: fresh.map(({ one }) => ({ repository: one.repository, name: one.name, branch: one.branch || "main" })) });
-      if (said.length) req.session.set(CONNECT_SAID, said.join(" "));
+      if (said.length) say(req.session, CONNECT_SAID, said.join(" "), "info");
       return redirect("/systems/connected/where");
     }
     if (!said.length) said.push("Nothing changed: every repository you gave Seam is here already.");
     const toHome = added.length === 1 && c.found.length === 1 && !already.length;
-    req.session.set(toHome ? ISSUE_SAID : CONNECT_SAID, said.join(" ")); // the home of the new system shows it (what Seam made of the repositories); Your systems shows the others
+    if (toHome) tell(req.session, "", said.join(" "), "info"); // the home of the new system shows it (what Seam made of the repositories); Your systems shows the others
+    else say(req.session, CONNECT_SAID, said.join(" "), "info");
     if (toHome) return redirect(`/systems/${added[0].id}/`);
     return redirect("/systems/");
   }),
@@ -862,7 +869,7 @@ export const connectedWhere = {
     const asked = req.form().get("where", "");
     const room = rooms.find((one) => String(one.id) === asked);
     if (asked !== "new" && room === undefined) return show("Pick one of the choices.", 422);
-    const before = req.session.pop(CONNECT_SAID, "");
+    const before = saidOf(req, CONNECT_SAID).said;
     req.session.pop(CONNECT_WHERE, null);
     if (room !== undefined) {
       // join keeps its own stretch (it checks and writes in one), so it runs after this request's: the part that waits, as Add another repository does
@@ -875,7 +882,7 @@ export const connectedWhere = {
           if (!systemRepositories(req.storage, system).some((row) => row.repository.toLowerCase() === one.repository.toLowerCase())) failed.push(words);
         }
         const joined = kept.repositories.length - failed.length;
-        session.set(ISSUE_SAID, [before, ...(joined ? [`Seam added ${joined === 1 ? "one repository" : `${joined} repositories`} to ${system.name} and looks at the system again now.`] : []), ...failed].filter(Boolean).join(" "));
+        tell(session, "", [before, ...(joined ? [`Seam added ${joined === 1 ? "one repository" : `${joined} repositories`} to ${system.name} and looks at the system again now.`] : []), ...failed].filter(Boolean).join(" "), failed.length ? "error" : "info");
         return redirect(`/systems/${system.id}/`);
       };
       return redirect("/systems/");
@@ -883,10 +890,10 @@ export const connectedWhere = {
     const { added, over, full } = makeSystems(req, kept.repositories.map((one, at) => ({ installation: kept.installation, one, pair: req.codes[at] })));
     const said = [before, ...madeWords(added, over), ...(full ? [FULL_WORDS] : [])].filter(Boolean).join(" ");
     if (added.length === 1) {
-      req.session.set(ISSUE_SAID, said);
+      tell(req.session, "", said, "info");
       return redirect(`/systems/${added[0].id}/`);
     }
-    req.session.set(CONNECT_SAID, said);
+    say(req.session, CONNECT_SAID, said, "info");
     return redirect("/systems/");
   }),
 };
@@ -1132,7 +1139,7 @@ function appHomePage(req, system) {
   const looking = c.scan !== null && ["waiting", "running"].includes(c.scan.state);
   const working = looking || req.storage.one("SELECT count(*) AS n FROM job WHERE system_id = ? AND kind != 'change' AND state IN ('waiting', 'running', 'publishing')", system.id).n > 0;
   const live = system.accessLost === null;
-  return req.page(appPages.appHome, { place: "home", ...c, refresh: looking && live, reload: !looking && working && live, said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, ""), fileAllMost: FILE_ALL_MOST });
+  return req.page(appPages.appHome, { place: "home", ...c, refresh: looking && live, reload: !looking && working && live, ...saidOf(req), fileAllMost: FILE_ALL_MOST });
 }
 
 // views._next_step: the page leads with the next step when the quick check is done and no AI account is connected.
@@ -1209,14 +1216,14 @@ function fileAfterwards(req, ids, at) {
   const claim = req.claimIssue ?? claimFindings;
   const claimed = claim(req.storage, system.id, ids, req.now);
   if (!claimed.length) {
-    tell(req.session, at, "That is filed already, or being filed: its link is beside it.");
+    tell(req.session, at, "That is filed already, or being filed: its link is beside it.", "error");
     return redirect(back);
   }
   const ctx = { storage: req.storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now: req.now, who: req.person.login };
   const session = req.session;
   req.afterwards = async () => {
     const { filed, said } = await fileIssues(ctx, system, claimed);
-    if (said) tell(session, at, said);
+    if (said) tell(session, at, said, "error");
     else tell(session, at, filed.length === 1 ? `Filed as issue #${filed[0].number} on ${HOST}.` : `Filed ${filed.length} issues on ${HOST}.`);
     return redirect(back);
   };
@@ -1242,7 +1249,7 @@ export const explainFinding = {
     const finding = req.storage.one("SELECT * FROM finding WHERE id = ? AND system_id = ? AND gone IS NULL", Number(req.args.finding), system.id);
     if (finding === null) return redirect(back);
     const claimed = claimExplain(req.storage, explain, finding, req.person.id, req.now, contactOf(req.storage));
-    if (claimed.said) tell(req.session, at, claimed.said);
+    if (claimed.said) tell(req.session, at, claimed.said, "error");
     if (!claimed.id) return redirect(back);
     const { storage, session, now } = req;
     const ctx = { converse: req.converse };
@@ -1256,7 +1263,7 @@ export const explainFinding = {
         result = null;
       }
       storage.transaction(() => finishExplain(storage, claimed.id, result, now));
-      if (result === null) tell(session, at, FAILED);
+      if (result === null) tell(session, at, FAILED, "error");
       return redirect(back);
     };
     return redirect(back);
@@ -1274,30 +1281,30 @@ export const fixPackage = {
     const back = `/systems/${system.id}/#${at}`;
     if (system.via !== VIA_APP || system.accessLost !== null) return redirect(back);
     if (req.storage.one("SELECT id FROM finding WHERE id = ? AND system_id = ? AND repository_id NOT IN (0, ?)", Number(req.args.finding), system.id, firstRepositoryId(req.storage, system.id)) !== null) {
-      tell(req.session, at, "Seam opens fixes in the first repository of a system only."); // SEAM-LEARN-1
+      tell(req.session, at, "Seam opens fixes in the first repository of a system only.", "error"); // SEAM-LEARN-1
       return redirect(back);
     }
     const group = pinOf(req.storage, system.id, Number(req.args.finding), req.now);
     const lock = lockable(group); // slice 2: a lock file, by the CI job of the jobs repository
     if (lock && !req.settings.jobsRepository) {
-      tell(req.session, at, OFF);
+      tell(req.session, at, OFF, "error");
       return redirect(back);
     }
     if (!pinnable(group) && !lock) {
-      tell(req.session, at, "Seam cannot fix this package for you: the words beside it say why.");
+      tell(req.session, at, "Seam cannot fix this package for you: the words beside it say why.", "error");
       return redirect(back);
     }
     const claimed = claimPin(req.storage, system.id, group, req.person.id, req.now, lock ? "lock" : "pin");
     if (claimed.said) {
-      tell(req.session, at, claimed.said);
+      tell(req.session, at, claimed.said, "error");
       return redirect(back);
     }
     if (lock && typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm ends the job at its deadline (jobs.endLate)
     const ctx = { storage: req.storage, memory: req.memory, settings: req.settings, fetch: req.fetch, now: req.now, who: req.person.login };
     const session = req.session;
     req.afterwards = async () => {
-      const { said } = await (lock ? startLock : runPin)(ctx, system, claimed.job);
-      tell(session, at, said);
+      const done = await (lock ? startLock : runPin)(ctx, system, claimed.job);
+      tell(session, at, done.said, kindOf(done));
       return redirect(back);
     };
     return redirect(back);
@@ -1321,7 +1328,7 @@ export const prepareChange = {
     if (system.via !== VIA_APP || system.accessLost !== null) return redirect(`/systems/${system.id}/`);
     const card = personCard(req, system, id);
     if (card === null) {
-      tell(req.session, "problems", NO_RECOMMENDATION);
+      tell(req.session, "problems", NO_RECOMMENDATION, "error");
       return redirect(`/systems/${system.id}/`);
     }
     const next = `/systems/${system.id}/change?finding=${id}`;
@@ -1363,12 +1370,12 @@ export const askChange = {
       const id = Number(req.query().get("finding", ""));
       const card = isDemo(req.person) ? null : personCard(req, system, id);
       const recommended = card === null ? null : { id, text: explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card) };
-      return req.page(appPages.appChange, { place: "change", change, recommended, reload: active && system.accessLost === null, said: req.session.pop(ISSUE_SAID, ""), saidAt: req.session.pop(SAID_AT, "") });
+      return req.page(appPages.appChange, { place: "change", change, recommended, reload: active && system.accessLost === null, ...saidOf(req) });
     }
     if (req.role !== OWNER) return refuse();
     if (system.accessLost !== null) return redirect(back);
     if (!req.settings.aiKey) {
-      tell(req.session, at, CHANGE_OFF);
+      tell(req.session, at, CHANGE_OFF, "error");
       return redirect(back);
     }
     const form = req.form();
@@ -1377,14 +1384,14 @@ export const askChange = {
     const named = Number(form.get("finding", "0"));
     const card = named > 0 ? personCard(req, system, named) : null;
     if (named > 0 && card === null) {
-      tell(req.session, at, NO_RECOMMENDATION);
+      tell(req.session, at, NO_RECOMMENDATION, "error");
       return redirect(back);
     }
     // One change at a time for a card: while one runs or waits for approval, a second press starts nothing (seen live: two pull
     // requests for one problem). A change that failed or was merged leaves the card free again.
     if (card !== null && card.change && ["running", "ready", "unknown"].includes(changeState(card.change))) {
       const pr = card.change.pr_number > 0 ? `: pull request #${card.change.pr_number}` : "";
-      tell(req.session, "problems", `Seam is already handling this problem${pr}. It shows on the card.`);
+      tell(req.session, "problems", `Seam is already handling this problem${pr}. It shows on the card.`, "error");
       return redirect(`/systems/${system.id}/#finding-${named}`);
     }
     const again = card === null ? back : `${back}?finding=${named}`; // a change that did not start: back to the page that holds the text
@@ -1395,11 +1402,11 @@ export const askChange = {
     const ours = card === null ? null : explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card);
     const seamsOwn = ours !== null && unify(request) === unify(pyStrip(ours));
     if (form.get("consent") !== "yes") {
-      tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.");
+      tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.", "error");
       return redirect(again);
     }
     if (request === "" || request.length > REQUEST_MOST) {
-      tell(req.session, at, `Seam sent nothing: write what you need, in at most ${REQUEST_MOST} characters.`);
+      tell(req.session, at, `Seam sent nothing: write what you need, in at most ${REQUEST_MOST} characters.`, "error");
       return redirect(again);
     }
     // SEAM-GUARD-1: before the claim and any spend, the free screen, then one check by Nova (guard.js). A refusal or a failed check
@@ -1407,12 +1414,12 @@ export const askChange = {
     const screened = screenRequest(request);
     if (screened !== null) {
       note(req.storage, system.id, "Seam", stoppedWords(screened), req.now);
-      tell(req.session, at, refusal(screened));
+      tell(req.session, at, refusal(screened), "error");
       return redirect(again);
     }
     const explain = req.settings.explain;
     if (!explain || typeof req.converse !== "function") {
-      tell(req.session, at, CHECK_OFF);
+      tell(req.session, at, CHECK_OFF, "error");
       return redirect(again);
     }
     const { storage, session, now } = req;
@@ -1422,23 +1429,23 @@ export const askChange = {
       try {
         if (!seamsOwn) ({ category } = await checkRequest({ converse: req.converse }, explain, request));
       } catch {
-        tell(session, at, CHECK_FAILED);
+        tell(session, at, CHECK_FAILED, "error");
         return redirect(again);
       }
       if (category !== null) {
         storage.transaction(() => note(storage, system.id, "Seam", stoppedWords(category), now));
-        tell(session, at, refusal(category));
+        tell(session, at, refusal(category), "error");
         return redirect(again);
       }
       const claimed = storage.transaction(() => claimChange(storage, system.id, req.person.id, request, now, contactOf(storage), changeLimit(req.person, req.settings), named > 0 ? named : 0));
       if (claimed.said) {
-        tell(session, at, claimed.said);
+        tell(session, at, claimed.said, "error");
         return redirect(again);
       }
       if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
-      const { said } = await startChange(ctx, system, claimed.job);
-      if (card === null) tell(session, at, said);
-      return redirect(card === null ? again : `/systems/${system.id}/#finding-${named}`); // from a card: back to that card, which tells how the change goes
+      const done = await startChange(ctx, system, claimed.job);
+      tell(session, card === null ? at : `finding-${named}`, done.said, kindOf(done));
+      return redirect(card === null ? again : `/systems/${system.id}/#finding-${named}`); // from a card: back to that card; the toast says what happened there
     };
     return redirect(again);
   }),
@@ -1750,16 +1757,15 @@ export const operatorApp = {
     if (req.method === "GET") req.app = await credentials(req);
   },
   run: methods(GET, (req) => {
-    const said = req.session.pop(OPERATOR_SAID, "");
     const row = currentApp(req.storage);
     const links = { appsSettings: REPOSITORY_APP.appsSettings };
     if (row !== null) {
       const app = { name: row.name, owner: row.owner, made: new Date(row.made), page: REPOSITORY_APP.appPage(row.slug), install: REPOSITORY_APP.install(row.slug), keyless: !row.key_box };
-      return req.page(pages.operatorApp, { place: "", said, app, unreadable: req.app?.unreadable === true, links });
+      return req.page(pages.operatorApp, { place: "", ...saidOf(req, OPERATOR_SAID), app, unreadable: req.app?.unreadable === true, links });
     }
     const state = newCode(req.random);
     req.session.set(OPERATOR_STATE, state);
-    const answer = req.page(pages.operatorApp, { place: "", said, links, form: { action: `${REPOSITORY_APP.register}?${urlencode([["state", state]])}`, manifest: JSON.stringify(manifest(req.settings.origin, appName(req.settings.origin))) } });
+    const answer = req.page(pages.operatorApp, { place: "", ...saidOf(req, OPERATOR_SAID), links, form: { action: `${REPOSITORY_APP.register}?${urlencode([["state", state]])}`, manifest: JSON.stringify(manifest(req.settings.origin, appName(req.settings.origin))) } });
     answer.formsTo = HOST_WEB; // the one form of Seam that goes to the host's own page
     return answer;
   }),
@@ -1792,13 +1798,13 @@ export const operatorBack = {
     const made = req.made;
     if (made.refused) return text(403, "This did not start here, or it was used already. Go back to the operator's page and start again.");
     if (made.failed) {
-      req.session.set(OPERATOR_SAID, `Seam kept nothing: ${made.failed}. ${HOST} may have made the application all the same: if it is on your page of applications there, delete it, and start again.`);
+      say(req.session, OPERATOR_SAID, `Seam kept nothing: ${made.failed}. ${HOST} may have made the application all the same: if it is on your page of applications there, delete it, and start again.`, "error");
     } else if (currentApp(req.storage) !== null) {
-      req.session.set(OPERATOR_SAID, `An application is kept already, so Seam kept nothing of this one. Delete it on your page of applications on ${HOST}.`);
+      say(req.session, OPERATOR_SAID, `An application is kept already, so Seam kept nothing of this one. Delete it on your page of applications on ${HOST}.`, "error");
     } else {
       const app = made.app;
       req.storage.run("INSERT INTO host_app (id, app_id, slug, name, owner, client_id, secret_box, made_by, made, key_box) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)", app.appId, app.slug, app.name, app.owner, app.clientId, made.box, req.person.id, req.now, made.keyBox);
-      req.session.set(OPERATOR_SAID, `Done. People now sign in through ${app.name}, connect their repositories to Seam, and Seam scans them by itself.`);
+      say(req.session, OPERATOR_SAID, `Done. People now sign in through ${app.name}, connect their repositories to Seam, and Seam scans them by itself.`, "info");
     }
     return redirect("/operator/repository-app");
   }),
@@ -1808,9 +1814,9 @@ export const operatorForget = {
   rule: OPERATOR,
   run: methods(POST, (req) => {
     if (req.form().get("sure") !== "yes") {
-      req.session.set(OPERATOR_SAID, "To go back to the first application, tick the box first.");
+      say(req.session, OPERATOR_SAID, "To go back to the first application, tick the box first.", "error");
     } else if (req.storage.one("DELETE FROM host_app WHERE id = 1 RETURNING id") !== null) {
-      req.session.set(OPERATOR_SAID, `Seam no longer keeps the application or its key: sign-in uses the first application again, and nothing is scanned. The application is still on ${HOST} until you delete it on your page of applications there; then you can make the new one here.`);
+      say(req.session, OPERATOR_SAID, `Seam no longer keeps the application or its key: sign-in uses the first application again, and nothing is scanned. The application is still on ${HOST} until you delete it on your page of applications there; then you can make the new one here.`, "info");
     }
     return redirect("/operator/repository-app");
   }),
@@ -1820,7 +1826,6 @@ export const operatorForget = {
 // and the operator's page for the three things the texts cannot know. Each is a plain text shown
 // as text: one line, no control character, bounded; the address to write to is an e-mail address.
 
-const LEGAL_SAID = "legal_said";
 const LEGAL_LINE = /^[^\u0000-\u001f\u007f]*$/;
 const LEGAL_MAIL = /^[^\s@<>"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,180}[A-Za-z0-9])?\.[A-Za-z]{2,24}$/;
 export const legalOf = (storage) => storage.one("SELECT name, contact, law FROM legal WHERE id = 1");
@@ -1841,13 +1846,13 @@ export const privacy = { rule: PUBLIC, run: methods(GET, (req) => req.page(legal
 export const operatorLegal = {
   rule: OPERATOR,
   run: methods(BOTH, (req) => {
-    if (req.method === "GET") return req.page(legalPages.operatorLegal, { place: "", legal: legalOf(req.storage), said: req.session.pop(LEGAL_SAID, "") });
+    if (req.method === "GET") return req.page(legalPages.operatorLegal, { place: "", legal: legalOf(req.storage), ...saidOf(req, LEGAL_SAID) });
     const read = readLegal(req.form());
     if (read.problem) {
-      req.session.set(LEGAL_SAID, read.problem);
+      say(req.session, LEGAL_SAID, read.problem, "error");
     } else {
       req.storage.run("INSERT INTO legal (id, name, contact, law, set_at) VALUES (1, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, contact = excluded.contact, law = excluded.law, set_at = excluded.set_at", read.name, read.contact, read.law, req.now);
-      req.session.set(LEGAL_SAID, read.name && read.contact && read.law ? "Saved. The terms and the privacy policy say it now." : "Saved. The two pages still say what is not filled in.");
+      say(req.session, LEGAL_SAID, read.name && read.contact && read.law ? "Saved. The terms and the privacy policy say it now." : "Saved. The two pages still say what is not filled in.", "info");
     }
     return redirect("/operator/legal");
   }),

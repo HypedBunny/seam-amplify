@@ -180,3 +180,9 @@ export function madeUpAgents(key = AI_KEY) {
   };
   return agents;
 }
+
+// SEAM-TOAST: the toast of a page (pages.js `toast`): its opening tag and its words, or "" when the page has none.
+export const toastOf = (page) => {
+  const at = page.indexOf('<div id="sx-toast"');
+  return at < 0 ? "" : page.slice(at, page.indexOf("</p>", at));
+};

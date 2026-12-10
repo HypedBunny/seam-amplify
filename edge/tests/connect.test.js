@@ -14,7 +14,7 @@ import { ORIGIN, plane, signedIn } from "./plane.mjs";
 // A refusal of the way back (SEAM-SPEC-1, S1): a redirect to Your systems, which then says why. The words said, or null.
 async function refusal(who, answer) {
   if (answer.status !== 302 || answer.headers.get("location") !== "/systems/") return null;
-  const said = /<p class="sx-note[^"]*" role="status">([^<]*)<\/p>/.exec((await who.get("/systems/")).text);
+  const said = /<div id="sx-toast" class="sx-toast is-error" role="alert"><p>([^<]*)/.exec((await who.get("/systems/")).text);
   return said && /not asked for here|does not list this installation/.test(said[1]) ? said[1] : null;
 }
 

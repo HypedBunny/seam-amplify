@@ -104,7 +104,7 @@ const account = (f) =>
   html`<details class="sh-pop sh-acct"><summary class="sh-sum sh-sum-icon" aria-label="Account of ${f.person.login}">${ICONS.user}</summary><div class="sh-menu"><p class="sh-menu-name">Signed in as <b>${f.person.login}</b></p><div class="sh-menu-foot sh-menu-first"><a href="/how-seam-works">How Seam works</a>${f.shell.operator ? html`<a href="/operator/repository-app">Seam's application</a><a href="/operator/people">People who signed in</a>` : ""}<a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a></div><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Sign out</button></form></div></details>`;
 
 // The whole page. `top` is a strip above the body (the earlier way's set-up steps); `plain` leaves out the left column.
-export function shellPage(f, c, { title, top, plain, body, notes, tail, card }) {
+export function shellPage(f, c, { title, top, plain, body, notes, toasts, tail, card }) {
   const person = f.person;
   const shell = f.shell;
   const showSide = person !== null && !plain && f.role !== "invited";
@@ -123,7 +123,7 @@ export function shellPage(f, c, { title, top, plain, body, notes, tail, card }) 
 <script src="/static/seam.js" defer></script>
 </head>
 <body class="sh-body"${c.refresh && html` data-refresh="20"`}${c.wait && html` data-refresh="5" data-refresh-most="120"`}${c.reload && html` data-refresh="60"`}${c.go && html` data-go="${c.go}"`}>
-<div class="seam-ui"><a class="sh-skip" href="#content">Skip to the main content</a>
+<div class="seam-ui"><a class="sh-skip" href="#content">Skip to the main content</a>${toasts}
 <div class="sh${showSide ? "" : " is-plain"}" id="sh">
 <header class="sh-top"><div class="sh-brandcell">${showSide ? html`<a class="sh-burger" id="sh-burger" href="#sh-side" aria-controls="sh-side"><span class="sx-vh">Menu</span>${ICONS.menu}</a>` : ""}<a class="sx-brand" href="${person ? "/systems/" : "/"}"><img class="sx-logo" src="/static/seam-mark.png" width="34" height="34" alt=""><span class="sx-word">seam</span></a></div>
 <div class="sh-topend">${person ? html`${selector(f)}${account(f)}` : html`${shell.demoOn && html`<a class="sh-toplink" href="/demo">Demo</a>`}<a class="sh-toplink" href="/terms">Terms</a><a class="sh-toplink" href="/privacy">Privacy</a>`}</div></header>

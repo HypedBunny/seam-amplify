@@ -9,6 +9,7 @@ import { MERGE_WORDS, REPOSITORY_APP } from "../src/facts.js";
 import { claimMerge, approveAndMerge, MERGE_GUARDS } from "../src/merge.js";
 import { readSettings } from "../src/settings.js";
 import { blobSha } from "./madeuphost.mjs";
+import { toastOf } from "./madeupagents.mjs";
 import { world } from "./fixworld.mjs";
 
 const PIN_TITLE = "Update 2 parts to close 2 problems (requirements.txt)";
@@ -60,6 +61,7 @@ test("the owner presses Approve and merge: the pull request is read (and no chec
   assert.ok(history.includes(`Approved and merged pull request #${x.pull.number} on`));
   const page = await x.said();
   assert.ok(page.includes(`Merged pull request #${x.pull.number} on`)); // the answer at the top
+  assert.match(toastOf(page), /role="status"[^>]*>.*Merged pull request #/s); // a merge is a calm toast
   assert.ok(page.includes("Merged by ada on")); // on the card
   assert.ok(!page.includes(">Approve and merge</a>"));
   // pressed again: Seam says so and merges nothing more
@@ -139,7 +141,9 @@ test("break: a commit added to Seam's branch after the pull request was opened: 
   assert.notEqual(x.repo.branches[x.pull.head].sha, recorded); // a real push, on the made-up host
   await x.press();
   assert.equal(x.host.merges.length, 0);
-  assert.ok((await x.said()).includes("Someone added a commit to Seam's branch after Seam opened this pull request, so Seam merged nothing.".replace("'", "&#x27;")));
+  const refused = await x.said();
+  assert.ok(refused.includes("Someone added a commit to Seam's branch after Seam opened this pull request, so Seam merged nothing.".replace("'", "&#x27;")));
+  assert.match(toastOf(refused), /role="alert"/); // a merge that did not happen is a red toast
   // with Seam's own guard taken out the host's check of the carried commit still refuses (409): two guards, not one
   const claimed = claimMerge(x.w.p.storage, x.system.id, x.job.id, x.w.p.state.now);
   const done = await approveAndMerge(contextOf(x.w), { ...x.system, installationId: x.system.installation_id }, claimed.job, claimed.d, { guards: MERGE_GUARDS.filter((guard) => guard.name !== "recordedHead") });

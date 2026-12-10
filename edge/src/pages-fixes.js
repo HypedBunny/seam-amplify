@@ -70,9 +70,6 @@ const fileOf = (card) => {
   return card.kind === "fix" ? card.rec.file : "";
 };
 
-// The note of a press, inside the card that was pressed (its anchor is the entry of a finding).
-const noteAt = (c, ...ids) => (c.said && ids.includes(c.saidAt) ? html`<p class="sx-note ls-note" role="status">${c.said}</p>` : "");
-
 // Its issue: the link once filed (an address Seam makes itself); a quiet button before, for an owner.
 function issueCell(f, one) {
   if (one.acts === false) return "";
@@ -190,7 +187,6 @@ function card(f, c, one, at) {
   const entry = one.entries[0];
   const group = entry.single ? entry.package : entry;
   const worst = one.entries.reduce((a, b) => (rankOf(b) > rankOf(a) ? b : a));
-  const ids = one.entries.flatMap((e) => (e.single ? [e.single] : e.items).map((x) => `entry-${x.id}`));
   let title;
   let line;
   let chips;
@@ -217,15 +213,14 @@ function card(f, c, one, at) {
   }
   // the latest try of this fix that did not work: in words, beside a status that is not colour alone
   const tried = one.kind === "fix" ? one.rec.packages.map((p) => c.jobs?.get(c.packageKey(p))).find((job) => job?.state === "failed" && job.said) : undefined;
-  return html`<section class="ls-card"${one.kind === "person" ? html` id="finding-${findingOf(one).id}"` : ""} aria-labelledby="card-${at}"><h2 id="card-${at}">${title}</h2><p class="ls-line">${line}</p>${one.kind === "job" && one.job.state === "done" && one.job.pr_number > 0 && html`<p class="ls-line">${mergeState(one.job) === "merged" ? "Merged" : "Ready"}: ${prLink(one.job, f.host)}.</p>`}${tried && html`<p class="ls-line"><span class="sx-status sx-bad">${icon("bad")}Not done</span> ${tried.said}</p>`}${group?.repoName && html`<p class="ls-line">In the repository ${group.repoName}.${group.acts === false ? " Seam opens issues and fixes in the first repository of a system only." : ""}</p>`}<p class="ls-chips">${chips}</p>${noteAt(c, ...ids)}<div class="ls-acts">${actions(f, c, one, lead)}</div>${details(f, c, one)}</section>
+  return html`<section class="ls-card"${one.kind === "person" ? html` id="finding-${findingOf(one).id}"` : ""} aria-labelledby="card-${at}"><h2 id="card-${at}">${title}</h2><p class="ls-line">${line}</p>${one.kind === "job" && one.job.state === "done" && one.job.pr_number > 0 && html`<p class="ls-line">${mergeState(one.job) === "merged" ? "Merged" : "Ready"}: ${prLink(one.job, f.host)}.</p>`}${tried && html`<p class="ls-line"><span class="sx-status sx-bad">${icon("bad")}Not done</span> ${tried.said}</p>`}${group?.repoName && html`<p class="ls-line">In the repository ${group.repoName}.${group.acts === false ? " Seam opens issues and fixes in the first repository of a system only." : ""}</p>`}<p class="ls-chips">${chips}</p><div class="ls-acts">${actions(f, c, one, lead)}</div>${details(f, c, one)}</section>
 `;
 }
 
-// The cards, and the ids that a note of a press may be placed at.
+// The cards.
 export function fixCards(f, c) {
   const { cards, watch } = cardsOf(c);
-  const placed = [...cards.flatMap((one) => one.entries.flatMap((e) => (e.single ? [e.single] : e.items).map((x) => `entry-${x.id}`))), "recommended", "problems"];
-  return { cards, watch, placed, html: html`<div id="problems">${noteAt(c, "recommended", "problems")}${cards.map((one, at) => card(f, c, one, at))}</div>` };
+  return { cards, watch, html: html`<div id="problems">${cards.map((one, at) => card(f, c, one, at))}</div>` };
 }
 
 // The screen of one pull request of Seam: what changes, in three lines, and the one decision. A fix, a group or a change.
@@ -248,7 +243,6 @@ export function approve(f, c) {
     body: html`<main class="sx-body ls">
   <a class="ls-back" href="/systems/${f.system.id}/">Back to ${f.system.name}</a>
   <h1>${title}</h1>
-  ${c.said && html`<p class="sx-note ls-note" role="status">${c.said}</p>`}
   <p class="ls-chips">${state === "merged" ? html`<span class="sx-status sx-good">${icon("good")}Merged</span>` : ""}<span class="sx-status sx-idle">${icon("open")}Pull request ${job.pr_number}</span></p>
   <ul class="ls-list">${parts.map((one) => html`<li>${icon("tick")}<span>${one.name} moves from ${ver(one.from)} to ${ver(one.to)}.</span></li>`)}${files.length ? html`<li>${icon("tick")}<span>${files.length} file${plural(files.length)} change${files.length === 1 ? "s" : ""}. Your pages, prices and text do not.</span></li>` : ""}${job.kind === "change" ? html`<li>${icon("tick")}<span>An AI agent made this change. Read the pull request on ${f.host} to see what it changes.</span></li>` : ""}</ul>
   <section class="ls-decide" aria-label="Decision"><div class="ls-acts">${state === "ready" && mayAct(f) ? press : state === "merged" ? html`<a class="sx-btn" href="/systems/${f.system.id}/">Back to ${f.system.name}</a>` : html`<span class="sx-small sx-muted">${state === "unknown" ? `Seam did not record the commit of this pull request, so it cannot merge it. A person can merge it on ${f.host}.` : "An owner or an admin approves it."}</span>`}</div><p class="sx-small sx-muted">${MERGE_WORDS}</p></section>
