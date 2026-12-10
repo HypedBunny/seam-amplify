@@ -6,12 +6,13 @@
 // node: module, so the old Worker front can still load the routes. The work itself (download, zip, deploy, meter, pause)
 // is hosting-run.js, which only the Amplify server loads (as learn.js).
 //
-// The operator rule is checked on the server by roles.js for every method of this address; a person who is not the
-// operator gets 403, and the account menu shows the link to the operator only.
+// The page is each system's "Look after it" (AJ, 10 Dec 2026): the owner and admins host the system's own repositories.
+// While it is a beta, the server answers "not found" to anyone but the operator.
 
 import { html } from "./html.js";
 import { base, csrf } from "./pages.js";
-import { OPERATOR } from "./roles.js";
+import { systemRepositories } from "./model.js";
+import { ADMINS, NotFoundError } from "./roles.js";
 import { notAllowed, redirect, text } from "./web.js";
 
 export const APP_PREFIX = "seam-hosted-"; // the control role may act on apps of this name only (hosting/amplify/hosting-roles.sh)
@@ -142,79 +143,90 @@ export function overLimit(appCost, allCost, account) {
 
 export const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
 
-// --- The page and its actions: GET shows every system; POST host, again, pause, resume.
+// --- "Look after it", the stage of each system: one row for each of its repositories. The owner and the admins of the
+// system act on it (ADMINS, checked by roles.js on the server). While it is a beta, the page exists only for the
+// operator of this Seam: anyone else gets "not found", and the bar shows the tab to the operator only (shell.js).
 
-const STEP_WORDS = { waiting: ["Starting", "sx-wait"], deploying: ["Putting it live", "sx-wait"], live: ["Live", "sx-good"], failed: ["Did not go live", "sx-bad"], "not-ready": ["Not ready for hosting yet", "sx-idle"], pausing: ["Pausing", "sx-wait"], paused: ["Paused", "sx-warn"] };
+const STEP_WORDS = { waiting: ["Starting", "sx-wait"], deploying: ["Going live", "sx-wait"], live: ["Live", "sx-good"], failed: ["Did not go live", "sx-bad"], "not-ready": ["Not ready for hosting yet", "sx-idle"], pausing: ["Pausing", "sx-wait"], paused: ["Paused", "sx-warn"] };
 const dollars = (micro) => `$${(micro / 1_000_000).toFixed(2)}`;
 const mb = (bytes) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+const repoName = (repository) => repository.split("/").at(-1);
 
-function hostingPage(f, c) {
+// The app's name for one repository of a system: the first keeps seam-hosted-<system>, as the beta's first app has.
+export const appFor = (systemId, repo) => (repo.suffix ? `${appName(systemId)}-r${repo.id}` : appName(systemId));
+
+export const hostingOn = (req) => req.settings.hostingAccount !== "" && req.settings.operator !== null && req.person?.hostId === req.settings.operator;
+
+function lookAfterPage(f, c) {
+  const system = f.system;
   const row = (one) => {
     const app = one.app;
-    const [words, cls] = app ? STEP_WORDS[app.step] : ["Not hosted", "sx-idle"];
-    const action = (todo, label, danger = false) => html`<form method="post" action="/operator/hosting">${csrf(f)}<input type="hidden" name="system" value="${one.id}"><button class="sx-btn sx-btn-small${danger ? " sx-btn-danger" : ""}" type="submit" name="do" value="${todo}">${label}</button></form>`;
+    const [words, cls] = app ? STEP_WORDS[app.step] : ["Not hosted yet", "sx-idle"];
+    const action = (todo, label, danger = false) => html`<form method="post" action="/systems/${system.id}/look-after">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><button class="sx-btn sx-btn-small${danger ? " sx-btn-danger" : ""}" type="submit" name="do" value="${todo}">${label}</button></form>`;
     const acts = !app
-      ? action("host", "Host it")
+      ? action("host", "Put it live")
       : html`${app.step === "paused" ? action("resume", "Resume") : ["live", "deploying"].includes(app.step) ? action("pause", "Pause", true) : ""}${["live", "failed", "not-ready"].includes(app.step) ? action("again", "Deploy again") : ""}`;
     const use = one.use;
-    return html`<li class="sx-host"><p><b>${one.name}</b> <span class="sx-muted">${one.repository} · owner ${one.owner}</span></p>
-<p><span class="sx-status ${cls}">${words}</span>${app?.address ? html` <a href="${app.address}" rel="noopener">${app.address.replace("https://", "")}</a>` : ""}${app?.kind ? html` <span class="sx-muted">· ${app.kind}${app.has_database ? " with a database" : ""}</span>` : ""}</p>
+    return html`<li class="sx-host"><p><b>${repoName(one.repository)}</b> <span class="sx-status ${cls}">${words}</span>${app?.address ? html` <a href="${app.address}" rel="noopener">${app.address.replace("https://", "")}</a>` : ""}</p>
 ${app?.said ? html`<p class="sx-small">${app.said}</p>` : ""}
-${use ? html`<p class="sx-small sx-muted">This month: ${use.requests} requests, ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.bcu_milli / 1000).toFixed(2)} database hours · estimated ${dollars(use.cost)}</p>` : ""}
-<div class="fx-acts">${acts}</div></li>`;
+${use ? html`<p class="sx-small sx-muted">This month: ${use.requests} visits · about ${dollars(use.cost)}, not charged in the beta</p>` : ""}
+<div class="fx-acts">${acts}</div>
+${app ? html`<details class="sx-small sx-muted"><summary>For your developer</summary><p>${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""} · AWS Amplify app ${app.app} in Seam's account${use ? html` · ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours` : ""}</p></details>` : ""}</li>`;
   };
   return base(f, c, {
-    title: "Hosting · Seam",
+    title: `Look after it · ${system.name} · Seam`,
     body: html`<main class="sx-body">
-  <div class="sx-head"><h1>Hosting <span class="sx-tag">Beta</span></h1><p class="sx-lead">Seam puts a system live on AWS Amplify in Seam's own account, and records what it uses against its owner. Only you see this.</p></div>
+  <div class="sx-head"><h1>Look after it <span class="sx-tag">Beta</span></h1><p class="sx-lead">Seam puts each part of your system live and looks after where it runs. You need no hosting account of your own.</p></div>
   ${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}
-  <p class="sx-small sx-muted">This month: estimated ${dollars(c.total)} of $${CAPS.all} for all hosted apps · $${CAPS.app} for each app · nothing is charged. ${c.guard ? html`<b>${c.guard}</b>` : ""}</p>
-  ${c.systems.length ? html`<ul class="sx-stack-s">${c.systems.map(row)}</ul>` : html`<p class="sx-muted">No systems yet.</p>`}
+  <ul class="sx-stack-s">${c.repos.map(row)}</ul>
+  <p class="sx-small sx-muted">This month: about ${dollars(c.total)} for this system, not charged in the beta. Seam pauses a part at $${CAPS.app} a month, and all hosted parts at $${CAPS.all}.</p>
 </main>`,
   });
 }
 
 const SAID = "hosting_said";
 
-export const hosting = {
-  rule: OPERATOR,
+export const lookAfter = {
+  rule: ADMINS,
   run: (req) => {
+    if (!hostingOn(req)) throw new NotFoundError(); // the beta: the operator only
+    const system = req.system;
+    const repos = systemRepositories(req.storage, system);
+    const appOf = (repo) => req.storage.one("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ?", system.id, repo.repository);
     if (req.method === "GET" || req.method === "HEAD") {
       const month = monthOf(req.now);
-      const systems = req.storage
-        .all("SELECT system.id, system.name, system.repository, person.login AS owner FROM system JOIN membership ON membership.system_id = system.id AND membership.role = 'owner' JOIN person ON person.id = membership.person_id WHERE system.removed IS NULL ORDER BY system.id")
-        .map((one) => {
-          const app = req.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", one.id);
-          return { ...one, app, use: app && req.storage.one("SELECT * FROM hosting_usage WHERE hosted_app_id = ? AND month = ?", app.id, month) };
-        });
-      const total = req.storage.one("SELECT COALESCE(SUM(cost), 0) AS cost FROM hosting_usage WHERE month = ?", month).cost;
-      const guard = req.storage.one("SELECT said FROM hosted_app WHERE paused IS NOT NULL AND said LIKE 'The AWS account%' LIMIT 1")?.said ?? "";
-      return req.page(hostingPage, { place: "", systems, total: Number(total), guard, said: req.session.pop(SAID, "") });
+      const rows = repos.map((repo) => {
+        const app = appOf(repo);
+        return { ...repo, app, use: app && req.storage.one("SELECT * FROM hosting_usage WHERE hosted_app_id = ? AND month = ?", app.id, month) };
+      });
+      const total = req.storage.one("SELECT COALESCE(SUM(hosting_usage.cost), 0) AS cost FROM hosting_usage JOIN hosted_app ON hosted_app.id = hosting_usage.hosted_app_id WHERE hosted_app.system_id = ? AND hosting_usage.month = ?", system.id, month).cost;
+      return req.page(lookAfterPage, { place: "look-after", repos: rows, total: Number(total), said: req.session.pop(SAID, "") });
     }
     if (req.method !== "POST") return notAllowed(["GET", "POST"]);
     const form = req.form();
     const todo = form.get("do", "");
-    const id = Number(form.get("system", ""));
-    const system = Number.isSafeInteger(id) ? req.storage.one("SELECT system.id, system.repository, system.branch, membership.person_id FROM system JOIN membership ON membership.system_id = system.id AND membership.role = 'owner' WHERE system.id = ? AND system.removed IS NULL", id) : null;
-    if (system === null) return text(404, "This system is not in this Seam.");
-    const app = req.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
-    const say = (words) => (req.session.set(SAID, words), redirect("/operator/hosting"));
+    const repo = repos.find((one) => String(one.id) === form.get("repository", ""));
+    if (!repo) return text(404, "This repository is not in this system.");
+    const app = appOf(repo);
+    const back = `/systems/${system.id}/look-after`;
+    const say = (words) => (req.session.set(SAID, words), redirect(back));
     if (todo === "host" && app === null) {
-      req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", id, system.person_id, appName(id), system.repository, system.branch, req.now, req.now);
+      const owner = req.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner' ORDER BY id LIMIT 1", system.id).person_id; // the use is the owner's, whoever pressed
+      req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, owner, appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
       return say("Seam starts within 5 minutes. It checks the code, then puts it live.");
     }
     if (todo === "again" && app && ["live", "failed", "not-ready"].includes(app.step)) {
-      req.storage.run("UPDATE hosted_app SET step = 'waiting', said = '', changed = ? WHERE id = ?", req.now, app.id);
-      return say("Seam deploys the newest code within 5 minutes.");
+      req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
+      return say("Seam puts the newest code live within 5 minutes.");
     }
     if (todo === "pause" && app && ["live", "deploying"].includes(app.step)) {
-      req.storage.run("UPDATE hosted_app SET step = 'pausing', paused = ?, said = 'Paused by the operator.', changed = ? WHERE id = ?", req.now, req.now, app.id);
+      req.storage.run("UPDATE hosted_app SET step = 'pausing', paused = ?, said = ?, changed = ? WHERE id = ?", req.now, `Paused by ${req.person.login}.`, req.now, app.id);
       return say("Seam puts a paused page in its place within 5 minutes.");
     }
     if (todo === "resume" && app && app.step === "paused") {
       req.storage.run("UPDATE hosted_app SET step = 'waiting', paused = NULL, said = '', changed = ? WHERE id = ?", req.now, app.id);
-      return say("Seam puts the code live again within 5 minutes.");
+      return say("Seam puts it live again within 5 minutes.");
     }
-    return text(400, "This action does not apply to this system now.");
+    return text(400, "This action does not apply to this repository now.");
   },
 };

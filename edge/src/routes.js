@@ -6,7 +6,7 @@ import { PATHS } from "./api.js";
 import { FIX_PATHS } from "./jobs.js";
 import * as repos from "./repos.js";
 import * as models from "./views-model.js";
-import { hosting } from "./hosting.js";
+import { lookAfter } from "./hosting.js";
 import * as fixes from "./views-fixes.js";
 
 const route = (name, pattern, view) => ({ name, pattern, view, regex: compile(pattern) });
@@ -55,6 +55,7 @@ export const ROUTES = [
   route("repository-add", "systems/<int:system>/settings/repositories/add", repos.repositoryAdd), // SEAM-LEARN-1
   route("repository-remove", "systems/<int:system>/settings/repositories/<int:repository>/remove", repos.repositoryRemove),
   route("repository-branch", "systems/<int:system>/settings/repositories/<int:repository>/branch", repos.repositoryBranch),
+  route("look-after", "systems/<int:system>/look-after", lookAfter), // SEAM-HOST-1: "Look after it", hosting (beta: the operator only)
   route("model", "systems/<int:system>/model", models.modelPage), // SEAM-LEARN-1, slice 3: "Is this your system?"
   route("model-confirm", "systems/<int:system>/model/confirm", models.modelConfirm),
   route("model-correct", "systems/<int:system>/model/correct", models.modelCorrect),
@@ -77,7 +78,6 @@ export const ROUTES = [
   route("operator-forget", "operator/repository-app/forget", views.operatorForget),
   route("operator-legal", "operator/legal", views.operatorLegal),
   route("people", "operator/people", views.people),
-  route("hosting", "operator/hosting", hosting), // SEAM-HOST-1: the hosting beta, the operator only
   route("tour", "tour", views.tour),
   route("how-seam-works", "how-seam-works", views.howSeamWorks),
   route("demo", "demo", views.demo), // SEAM-AMPLIFY-1: the public demo
@@ -97,7 +97,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "hosting", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "look-after", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {

@@ -19,10 +19,14 @@ the operator sees it.
 
 ## What changes
 
-- **A new operator page, "Hosting (Beta)"** at `/operator/hosting`, with the label Beta. The server checks the
-  operator rule (roles.js) on every method. The account menu shows the link to the operator only.
-- **Host it:** Seam downloads the system's branch at its head (Learn's download), checks what it is, makes an Amplify
-  Gen 3 app `seam-hosted-<system id>` (once), zips the files as they are, uploads them, and deploys production.
+- **"Look after it", a stage of each system** (AJ, 10 Dec 2026, after the first version: "everyone should have
+  hosting in Look after it ... in the system with different repos"). A tab "Look after it" (label Beta) in the
+  system's bar, at `/systems/<id>/look-after`, with one row for each repository of the system. The owner and the
+  admins of the system act on it (rule ADMINS on the server). While it is a beta, the server answers "not found" to
+  everyone but the operator, and shows the tab to the operator only. Nobody can host another person's system. The
+  first version's operator page over every system (`/operator/hosting`) is gone.
+- **Put it live:** Seam downloads the repository's branch at its head (Learn's download), checks what it is, makes an Amplify
+  Gen 3 app for that repository (`seam-hosted-<system id>`, and `-r<repository id>` for the other repositories), zips the files as they are, uploads them, and deploys production.
   Amplify installs and builds the code in its own build service. Seam runs none of it.
 - **Repository access:** an upload deploy. Amplify's own GitHub connection needs a console page in Seam's AWS account,
   which an owner cannot use, so Seam uses its existing GitHub App to read the code.
@@ -36,7 +40,8 @@ the operator sees it.
   `seam-control-<env>` (Seam's own role, now in FULL mode, with what the SCOPED policy gave it before, plus the hosting
   calls on `seam-hosted-*` apps only).
 - **Setting:** `SEAM_HOSTING_ROLE` (the ARN of `seam-hosted-apps`) switches the beta on. Without it nothing runs.
-- **Database:** migration 12 adds `hosted_app` and `hosting_usage`.
+- **Database:** migration 12 adds `hosted_app` and `hosting_usage`; migration 13 makes one hosted app for each
+  repository of a system.
 - **New run-time dependencies:** `@aws-sdk/client-amplifygen3` and `@aws-sdk/client-cloudwatch` 3.1188.0, pinned.
 
 ## Not in this change

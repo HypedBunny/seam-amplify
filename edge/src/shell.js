@@ -41,7 +41,9 @@ function places(f, c) {
   const inApp = shell.repositories.length > 0;
   const mine = inApp && shell.learn ? tab(`/systems/${system.id}/model`, "Your system", place === "model") : inApp ? html`<span class="sh-tab is-off">Your system<span class="sx-vh"> (being built)</span></span>` : "";
   const ask = inApp ? tab(`/systems/${system.id}/change`, "Ask Seam", place === "change") : "";
-  return html`<nav class="sh-nav" aria-label="Seam">${tab(`/systems/${system.id}/`, "Home", place === "home", need)}${ask}${mine}${tab(`/systems/${system.id}/settings`, "Settings", place === "settings")}</nav>`;
+  // SEAM-HOST-1: "Look after it", hosting (beta): the operator only, as the owner or an admin of this system (hosting.js checks it again)
+  const care = inApp && shell.hosting ? tab(`/systems/${system.id}/look-after`, "Look after it", place === "look-after", html` <span class="sx-tag">Beta</span>`) : "";
+  return html`<nav class="sh-nav" aria-label="Seam">${tab(`/systems/${system.id}/`, "Home", place === "home", need)}${ask}${mine}${care}${tab(`/systems/${system.id}/settings`, "Settings", place === "settings")}</nav>`;
 }
 
 // The system selector, top right: a menu that opens in place, without script.
@@ -53,7 +55,7 @@ function selector(f) {
 }
 
 const account = (f) =>
-  html`<details class="sh-pop sh-acct"><summary class="sh-sum sh-sum-icon" aria-label="Account of ${f.person.login}">${ICONS.user}</summary><div class="sh-menu"><p class="sh-menu-name">Signed in as <b>${f.person.login}</b></p><div class="sh-menu-foot sh-menu-first"><a href="/how-seam-works">How Seam works</a>${f.shell.operator ? html`<a href="/operator/repository-app">Seam's application</a><a href="/operator/people">People who signed in</a><a href="/operator/hosting">Hosting (Beta)</a>` : ""}<a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a></div><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Sign out</button></form></div></details>`;
+  html`<details class="sh-pop sh-acct"><summary class="sh-sum sh-sum-icon" aria-label="Account of ${f.person.login}">${ICONS.user}</summary><div class="sh-menu"><p class="sh-menu-name">Signed in as <b>${f.person.login}</b></p><div class="sh-menu-foot sh-menu-first"><a href="/how-seam-works">How Seam works</a>${f.shell.operator ? html`<a href="/operator/repository-app">Seam's application</a><a href="/operator/people">People who signed in</a>` : ""}<a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a></div><form method="post" action="/sign-out" class="sx-out">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Sign out</button></form></div></details>`;
 
 // The whole page. `top` is a strip above the body (the earlier way's set-up steps); `plain` leaves out the places of the bar.
 export function shellPage(f, c, { title, top, plain, body, notes, toasts, tail, card }) {
