@@ -10,7 +10,7 @@ import { actionsPage, AI_PATHS, editPage, filePage, HOST, HOST_WEB, ISSUER, mani
 import { convert, credentials, current as currentApp, exchange, HostError, installationsOf, isJobsRepository, listing, repositoriesOf, signInValues } from "./hostapp.js";
 import { compareVersions, VIA_APP, scheduleScan, supportOfPackage } from "./scan.js";
 import { claimFindings, FILE_ALL_MOST, fileIssues } from "./issues.js";
-import { aiSpent, CHANGE_OFF, changesUsed, claimChange, PERSON_CHANGES, personUsed, claimPin, keysOf, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, startChange, startLock } from "./jobs.js";
+import { aiSpent, CHANGE_OFF, changesUsed, claimChange, PERSON_CHANGES, personUsed, claimPin, keysOf, lockable, OFF, packageKey, pinnable, pinOf, REQUEST_MOST, runPin, STARTED_WORDS, startChange, startLock } from "./jobs.js";
 import { CHECK_FAILED, CHECK_OFF, checkRequest, refusal, screenRequest, stoppedWords } from "./guard.js";
 import { seal } from "./secretbox.js";
 import { keptKey, sealKey } from "./appauth.js";
@@ -20,7 +20,7 @@ import { contactOf } from "./understand.js";
 import { dropGraphs, outsideOf, updating } from "./update.js";
 import { modelPage, SAID_KIND } from "./views-model.js";
 import { explainContext } from "./model-use.js";
-import { cardsOf, changeState, homeOf, mergedOf } from "./fixes.js";
+import { ACTIVE, cardsOf, changeState, homeOf, mergedOf } from "./fixes.js";
 import { cardOf, draftFor, findingOf, groupOf, vet } from "./recommend.js";
 import { changeLimit, digest, firstRepositoryId, getSystem, INVITED, item as itemRow, MOST_REPOSITORIES, newCode, note, OWNER, systemRepositories, person as personRow, PLAN_REVIEWER, relayReviewers, REVIEWER, ROLE_NAMES, SETUP_TASK, SIGN_IN_KEEP_DAYS, tidySignIns } from "./model.js";
 import { PATH as SETTINGS_PATH, render as renderSettings, SettingsError } from "./seamfile.js";
@@ -1146,9 +1146,8 @@ function appHomePage(req, system) {
   // The step of consent of a recommended change opens in place on its card (?finding=<id>): the owner's, for a card of a problem that Seam can change. The id is read again here, never trusted.
   const id = Number(req.query().get("finding", ""));
   const card = id > 0 && req.role === OWNER && !isDemo(req.person) ? cardOf(cardsOf(c).cards, id) : null;
-  const kept = req.session.pop(KEPT_TEXT, "");
   const step = card === null ? null : { id, text: explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card) };
-  return req.page(appPages.appHome, { place: "home", ...c, step, keptText: kept, refresh: looking && live, reload: !looking && working && live, ...saidOf(req), fileAllMost: FILE_ALL_MOST });
+  return req.page(appPages.appHome, { place: "home", ...c, step, refresh: looking && live, reload: !looking && working && live, ...saidOf(req), fileAllMost: FILE_ALL_MOST });
 }
 
 // views._next_step: the page leads with the next step when the quick check is done and no AI account is connected.
@@ -1371,15 +1370,19 @@ export const askChange = {
   run: methods(BOTH, (req) => {
     const system = req.system;
     const at = "ask";
-    const back = `/systems/${system.id}/#ask`;
-    if (system.via !== VIA_APP) return redirect(`/systems/${system.id}/`);
+    const home = `/systems/${system.id}/`;
+    const back = `${home}change#ask`; // the box is on the tab of Ask Seam
+    if (system.via !== VIA_APP) return redirect(home);
     if (req.method === "GET") {
-      // The page of Ask for a change is Home now: the box is there. From a card (?finding=<id>), the step of consent opens on that card.
+      // From a card (?finding=<id>), the step of consent opens on that card, on Home.
       const id = Number(req.query().get("finding", ""));
-      return redirect(id > 0 ? `/systems/${system.id}/?finding=${id}#finding-${id}` : back);
+      if (id > 0) return redirect(`${home}?finding=${id}#finding-${id}`);
+      const c = appContext(req, system);
+      const busy = c.change.jobs.length > 0 && ACTIVE.includes(c.change.jobs[0].state);
+      return req.page(appPages.appAsk, { place: "change", ...c, keptText: req.session.pop(KEPT_TEXT, ""), reload: busy, ...saidOf(req) }); // the page looks again every minute while a request runs, as Home does
     }
     if (req.role !== OWNER) return refuse();
-    if (system.accessLost !== null) return redirect(back);
+    if (system.accessLost !== null) return redirect(back); // the page says why it is off
     if (!req.settings.aiKey) {
       tell(req.session, at, CHANGE_OFF, "error");
       return redirect(back);
@@ -1390,8 +1393,8 @@ export const askChange = {
     const named = Number(form.get("finding", "0"));
     const card = named > 0 ? personCard(req, system, named) : null;
     if (named > 0 && card === null) {
-      tell(req.session, at, NO_RECOMMENDATION, "error");
-      return redirect(back);
+      tell(req.session, at, NO_RECOMMENDATION, "error"); // a press of a card of Home: the note is there, beside the list
+      return redirect(home);
     }
     // One change at a time for a card: while one runs or waits for approval, a second press starts nothing (seen live: two pull
     // requests for one problem). A change that failed or was merged leaves the card free again.
@@ -1406,7 +1409,7 @@ export const askChange = {
     const unify = (text) => text.split(String.fromCharCode(13)).join(""); // a browser may send the box with CR LF line ends
     const ours = card === null ? null : explanationsOf(req.storage, system.id, true).get(findingOf(card).id)?.words ?? draftFor(req.storage, req.settings.learn, system, card);
     const seamsOwn = ours !== null && unify(request) === unify(pyStrip(ours));
-    req.session.set(KEPT_TEXT, request.slice(0, REQUEST_MOST)); // kept until the change starts: a refused press shows the words again (seen live: the box came back empty)
+    if (card === null) req.session.set(KEPT_TEXT, request.slice(0, REQUEST_MOST)); // kept until the change starts: a refused press shows the words again (seen live: the box came back empty)
     if (form.get("consent") !== "yes") {
       tell(req.session, at, "Seam sent nothing: tick the box first, to agree that Seam sends this repository's code and your request to the AI provider.", "error");
       return redirect(again);
@@ -1451,8 +1454,9 @@ export const askChange = {
       session.set(KEPT_TEXT, ""); // the change started: nothing to show again
       if (typeof req.wake === "function") req.wake(claimed.job.next_at); // the alarm follows the job (jobs.stepChange)
       const done = await startChange(ctx, system, claimed.job);
-      tell(session, `card-${claimed.job.id}`, done.said, kindOf(done));
-      return redirect(`/systems/${system.id}/#card-${claimed.job.id}`); // the change shows under "Seam is working on"; the toast says what happened
+      // a request typed in the box stays on this page, as its first row; a change of a card shows on Home, under "Seam is working on"
+      tell(session, `card-${claimed.job.id}`, done.started && card === null ? STARTED_WORDS : done.said, kindOf(done));
+      return redirect(card === null ? `${home}change#card-${claimed.job.id}` : `${home}#card-${claimed.job.id}`);
     };
     return redirect(again);
   }),

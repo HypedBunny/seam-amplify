@@ -831,8 +831,17 @@
   .seam-ui .sh-content .sx-verdict .sx-big { font-size: 36px; }
   .seam-ui .sh-signin { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 24px; }
 }
+/* A card that the page jumps to (#card-<id>, #finding-<id>, #fix-<id>, #ask, a group, the first line that the tour shows) stops below the sticky bar, not under it. */
+.seam-ui [id^="card-"], .seam-ui [id^="finding-"], .seam-ui [id^="fix-"], .seam-ui #ask, .seam-ui .fx-grp, .seam-ui .fx-state h1 { scroll-margin-top: calc(var(--sh-bar) + 12px); }
+/* On a phone the bar is two rows: the brand, the system and the account on the first; the four places on the second, which scrolls sideways inside the bar (never the page). */
+@media (max-width: 760px) {
+  .seam-ui:has(.sh-nav) { --sh-bar: 108px; }
+  .seam-ui .sh-nav { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; margin: -8px; padding: 8px; scrollbar-width: none; }
+  .seam-ui .sh-nav::-webkit-scrollbar { display: none; }
+  .seam-ui .sh-tab { flex: none; gap: 6px; padding: 0 10px; font-size: 15px; }
+}
 @media (max-width: 600px) {
-  .seam-ui .sh-topend { flex: 1 1 100%; margin-left: 0; justify-content: space-between; }
+  .seam-ui .sh-topend { flex: 1 1 0; margin-left: 0; justify-content: space-between; }
   .seam-ui .sh-sel { flex: 1; }
   .seam-ui .sh-sel .sh-sum { width: 100%; }
   .seam-ui .sh-sum-val { max-width: none; }
@@ -1016,16 +1025,29 @@
 .seam-ui .fx-done li::before { content: "\2713"; color: var(--sx-good); font-weight: 700; }
 .seam-ui .fx-done span { margin-left: auto; color: var(--sx-muted); font-size: 14px; white-space: nowrap; }
 .seam-ui .fx-see { margin: 0; }
-.seam-ui .fx-askbox { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--sx-rule); border-radius: 14px; background: var(--sx-panel); }
-.seam-ui .fx-askbox input { flex: 1; min-width: 0; padding: 6px 10px; border: 0; background: transparent; color: var(--sx-text); font: inherit; font-size: 16px; }
-.seam-ui .fx-askbox input::placeholder { color: var(--sx-muted); opacity: 1; }
-.seam-ui .fx-askbox input:focus-visible { outline: 0; }
-.seam-ui .fx-askbox:focus-within { outline: 3px solid var(--sx-focus); outline-offset: 2px; }
-.seam-ui .fx-ask { display: grid; gap: 10px; }
-.seam-ui .fx-consent { display: grid; gap: 8px; padding: 0 4px; font-size: 14.5px; line-height: 1.45; }
-.seam-ui .fx-consent .sx-consent { display: flex; gap: 12px; align-items: flex-start; }
-.seam-ui .fx-consent .sx-consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
-.seam-ui .fx-ask.has-js:not(.is-open) .fx-consent { display: none; }
+/* The tab of Ask Seam: a real text box, the examples, the agreement in full, and the requests. */
+.seam-ui .fx-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; color: var(--sx-text); text-decoration: none; }
+.seam-ui .fx-go b { color: var(--sx-accent); }
+.seam-ui .fx-go:hover { border-color: var(--sx-accent-line); }
+.seam-ui .fx-ask fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.seam-ui .fx-label { color: var(--sx-head); font-size: 17px; font-weight: 700; }
+.seam-ui .fx-ask textarea { display: block; width: 100%; box-sizing: border-box; min-height: 9em; padding: 12px 14px; border: 1.5px solid var(--sx-line); border-radius: 12px; background: var(--sx-panel); color: var(--sx-text); font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
+.seam-ui .fx-ask textarea:disabled { background: var(--sx-sunken); color: var(--sx-muted); resize: none; }
+.seam-ui .fx-eg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--sx-muted); font-size: 14px; }
+.seam-ui .fx-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.seam-ui .fx-chip { padding: 6px 12px; border: 1px solid var(--sx-rule); border-radius: 999px; background: var(--sx-sunken); color: var(--sx-text); font-size: 14px; }
+.seam-ui .fx-chip[role="button"] { min-height: 32px; box-sizing: border-box; cursor: pointer; }
+@media (pointer: coarse), (max-width: 600px) { .seam-ui .fx-chip[role="button"] { display: inline-flex; align-items: center; min-height: 44px; } }
+.seam-ui .fx-chip[role="button"]:hover { border-color: var(--sx-accent-line); background: var(--sx-accent-soft); }
+.seam-ui .fx-ask:has(fieldset:disabled) .fx-chip { cursor: default; opacity: 0.7; }
+.seam-ui .fx-ask .sx-consent { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
+.seam-ui .fx-ask .sx-consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
+.seam-ui .fx > .sx-note { font-size: 15px; }
+.seam-ui .fx-reqs { display: grid; }
+.seam-ui .fx-reqs > li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .fx-reqs > li:first-child { border-top: 0; padding-top: 2px; }
+.seam-ui .fx-reqs .fx-t { overflow-wrap: anywhere; }
+.seam-ui .fx-reqs .fx-s { margin: 0; }
 .seam-ui .fx-count { margin: 0; color: var(--sx-muted); font-weight: 600; }
 .seam-ui .fx-step { display: grid; gap: 12px; }
 .seam-ui .fx-step .sx-consent { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
@@ -1036,9 +1058,6 @@
   .seam-ui .fx-act { grid-column: 1; grid-row: auto; justify-self: start; }
   .seam-ui .fx-acts > form, .seam-ui .fx-acts > a.sx-btn { flex: 1 1 100%; }
   .seam-ui .fx-acts > form > .sx-btn { width: 100%; }
-  .seam-ui .fx-askbox { flex-wrap: wrap; }
-  .seam-ui .fx-askbox input { flex: 1 1 100%; min-height: 44px; }
-  .seam-ui .fx-askbox .sx-btn { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: no-preference) { .seam-ui .fx-card { transition: box-shadow 0.2s, border-color 0.2s; } }
 

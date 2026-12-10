@@ -19,6 +19,7 @@ import { WORKFLOWS } from "./madeuphost.mjs";
 const AI = MODEL.agents;
 const unescape = (page) => page.replaceAll("&#x27;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 const sees = async (r, words) => assert.ok(unescape(await r.page()).includes(words), words);
+const seesAsk = async (r, words) => assert.ok(unescape(await r.ask()).includes(words), words); // the tab of Ask Seam: the box, its reason and the person's requests
 const seesCost = async (r, words) => assert.ok(unescape(await r.settings()).includes(words), words); // Limits and cost: on Settings
 const nothingLeft = (r) => {
   assert.equal(r.w.host.pulls.length, 0);
@@ -27,22 +28,23 @@ const nothingLeft = (r) => {
 
 test("without the AI key the box says so, has no button, and a press sends nothing anywhere", async () => {
   const r = await changeReady({ key: "" });
-  const page = unescape(await r.page());
+  const page = unescape(await r.ask());
   assert.ok(page.includes(CHANGE_OFF));
-  assert.ok(!page.includes(">Ask Seam</button>"));
+  assert.ok(page.includes('id="ask-text"') && /<fieldset disabled>/.test(page), "the box shows and is off"); // the box always shows for the owner; the reason is the line above it
+  assert.ok(!unescape(await r.page()).includes(CHANGE_OFF), "Home says nothing of it");
   const [host, agents] = [r.w.host.calls.length, r.agents.calls.length];
   await r.press();
   await r.alarm();
   assert.equal(r.w.host.calls.length, host);
   assert.equal(r.agents.calls.length, agents);
   assert.equal(r.job(), null);
-  await sees(r, CHANGE_OFF);
+  await seesAsk(r, CHANGE_OFF);
 });
 
 test("a change: the issue, a session that can only read, the alarm, Seam's own check, the commit and the pull request that closes the issue, and the true cost", async () => {
   const r = await changeReady();
-  const page = unescape(await r.page());
-  assert.ok(page.includes(">Ask Seam</button>"));
+  const page = unescape(await r.ask());
+  assert.ok(page.includes(">Ask Seam</button>") && !/<fieldset disabled>/.test(page));
   assert.ok(page.includes(`I agree that Seam sends this repository's code and my request to ${AI.provider}, which makes the change. It keeps them until Seam deletes them, 7 days after the job ends.`));
   const limits = unescape(await r.settings());
   assert.ok(limits.includes("The operator of this Seam pays. One change costs at most $3.00.") && !page.includes("Who pays"));
@@ -76,7 +78,8 @@ test("a change: the issue, a session that can only read, the alarm, Seam's own c
   // the issue
   const [issue] = r.w.host.issued;
   assert.ok(issue.title.startsWith("Seam: a change asked: "));
-  await sees(r, `Filed as issue #${issue.number} on`);
+  await seesAsk(r, "Seam started on your request."); // the toast, on the tab where the person stays
+  assert.ok(unescape(await r.history()).includes(`filed as issue #${issue.number} on`)); // the issue is in the log, not in the toast
   await sees(r, "Step 1 of 2: making the change.");
   // the alarm: the session ends, its result is checked and written by the Worker
   await r.alarm();
@@ -419,11 +422,11 @@ const personId = (r, login) => r.w.p.storage.one("SELECT id FROM person WHERE lo
 test("F8: on a Seam that anyone may sign in to, an owner who is not the operator may ask; the page says N of 2 this month beside the button", async () => {
   const r = await changeReady();
   r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // ada owns the system and is not the operator
-  const page = unescape(await r.page());
+  const page = unescape(await r.ask());
   assert.ok(page.includes(">Ask Seam</button>") && page.includes("0 of 2 this month") && !page.includes("only its operator"));
   await r.press();
   assert.equal(r.job().state, "running");
-  assert.ok(unescape(await r.page()).includes("Seam is making a change now."));
+  assert.ok(unescape(await r.ask()).includes("Seam is making a change now."));
   assert.ok(PERSON_CHANGES === 2);
 });
 
@@ -433,12 +436,12 @@ test("the operator of this Seam may ask for OPERATOR_CHANGES changes a month; ev
   const now = r.w.p.state.now;
   jobOf(r, ada, r.system.id, 42, now - 1000);
   jobOf(r, ada, r.system.id, 7, now - 500);
-  assert.ok(unescape(await r.page()).includes(`2 of ${OPERATOR_CHANGES} this month`));
+  assert.ok(unescape(await r.ask()).includes(`2 of ${OPERATOR_CHANGES} this month`));
   await r.press();
   assert.equal(r.job().state, "running", "the operator's third change starts");
   r.w.p.storage.run("UPDATE job SET state = 'done', cost = 1 WHERE state = 'running'"); // the third change ended
   r.w.p.context.settings = { ...r.w.p.context.settings, SEAM_OPEN_SIGN_IN: "1", SEAM_ALLOWED_ACCOUNTS: "999999999" }; // the same person, not the operator
-  assert.ok(unescape(await r.page()).includes(`You have used this month's ${PERSON_CHANGES} changes.`));
+  assert.ok(unescape(await r.ask()).includes(`You have used this month's ${PERSON_CHANGES} changes.`));
 });
 
 test("F8: the third change of a month is refused in words (the operator's contact when it is set), nothing reaches the provider; the 1st starts again; another person is not touched", async () => {
@@ -447,21 +450,21 @@ test("F8: the third change of a month is refused in words (the operator's contac
   const ada = personId(r, "ada");
   const now = r.w.p.state.now;
   jobOf(r, ada, r.system.id, 42, now - 1000);
-  assert.ok(unescape(await r.page()).includes("1 of 2 this month"));
+  assert.ok(unescape(await r.ask()).includes("1 of 2 this month"));
   jobOf(r, ada, r.system.id, 7, now - 500, "failed"); // ended without a pull request, but it cost money: it counts
   const calls = r.agents.calls.length;
   await r.press();
   assert.equal(r.agents.calls.length, calls);
   assert.equal(r.w.p.storage.all("SELECT * FROM job WHERE kind = 'change' AND state = 'running'").length, 0);
-  let page = unescape(await r.page());
-  assert.ok(page.includes(USED) && !page.includes(">Ask Seam</button>") && !page.includes("To get more now"));
+  let page = unescape(await r.ask());
+  assert.ok(page.includes(USED) && page.includes("<fieldset disabled>") && page.includes("<textarea") && page.includes(">Ask Seam</button>") && !page.includes("To get more now"), "used up: the box shows, off, and the reason is above it");
   const asPerson = r.w.p.context.settings;
   r.w.p.context.settings = { ...asPerson, SEAM_ALLOWED_ACCOUNTS: SETTINGS.SEAM_ALLOWED_ACCOUNTS }; // only the operator sets the contact
   await r.w.ada.post("/operator/legal", { name: "Acme", contact: "help@acme.example", law: "The law of Utopia" });
   r.w.p.context.settings = asPerson;
-  assert.ok(unescape(await r.page()).includes(`${USED} To get more now, contact Acme at help@acme.example.`));
+  assert.ok(unescape(await r.ask()).includes(`${USED} To get more now, contact Acme at help@acme.example.`));
   await r.press();
-  await sees(r, `${USED} To get more now, contact Acme at help@acme.example.`);
+  await seesAsk(r, `${USED} To get more now, contact Acme at help@acme.example.`);
   assert.equal(r.agents.calls.length, calls);
   // the person's count crosses systems: a change in another system of the same person counted too (break: counted by system)
   r.w.p.storage.run("DELETE FROM job");
@@ -490,7 +493,7 @@ test("F8: a job that ended having cost nothing does not count; the caps of the w
   const ada = personId(r, "ada");
   const now = r.w.p.state.now;
   for (let at = 0; at < 3; at++) jobOf(r, ada, r.system.id, 0, now - 1000 - at, "failed"); // the key refused, the provider not reached, a request declined: no spend
-  assert.ok(unescape(await r.page()).includes("0 of 2 this month"));
+  assert.ok(unescape(await r.ask()).includes("0 of 2 this month"));
   await r.press();
   assert.equal(r.job().state, "running");
   // the Seam's $10 in all is used up on other days: refused with the existing words, though this person has used 1 of 2
@@ -515,4 +518,75 @@ test("a change job's step is leased: a second run while the first waits for the 
   assert.equal(await stepChange(r.ctx()), false, "the second run finds the step taken");
   release();
   assert.notEqual(await first, false, "the first run stepped the job");
+});
+
+// --- The tab of Ask Seam: the person's requests.
+
+const rowsOf = (page) => [...page.slice(page.indexOf('<ol class="fx-reqs">'), page.indexOf("</ol></div>", page.indexOf('<ol class="fx-reqs">'))).matchAll(/<li id="card-(\d+)">([^]*?<\/p>)<\/li>/g)].map((one) => ({ id: Number(one[1]), html: one[2] }));
+
+test("Ask Seam: a press that starts stays on the tab, with the request as the first row and its progress line; the box is off while it runs and on again when it ends; the tab reloads itself", async () => {
+  const r = await changeReady();
+  const sent = await r.press("Add a SECURITY.md that says how to report a problem");
+  const id = r.job().id;
+  assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/change#card-${id}`, "the person stays on this page");
+  const page = unescape((await r.w.ada.get(sent.headers.get("location"))).text);
+  assert.ok(page.includes("Seam started on your request."), "the toast");
+  const [first] = rowsOf(page);
+  assert.equal(first.id, id);
+  assert.ok(first.html.includes("Add a SECURITY.md that says how to report a problem") && first.html.includes('<ol class="fx-track" aria-label="How far it is: Seam is fixing">') && first.html.includes("Step 1 of 2: making the change."), first.html);
+  assert.ok(page.includes("Seam is making a change now. You can ask for the next one when it is ready.") && page.includes("<fieldset disabled>") && page.includes('data-refresh="60"'));
+  // break: when the change has ended, the same page has the box on again and no reload
+  await r.alarm();
+  const done = unescape(await r.ask());
+  assert.ok(!done.includes("<fieldset disabled>") && !done.includes("data-refresh") && !done.includes("Seam is making a change now."));
+});
+
+test("Ask Seam: a ready request leads to its question on Home and has no Yes button here; a live one says since when; a failed one says why; at most 10 rows, then the full log", async () => {
+  const r = await changeReady();
+  await r.press("Add a SECURITY.md that says how to report a problem");
+  await r.alarm(); // done: its pull request waits for a yes
+  const id = r.job().id;
+  const page = unescape(await r.ask());
+  const [ready] = rowsOf(page);
+  assert.equal(ready.id, id);
+  assert.ok(ready.html.includes('aria-label="How far it is: Ready for you"') && ready.html.includes(`<a href="/systems/${r.system.id}/#card-${id}">Answer it on Home</a>`) && ready.html.includes("The change asked on "), ready.html); // its words are dropped when it ends
+  assert.ok(!page.includes("Yes, put it live") && !page.includes("Not now") && !page.includes("/merge"), "the decision has one place: Home");
+  assert.ok(unescape(await r.page()).includes(`id="card-${id}"`) && unescape(await r.page()).includes("Yes, put it live"), "and Home has the question with its Yes");
+  // live: merged
+  r.w.p.storage.run("UPDATE job SET detail = json_set(detail, '$.merged', json(?)) WHERE id = ?", JSON.stringify({ at: r.w.p.state.now }), id);
+  const live = rowsOf(unescape(await r.ask()))[0].html;
+  assert.match(live, /aria-label="How far it is: Live"[^]*Live since \d{1,2} [A-Z][a-z]{2}\./);
+  assert.ok(!live.includes("Answer it on Home"));
+  // failed, and many
+  const ada = personId(r, "ada");
+  const now = r.w.p.state.now;
+  for (let at = 0; at < 12; at++) jobOf(r, ada, r.system.id, 1, now - 5000 - at);
+  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, said, detail, cost) VALUES (?, 'change', 'change:bad', ?, ?, 'failed', 'done', ?, '{}', 2)", r.system.id, ada, now + 1000, "The AI agent changed nothing, so there is nothing to put live.");
+  const many = unescape(await r.ask());
+  const rows = rowsOf(many);
+  assert.equal(rows.length, 10, "at most 10 rows");
+  assert.ok(rows[0].html.includes("Not done: The AI agent changed nothing, so there is nothing to put live."), "newest first: the failed one");
+  assert.ok(many.includes(`<a href="/systems/${r.system.id}/history">See everything</a>`));
+  // a change that came from a card is that card's, on Home, not a request of the box
+  r.w.p.storage.run("DELETE FROM job");
+  r.w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, detail, cost) VALUES (?, 'change', 'change:card', ?, ?, 'done', 'done', ?, 2)", r.system.id, ada, now, JSON.stringify({ finding: 5, head: "abc", base: "main" }));
+  assert.ok(!unescape(await r.ask()).includes('class="fx-reqs"'), "no row for a change of a card");
+  // another person's request is not shown
+  r.w.p.storage.run("DELETE FROM job");
+  jobOf(r, personId(r, "ben"), r.system.id, 1, now - 1000);
+  assert.ok(!unescape(await r.ask()).includes('class="fx-reqs"'), "only the person's own requests");
+});
+
+test("Ask Seam: when Seam lost access to the repository the box still shows, off, with the reason; a press starts nothing; break: with the access back the box is on", async () => {
+  const r = await changeReady();
+  r.w.p.storage.run("UPDATE system SET access_lost = ? WHERE id = ?", r.w.p.state.now, r.system.id);
+  const page = unescape(await r.ask());
+  assert.ok(page.includes("Seam has lost access to this repository, so it cannot make a change.") && page.includes("<fieldset disabled>") && page.includes("<textarea"), "the box shows, off, with the reason");
+  const calls = [r.w.host.calls.length, r.agents.calls.length];
+  const sent = await r.press();
+  assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/change#ask`);
+  assert.deepEqual([r.w.host.calls.length, r.agents.calls.length], calls);
+  assert.equal(r.job(), null);
+  r.w.p.storage.run("UPDATE system SET access_lost = NULL WHERE id = ?", r.system.id);
+  assert.ok(!unescape(await r.ask()).includes("<fieldset disabled>"));
 });

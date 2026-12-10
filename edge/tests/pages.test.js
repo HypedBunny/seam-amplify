@@ -120,12 +120,26 @@ test("controls are at least 44 px high on a phone, and every text and status col
   assert.notDeepEqual(contrastProblems(pale), []);
 });
 
+test("a card that the page jumps to stops below the sticky bar; the bar of four places is two rows on a phone, and its places scroll sideways inside the bar, never the page", () => {
+  const margin = /\.seam-ui \[id\^="card-"\], \.seam-ui \[id\^="finding-"\], \.seam-ui \[id\^="fix-"\], \.seam-ui #ask, \.seam-ui \.fx-grp, \.seam-ui \.fx-state h1 \{ scroll-margin-top: calc\(var\(--sh-bar\) \+ 12px\); \}/;
+  assert.match(CSS, margin);
+  assert.match(CSS, /\.seam-ui \{ --sh-bar: 64px; \}/, "the bar's height is one variable that the bar, the toast and the targets share");
+  const phone = /@media \(max-width: 760px\) \{([^]*?)\n\}/.exec(CSS)?.[1] ?? "";
+  assert.ok(phone.includes(".seam-ui:has(.sh-nav) { --sh-bar: 108px; }"), "two rows: the variable is the two-row height, only where there are places");
+  assert.ok(/\.sh-nav \{ order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto;/.test(phone), "the places are the second row and scroll inside the bar");
+  assert.ok(/\.sh-tab \{ flex: none;/.test(phone), "a place keeps its size");
+  assert.ok(/\.seam-ui \.sh-topend \{ flex: 1 1 0;/.test(CSS), "the system and the account share the first row with the brand");
+  // break: without the margin or the phone rule the checks fail
+  assert.doesNotMatch(CSS.replace("{ scroll-margin-top: calc(var(--sh-bar)", "{ x: calc(var(--sh-bar)"), margin);
+  assert.ok(!CSS.replace("flex-wrap: nowrap; overflow-x: auto;", "").includes("flex-wrap: nowrap; overflow-x: auto;"));
+});
+
 test("every page a founder reaches has one h1, ordered headings, a label for each control and a name of its own for each action button", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
   const pages = { empty: r.empty, looking: r.looking, home: await r.home(), list: (await w.ada.get("/systems/")).text };
   pages.fixed = (await w.ada.get((await w.ada.post(`/systems/${system.id}/findings/${r.lead("pyyaml")}/fix`, {})).headers.get("location"))).text;
-  for (const path of ["/systems/add", `/systems/${system.id}/settings`, `/systems/${system.id}/history`, "/operator/repository-app", "/operator/legal", "/operator/people", "/how-seam-works"]) pages[path] = (await w.ada.get(path)).text;
+  for (const path of ["/systems/add", `/systems/${system.id}/settings`, `/systems/${system.id}/history`, "/operator/repository-app", "/operator/legal", "/operator/people", "/how-seam-works", `/systems/${system.id}/change`]) pages[path] = (await w.ada.get(path)).text;
   for (const path of ["/", "/terms", "/privacy"]) pages[`out ${path}`] = (await w.nobody.get(path)).text;
   for (const [name, html] of Object.entries(pages)) {
     assert.ok(html.length > 500, name);
@@ -133,7 +147,9 @@ test("every page a founder reaches has one h1, ordered headings, a label for eac
     assert.deepEqual(labelProblems(html), [], name);
     assert.deepEqual(nameProblems(html), [], name);
   }
-  assert.ok(pages.home.includes('<label for="ask-text" class="sx-vh">') && pages.home.includes('<input id="ask-text"'), "the box of Ask Seam is on Home, with its label");
+  const ask = pages[`/systems/${system.id}/change`];
+  assert.ok(ask.includes('<label for="ask-text" class="fx-label">What do you need changed?</label>') && ask.includes('<textarea id="ask-text"'), "the box of Ask Seam is on its own tab, with its label");
+  assert.ok(!pages.home.includes("ask-text") && !pages.home.includes("<textarea"), "Home has no box");
   assert.ok(pages.home.includes('id="sx-tour"'), "SEAM-ONBOARD-1: the tour's card is on the pages checked"); // with the AI key: its form is checked too
 });
 
@@ -257,23 +273,24 @@ test("after a press the page opens at what was pressed, with the note there; a r
   assert.match(only, /<h1>Nothing needs you\. Seam is working on 1 thing\.<\/h1>/, only.slice(only.indexOf("<h1"), only.indexOf("<h1") + 200));
 });
 
-test("Ask for a change is a box on Home, not a place of its own; the old address leads to the box; when changes are off the box says whom to ask", async () => {
+test("Ask Seam is a place of its own in the bar; Home has one quiet link and no form; when changes are off the box still shows, off, with the reason; the address with ?finding= still leads to that card on Home", async () => {
   const r = await looked();
   const home = unescape(await r.home());
-  assert.ok(!home.includes(`href="/systems/${r.system.id}/change"`), "no place of its own in the bar");
-  assert.ok(home.includes('id="ask"') && home.includes("Ask this Seam's operator to put it in."));
-  assert.ok(!home.includes("<textarea"), "no form while changes are off");
+  const bar = home.slice(home.indexOf('<nav class="sh-nav"'), home.indexOf("</nav>"));
+  assert.ok(bar.includes(`<a class="sh-tab" href="/systems/${r.system.id}/change">Ask Seam</a>`), "the place is in the bar");
+  assert.ok(home.includes(`<a class="fx-card fx-go" href="/systems/${r.system.id}/change"><span>Need something changed? <b>Ask Seam</b></span>`), "one quiet row on Home leads to it");
+  assert.ok(!home.includes("<textarea") && !home.includes('id="ask"') && !home.includes('name="request"'), "no form on Home");
   const old = await r.w.ada.get(`/systems/${r.system.id}/change`);
-  assert.equal(old.status, 302);
-  assert.equal(old.headers.get("location"), `/systems/${r.system.id}/#ask`);
-  // from a card, the old address opens that card's own step
+  assert.equal(old.status, 200, "the page is drawn, not redirected");
+  const page = unescape(old.text);
+  assert.match(page, /<a class="sh-tab" href="\/systems\/\d+\/change" aria-current="page">Ask Seam/, "the tab is active on its page");
+  assert.ok(page.includes("Ask this Seam's operator to put it in.") && page.includes('<fieldset disabled>') && page.includes("<textarea"), "the box shows and is off; the reason is above it");
+  assert.ok(page.indexOf("Ask this Seam's operator") < page.indexOf("<textarea"), "the reason is above the box");
+  // from a card, the address opens that card's own step, on Home
   assert.equal((await r.w.ada.get(`/systems/${r.system.id}/change?finding=7`)).headers.get("location"), `/systems/${r.system.id}/?finding=7#finding-7`);
-  // the old way has no change page
-  const old2 = await r.w.ada.get(`/systems/${r.w.system ?? 1}/change`).catch(() => null);
-  assert.ok(old2 === null || old2.status >= 300);
 });
 
-test("the box of Ask Seam is for the owner; a reviewer reads the changes as questions with no button; the invited person and a stranger are refused", async () => {
+test("the box of Ask Seam is for the owner; a reviewer or an admin sees the tab with the reason and no box; the invited person and a stranger are refused", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
   w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) SELECT ?, person_id, role, task, since FROM membership WHERE system_id = ? AND role IN ('reviewer', 'invited')", system.id, w.system);
@@ -283,7 +300,16 @@ test("the box of Ask Seam is for the owner; a reviewer reads the changes as ques
   assert.ok(main.includes("The change you asked for is ready. Can Seam put it live?") && main.includes("An owner or an admin answers this."));
   assert.ok(!main.includes("<textarea") && !main.includes('name="consent"') && !main.includes("sx-btn-primary") && !main.includes("<button"), "no form and no button for a reviewer");
   assert.ok(page.includes("pull request #21 on"), "the reviewer sees the change, in its detail");
-  assert.ok(unescape((await w.ada.get(`/systems/${system.id}/`)).text).includes('id="ask-text"'), "the owner has the box");
+  const owns = unescape((await w.ada.get(`/systems/${system.id}/change`)).text);
+  assert.ok(owns.includes('id="ask-text"') && !owns.includes("Only the owner of this system can ask for a change."), "the owner has the box");
+  for (const role of ["reviewer", "admin"]) {
+    w.p.storage.run("UPDATE membership SET role = ? WHERE system_id = ? AND person_id = (SELECT person_id FROM membership WHERE role IN ('reviewer', 'admin') AND system_id = ? LIMIT 1)", role, system.id, system.id);
+    const seen = await w.reviewer.get(`/systems/${system.id}/change`);
+    const tab = unescape(seen.text);
+    assert.equal(seen.status, 200, role);
+    assert.ok(tab.includes("Only the owner of this system can ask for a change.") && !tab.includes("<textarea") && !tab.includes('name="consent"') && !tab.includes("sx-btn-primary") && !tab.includes("Your requests"), `${role}: the reason and no box`);
+    assert.ok(tab.includes(`href="/systems/${system.id}/change" aria-current="page">Ask Seam`), `${role}: the tab is in the bar`);
+  }
   const jobs = () => w.p.storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change'").n;
   assert.equal((await w.reviewer.post(`/systems/${system.id}/change`, { request: "Add a file", consent: "yes" })).status, 403);
   assert.equal(jobs(), 1, "a reviewer's press starts nothing");
@@ -294,19 +320,22 @@ test("the box of Ask Seam is for the owner; a reviewer reads the changes as ques
   }
 });
 
-test("the box: one input, the consent in full under it with its tick box, the count, and the cost under Limits and cost on Settings; a refused press answers at the box and keeps the words", async () => {
+test("the box: a real text box, the consent in full under it with its tick box, the count and one button, on the tab of Ask Seam; the cost is under Limits and cost on Settings; a refused press answers at the box and keeps the words", async () => {
   const r = await looked({ ai: true });
   const { w, system } = r;
-  const page = unescape((await w.ada.get(`/systems/${system.id}/`)).text);
+  const page = unescape((await w.ada.get(`/systems/${system.id}/change`)).text);
   // here ada is the operator of this Seam, who may ask for 20 changes a month (model.js OPERATOR_CHANGES)
-  assert.match(page, /<form method="post" action="\/systems\/\d+\/change" class="fx-ask" id="ask">[^]*<input id="ask-text" type="text" name="request" maxlength="\d+" required autocomplete="off" placeholder="Need something changed\? Tell Seam in your own words…" value=""><button class="sx-btn sx-btn-primary" type="submit">Ask Seam<\/button>/);
-  assert.match(page, /<div class="fx-consent"><label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<p class="fx-count">0 of 20 this month<\/p>/);
-  assert.ok(!page.includes("The operator of this Seam pays.") && unescape(await r.settings()).includes("The operator of this Seam pays. One change costs at most $3.00."), "the cost is under Limits and cost, on Settings, not on Home");
+  assert.ok(page.includes("<h1>Ask Seam for a change.</h1>") && page.includes("Say what you need in your own words. Seam makes it, checks it, and asks you before it goes live."));
+  assert.match(page, /<form method="post" action="\/systems\/\d+\/change" class="fx-card fx-ask" id="ask">[^]*<fieldset>\s*<label for="ask-text" class="fx-label">What do you need changed\?<\/label>\s*<textarea id="ask-text" name="request" rows="5" maxlength="\d+" required><\/textarea>/);
+  for (const words of ["Add a page with our opening hours", "Change the phone number in the footer", "Make the contact form send to a new address"]) assert.ok(page.includes(`<li class="fx-chip">${words}</li>`), words);
+  assert.match(page, /<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>I agree that Seam sends this repository's code and my request to [^<]+ keeps them until Seam deletes them, 7 days after the job ends\.<\/span><\/label>\s*<div class="fx-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask Seam<\/button><span class="fx-count">0 of 20 this month<\/span>/);
+  assert.ok(!page.includes("The operator of this Seam pays.") && unescape(await r.settings()).includes("The operator of this Seam pays. One change costs at most $3.00."), "the cost is under Limits and cost, on Settings, not on the tab");
   assert.equal(page.split('type="submit">Ask Seam</button>').length - 1, 1, "one box");
   const sent = await w.ada.post(`/systems/${system.id}/change`, { request: "Add a SECURITY.md" }); // no tick: nothing is sent
-  assert.equal(sent.headers.get("location"), `/systems/${system.id}/#ask`);
+  assert.equal(sent.headers.get("location"), `/systems/${system.id}/change#ask`);
   const again = unescape((await w.ada.get(sent.headers.get("location"))).text);
-  assert.ok(again.includes("Seam sent nothing: tick the box first") && again.includes('value="Add a SECURITY.md"'), "the words stay in the box");
+  assert.ok(again.includes("Seam sent nothing: tick the box first") && again.includes('required>Add a SECURITY.md</textarea>'), "the words stay in the box");
+  assert.ok(unescape((await w.ada.get(`/systems/${system.id}/change`)).text).includes('required></textarea>'), "and are shown once");
   const day = 24 * 3600e3;
   const later = w.p.state.now + 1000; // after the look: a failure that is news
   w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, said, finished) VALUES (?, 'change', 'change:b', 1, ?, 'failed', 'done', 2, ?, ?)", system.id, w.p.state.now - day, 'The AI agent changed nothing, so there is nothing to put live. It said: "I did not change anything."', later);
@@ -317,7 +346,7 @@ test("the box: one input, the consent in full under it with its tick box, the co
   assert.ok(!list.includes("Seam is making a change now."));
 });
 
-test("while a change runs, the box says so and the home reloads itself; its cap counts until it ends, said once in Limits and cost on Settings", async () => {
+test("while a change runs, the box is off and says so, and the tab reloads itself as Home does; its cap counts until it ends, said once in Limits and cost on Settings", async () => {
   const r = await looked({ ai: true });
   const words = "A change that is running counts as $3.00 until it ends; then Seam shows what it really cost.";
   const home = async () => unescape(await r.home());
@@ -332,7 +361,9 @@ test("while a change runs, the box says so and the home reloads itself; its cap 
   assert.ok(!(await home()).includes(words), "Home does not carry it");
   assert.ok((await home()).includes('data-refresh="60"'), "the home looks again every minute while something runs");
   const busy = await home();
-  assert.ok(!busy.includes('class="fx-ask"') && busy.includes("Seam is making a change now. You can ask for the next one when it ends."), "no box while a change runs");
+  const tab = unescape((await r.w.ada.get(`/systems/${r.system.id}/change`)).text);
+  assert.ok(tab.includes("Seam is making a change now. You can ask for the next one when it is ready.") && tab.includes("<fieldset disabled>") && tab.includes("<textarea"), "the box shows and is off while a change runs, with its reason");
+  assert.ok(tab.includes('data-refresh="60"'), "the tab looks again every minute while a request runs");
   assert.ok(busy.includes("Step 1 of 2: making the change. Nothing for you to do."));
   r.w.p.storage.run("UPDATE job SET state = 'done', pr_number = 21, pr_url = 'https://example.com/pull/21', cost = 7 WHERE kind = 'change'");
   assert.ok(!(await limits()).includes(words));

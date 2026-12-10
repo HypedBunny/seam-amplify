@@ -50,7 +50,9 @@ export async function changeReady({ key = AI_KEY, check = true } = {}) {
     press: (request = "Add a SECURITY.md that says how to report a problem", consent = "yes", who = w.ada) => who.post(`/systems/${system.id}/change`, consent ? { request, consent } : { request }),
     home: async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text,
     settings: async (who = w.ada) => (await who.get(`/systems/${system.id}/settings`)).text, // Limits and cost are on Settings
-    page: async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text, // the box of "Ask Seam" is on Home; the old page of Ask for a change redirects there
+    page: async (who = w.ada) => (await who.get(`/systems/${system.id}/`)).text, // Home: the cards
+    ask: async (who = w.ada) => (await who.get(`/systems/${system.id}/change`)).text, // the tab of Ask Seam: the box and the person's requests
+    history: async (who = w.ada) => (await who.get(`/systems/${system.id}/history`)).text,
     job: () => w.p.storage.one("SELECT * FROM job WHERE kind = 'change' ORDER BY id DESC LIMIT 1"),
     async alarm(minutes = 1, parts = {}) {
       w.p.state.now += minutes * 60 * 1000;

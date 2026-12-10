@@ -51,9 +51,10 @@ test("a visitor with no sign-in opens the demo system: Seam's own findings, crit
   }
   const history = await visitor.get(`${where}history`);
   assert.ok(history.text.includes("Opened pull request #102"), "the change asked and made is in the history");
-  const change = await visitor.get(`${where}change`); // the page of Ask for a change is Home now: the old address leads to the box
-  assert.equal(change.status, 302);
-  assert.equal(change.headers.get("location"), `${where}#ask`);
+  const change = await visitor.get(`${where}change`); // the demo's Ask Seam page: the box shows, off, with the demo's own reason; the visitor presses nothing that writes
+  assert.equal(change.status, 200);
+  assert.ok(change.text.includes("<fieldset disabled>") && change.text.includes("<textarea") && change.text.includes("This is the demo, with made-up data. You cannot ask Seam for a change here."));
+  assert.ok(!change.text.includes("{HOST}") && change.text.includes("The change asked on"), "the made-up request is a row, its words no longer kept");
   assert.ok(home.text.includes("pull request #102"), "the change asked and made is on Home, in the detail of its card");
   assert.ok(!(home.text + history.text).includes('href=""')); // no link to nowhere
   assert.ok(!/href="https:\/\/[^"]*(mila-bakes|bakery-orders)/.test(home.text + history.text)); // no link to the demo's made-up names on the real host

@@ -156,6 +156,9 @@ function personAction(f, c, card) {
   return html`<form method="post" action="/systems/${f.system.id}/findings/${headId(card.entries[0])}/prepare">${csrf(f)}<button class="sx-btn" type="submit" aria-label="${label}: ${titleOf(card)}">${label}</button></form>`;
 }
 
+// Why a fix or a change did not work, in the words of Seam (the agent's own words follow " It said: " and live in the detail).
+export const failWords = (job) => (job.said || "Seam made no pull request.").split(" It said: ")[0];
+
 // Seam suggests: what Seam found and can do. A fix that needs no AI starts at once; a recommended change opens the step of consent.
 // The title of a suggestion, as the founder reads it.
 export const suggestTitle = ({ card, job }) => (card ? titleOf(card) : doneTitle(job));
@@ -168,11 +171,11 @@ export function suggestCard(f, c, item, named = false) {
   const stepOpen = card?.kind === "person" && c.step && c.step.id === headId(card.entries[0]) && f.role === "owner";
   let line;
   if (waits) line = "Ready when you are. Seam asks again tomorrow.";
-  else if (failed) line = html`Not done: ${(job.said || "Seam made no pull request.").split(" It said: ")[0]}`;
+  else if (failed) line = html`Not done: ${failWords(job)}`;
   else line = card ? suggestLine(card) : "";
   let action = "";
   if (waits) action = mayAct(f) ? html`<form method="post" action="/systems/${f.system.id}/jobs/${job.id}/later">${csrf(f)}<input type="hidden" name="when" value="now"><button class="sx-btn" type="submit" aria-label="Look at it now: ${title}">Look at it now</button></form>` : "";
-  else if (card === null) action = failed ? html`<span class="sx-small sx-muted">Ask again in the box above, if you still need it.</span>` : "";
+  else if (card === null) action = failed ? html`<a href="/systems/${f.system.id}/change">Ask again</a>` : "";
   else if (card.kind === "fix") {
     action = mayAct(f)
       ? html`<form method="post" action="/systems/${f.system.id}/fixes">${csrf(f)}<input type="hidden" name="fix" value="${card.rec.id}"><button class="sx-btn" type="submit" aria-label="${failed ? "Try again" : "Let Seam do it"}: ${title}">${failed ? "Try again" : "Let Seam do it"}</button></form>`

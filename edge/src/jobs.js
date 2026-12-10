@@ -718,6 +718,7 @@ export const ALL_USED = "This Seam has used its AI budget in all. Its operator d
 export const AGENT_BUSY = "Seam is making another change now. Ask again when it is done.";
 export const CHANGE_ON_IT = "Seam is making a change for this system already: its state is beside the box.";
 export const CHANGE_STARTED = "Seam is making the change. Its state shows on this page.";
+export const STARTED_WORDS = "Seam started on your request."; // the toast of a request typed on the tab of Ask Seam
 export const CAP_WORDS = `This change reached its cap of ${AI.caps.job / 100} dollars before it was done, so Seam has nothing to put live. Ask for a smaller change.`;
 export const LATE_WORDS = `The AI agent was not done after ${AI.caps.minutes} minutes, so Seam stopped it at its time limit and has nothing to put live. Ask for a smaller change.`;
 export const KEY_WORDS = `${AI.provider} refused this Seam's AI key, so nothing was sent. The operator of this Seam must put in a new key.`;
@@ -911,7 +912,7 @@ export async function startChange(ctx, system, job) {
   const issue = await fileChangeIssue(ctx, system, d.request);
   ctx.storage.run("UPDATE job SET target = ?, detail = json_set(detail, '$.issue', ?) WHERE id = ?", issue ? `change:${issue}` : `change:asked:${job.asked}`, issue, job.id);
   note(ctx.storage, system.id, ctx.who ?? "Seam", issue ? `Asked for a change, filed as issue #${issue} on ${HOST}.` : "Asked for a change.", ctx.now);
-  return { said: issue ? `Filed as issue #${issue} on ${HOST}. ${CHANGE_STARTED}` : `${CHANGE_STARTED} Seam could not file it as an issue on ${HOST}.` };
+  return { started: true, said: issue ? `Filed as issue #${issue} on ${HOST}. ${CHANGE_STARTED}` : `${CHANGE_STARTED} Seam could not file it as an issue on ${HOST}.` };
 }
 
 async function fileChangeIssue(ctx, system, request) {

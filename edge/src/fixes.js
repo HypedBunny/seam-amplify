@@ -120,7 +120,7 @@ export const snoozed = (job, scan) => {
   const at = JSON.parse(job.detail || "{}").later;
   return at > 0 && !(scan?.finished > at);
 };
-const mergedAt = (job) => JSON.parse(job.detail || "{}").merged?.at ?? 0;
+export const mergedAt = (job) => JSON.parse(job.detail || "{}").merged?.at ?? 0;
 // Where the pull request of an item is: "ask" (ready, for a yes), "later" (ready, after "Not now"), "running", "merged" or "failed".
 const stageOf = (job, scan) => {
   const state = changeState(job);

@@ -279,7 +279,7 @@ test("a forged, foreign or fixed finding gets nothing: no call, no row, no pre-f
   // the same ids on the form of Ask for a change: nothing starts
   for (const id of [999, other]) {
     const answer = await r.w.ada.post(`/systems/${r.system.id}/change`, { request: "Add a SECURITY.md that says how to report a problem.", consent: "yes", finding: String(id) });
-    assert.equal(answer.headers.get("location"), `/systems/${r.system.id}/#ask`);
+    assert.equal(answer.headers.get("location"), `/systems/${r.system.id}/`); // the press of a card: back to Home, where the note is
   }
   assert.equal(r.w.p.storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change'").n, 0);
   assert.equal(calls.length, 0);

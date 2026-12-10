@@ -92,7 +92,7 @@ test("6, 7 and 8: the home names the repositories and says that Seam learns; the
   const after = (await w.ada.get(done.back.headers.get("location"))).text;
   assert.ok(after.includes("Seam is learning how your system fits together."));
   const id = done.back.headers.get("location").split("/")[2];
-  assert.equal((await w.ada.get(`/systems/${id}/change`)).headers.get("location"), `/systems/${id}/#ask`); // Ask for a change is the box on Home
+  assert.equal((await w.ada.get(`/systems/${id}/change`)).status, 200); // Ask Seam is a tab of its own
   const mine = (await w.ada.get(`/systems/${id}/model`)).text;
   assert.ok(mine.includes('<main class="sx-body fx fx-model">') && !mine.includes("ls-where"), "Your system is a page of Home's style, with no line above the title");
 });
@@ -173,7 +173,7 @@ test("10: the how-it-works page lists the five steps, and the first step makes n
 test("11: the demo home lists three things to try and the door to your own repositories", async () => {
   const w = await front();
   const demo = (await w.nobody.get("/demo")).text;
-  for (const step of ["Read the first line: it says if something waits for your yes.", "Press What exactly is this? on a card to see the detail.", "Open Your system to see the tools your system depends on."]) assert.ok(demo.includes(`<li>${step}</li>`), step);
+  for (const step of ["Press What exactly is this? on a card to see the detail.", "Open Ask Seam to see where you ask for a change.", "Open Your system to see the tools your system depends on."]) assert.ok(demo.includes(`<li>${step}</li>`), step);
   assert.ok(demo.includes('<a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a>'));
   const tryBox = demo.slice(demo.indexOf('<section class="fx-card fx-try"'), demo.indexOf("</section>", demo.indexOf('<section class="fx-card fx-try"')));
   assert.equal(tryBox.split("<li>").length - 1, 3, "at most three things to try");
