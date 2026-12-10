@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { consentWords } from "../src/pages-app.js";
+import { consentWords } from "../src/pages-fixes.js";
 import { cardOf, draftOf, MOST, reviewOf, sentenceOf, SYSTEM, vet } from "../src/recommend.js";
 import { screenRequest } from "../src/guard.js";
 import { HOST, MODEL } from "../src/facts.js";
@@ -25,13 +25,14 @@ const LODASH = "vuln:npm:lodash:GHSA-p6mc-m468-83gw"; // a card of a package pro
 
 const findingId = (r, key) => r.w.p.storage.one("SELECT id FROM finding WHERE key = ?", key).id;
 const prepare = (r, id, who = r.w.ada) => who.post(`/systems/${r.system.id}/findings/${id}/prepare`, {});
-const askPage = async (r, id, who = r.w.ada) => (await who.get(`/systems/${r.system.id}/change?finding=${id}`)).text;
-const box = (page) => unescape(/<textarea[^>]*>([^<]*)<\/textarea>/.exec(page)?.[1] ?? "");
+const askPage = async (r, id, who = r.w.ada) => (await who.get(`/systems/${r.system.id}/?finding=${id}`)).text; // the step of consent opens on the card, in place
+const box = (page) => unescape(/<blockquote class="fx-text">([^<]*)<\/blockquote>/.exec(page)?.[1] ?? "");
+const next = (r, id) => `/systems/${r.system.id}/?finding=${id}#finding-${id}`; // where a press of "Let Seam do it" leads
 const addReviewer = (r) => r.w.p.storage.run("INSERT INTO membership (system_id, person_id, role, task, since) SELECT ?, person_id, role, task, since FROM membership WHERE system_id = ? AND role = 'reviewer'", r.system.id, r.w.system);
 const kept = (r) => r.w.p.storage.all("SELECT * FROM explanation WHERE model LIKE 'recommend:%' ORDER BY id");
 // The card of a finding: from its section to the next. The face is the card without its Details.
 const cardOn = (home, title) => {
-  const parts = home.split('<section class="ls-card"').slice(1).map((one) => one.split("</section>")[0]);
+  const parts = home.split('<section class="fx-card').slice(1).map((one) => one.split("</section>")[0]);
   const found = parts.find((one) => unescape(one).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").includes(title));
   assert.ok(found, `no card with ${title}`);
   const face = unescape(found.replace(/<details[\s\S]*<\/details>/, ""));
@@ -122,14 +123,16 @@ test("a card that Seam cannot fix says what Seam recommends and has one button; 
   const r = await changeReady();
   const calls = nova(r);
   const home = await r.home();
-  const laravel = cardOn(home, "Laravel 5.5 no longer gets security fixes");
-  assert.ok(laravel.text.includes("Seam recommends: Move to Laravel 13, a line that is still supported, and fix what the move breaks."));
-  assert.ok(laravel.face.includes(`action="/systems/${r.system.id}/findings/${findingId(r, LARAVEL)}/prepare"`) && laravel.face.includes(">Prepare this change</button>"));
-  assert.ok(laravel.face.includes('class="sx-btn sx-btn-primary"') && !laravel.face.includes("Needs a person") && laravel.face.includes("Change recommended"));
-  assert.ok(!laravel.face.includes("Open an issue instead") && laravel.all.includes("Open an issue instead")); // behind Details
+  const laravel = cardOn(home, "Laravel is out of support");
+  assert.ok(laravel.text.includes("It no longer gets security fixes, so new weaknesses stay open."));
+  assert.ok(laravel.all.includes("What Seam would change: Move to Laravel 13, a line that is still supported, and fix what the move breaks.")); // the technical sentence is behind the detail
+  assert.ok(laravel.face.includes(`action="/systems/${r.system.id}/findings/${findingId(r, LARAVEL)}/prepare"`) && laravel.face.includes(">Let Seam do it</button>"));
+  assert.ok(laravel.face.includes("Soon") && !laravel.face.includes("Needs a person") && !laravel.face.includes("Seam recommends"));
+  assert.ok(!laravel.face.includes("Open an issue instead") && laravel.all.includes("Open an issue instead")); // behind "What exactly is this?"
   assert.equal((laravel.face.match(/<button/g) ?? []).length, 1); // one action on the card
-  const lodash = cardOn(home, "lodash 4.17.15 has 1 known problem");
-  assert.ok(lodash.text.includes("Seam recommends: Update lodash to 4.17.19, and fix what breaks."));
+  const lodash = cardOn(home, "lodash 4.17.15");
+  assert.ok(lodash.text.includes("Seam cannot swap it for a safe version on its own."));
+  assert.ok(lodash.all.includes("What Seam would change: Update lodash to 4.17.19, and fix what breaks."));
   for (const face of [laravel.face, lodash.face]) assert.ok(!/lock file|advisory|GHSA|CVE|package-lock/i.test(face), face);
   assert.ok(!home.includes(">Ask for a change</a>")); // the card no longer sends the founder to the tab
   assert.equal(calls.length, 0); // no cost until the founder shows intent
@@ -141,24 +144,24 @@ test("a reviewer reads the recommendation and has no button; a press of theirs i
   const calls = nova(r);
   const id = findingId(r, LARAVEL);
   addReviewer(r);
-  const face = cardOn(await r.home(r.w.reviewer), "Laravel 5.5 no longer gets security fixes").face;
-  assert.ok(face.includes("Seam recommends:") && face.includes("The owner of this system prepares it.") && !face.includes("<button"));
+  const face = cardOn(await r.home(r.w.reviewer), "Laravel is out of support").face;
+  assert.ok(face.includes("It no longer gets security fixes") && face.includes("The owner of this system decides.") && !face.includes("<button"));
   assert.equal((await prepare(r, id, r.w.reviewer)).status, 403);
   assert.equal(calls.length, 0);
   const off = await changeReady({ key: "" }); // no AI key: no change can be made
-  const plain = cardOn(await off.home(), "Laravel 5.5 no longer gets security fixes");
-  assert.ok(plain.face.includes("Open an issue instead") && !plain.face.includes("Prepare this change"));
-  assert.equal((plain.all.match(/>Open an issue instead<\/button>/g) ?? []).length, 1); // once, not twice
+  const plain = cardOn(await off.home(), "Laravel is out of support");
+  assert.ok(plain.face.includes("Open an issue for your developer") && !plain.face.includes("Let Seam do it"));
+  assert.equal((plain.all.match(/>Open an issue for your developer<\/button>/g) ?? []).length, 1); // once, not twice
 });
 
 // --- The press: the draft, the review and the guards.
 
-test("the press: the review keeps the draft; the page of Ask for a change holds it, with the full consent wording, a box to tick, the finding and one button", async () => {
+test("the press: the review keeps the draft; the step of consent opens on the card with the text, the full consent wording, a box to tick, the finding and one button", async () => {
   const r = await changeReady();
   const calls = nova(r);
   const id = findingId(r, LARAVEL);
   const answer = await prepare(r, id);
-  assert.equal(answer.headers.get("location"), `/systems/${r.system.id}/change?finding=${id}`);
+  assert.equal(answer.headers.get("location"), next(r, id));
   assert.deepEqual(calls.map((one) => one.kind), ["review"]); // a draft that is kept needs no second check
   const review = calls[0].input;
   assert.equal(review.inferenceConfig.temperature, 0); // the review is strict
@@ -170,7 +173,8 @@ test("the press: the review keeps the draft; the page of Ask for a change holds 
   assert.ok(draft.startsWith("In the repository ada/shop: Laravel 5.5 no longer gets security fixes.") && draft.length <= MOST);
   assert.ok(page.includes(`<input type="hidden" name="finding" value="${id}">`));
   assert.ok(unescape(page).includes(consentWords(MODEL.agents.provider, MODEL.agents.caps.keepDays)) && /<input type="checkbox" name="consent" value="yes" required>/.test(page));
-  assert.equal((page.match(/<button class="sx-btn sx-btn-primary" type="submit">Make this change<\/button>/g) ?? []).length, 1);
+  assert.equal((page.match(/<button class="sx-btn sx-btn-primary" type="submit">Yes, start<\/button>/g) ?? []).length, 1);
+  assert.ok(page.includes(`<input type="hidden" name="request" value="`) && page.includes(`action="/systems/${r.system.id}/change"`)); // the text goes with the press: Seam reads it again at the press
   const [row] = kept(r);
   assert.ok(row.model === `recommend:${CHECK_ON.BEDROCK_MODEL_ID}` && row.done !== null && row.cost > 0 && row.words === draft);
 });
@@ -247,7 +251,7 @@ test("without the model, or past the limit of the month, the press calls nothing
   const calls = nova(none);
   const id = findingId(none, LARAVEL);
   const answer = await prepare(none, id);
-  assert.equal(answer.headers.get("location"), `/systems/${none.system.id}/change?finding=${id}`);
+  assert.equal(answer.headers.get("location"), next(none, id));
   assert.ok(box(await askPage(none, id)).startsWith("In the repository ada/shop:"));
   assert.deepEqual([calls.length, kept(none).length], [0, 0]);
   const full = await changeReady();
@@ -264,7 +268,7 @@ test("a forged, foreign or fixed finding gets nothing: no call, no row, no pre-f
   const calls = nova(r);
   const other = r.w.p.storage.one("INSERT INTO finding (system_id, key, kind, severity, rank, mark, source, title, what, why, fix, place, first_seen, last_seen) VALUES (?, 'x', 'support', 'high', 3, '', 's', 'Another system', 'w', 'w', 'f', 'p', 1, 1) RETURNING id", r.w.system).id;
   await prepare(r, 999);
-  assert.ok((await r.home()).includes("Seam has no recommended change for this problem now.")); // the note is on the security check, where the press came from
+  assert.ok((await r.home()).includes("Seam has no recommended change for this problem now.")); // the note is on Home, where the press came from
   for (const id of [999, 0, -1, other]) {
     const answer = await prepare(r, id === 0 ? "0" : id);
     assert.ok([302, 303, 404].includes(answer.status), `${id}`);
@@ -275,7 +279,7 @@ test("a forged, foreign or fixed finding gets nothing: no call, no row, no pre-f
   // the same ids on the form of Ask for a change: nothing starts
   for (const id of [999, other]) {
     const answer = await r.w.ada.post(`/systems/${r.system.id}/change`, { request: "Add a SECURITY.md that says how to report a problem.", consent: "yes", finding: String(id) });
-    assert.equal(answer.headers.get("location"), `/systems/${r.system.id}/change`);
+    assert.equal(answer.headers.get("location"), `/systems/${r.system.id}/#ask`);
   }
   assert.equal(r.w.p.storage.one("SELECT count(*) AS n FROM job WHERE kind = 'change'").n, 0);
   assert.equal(calls.length, 0);
@@ -289,41 +293,39 @@ const sendFrom = async (r, id, request) => {
   return r.w.ada.post(`/systems/${r.system.id}/change`, { request: request ?? box(await askPage(r, id)), consent: "yes", finding: String(id) });
 };
 
-test("a change started from a card goes back to that card and the card tells how it goes: running, ready with the link and Approve and merge, merged, with its date", async () => {
+test("a change started from a card goes back to that card and the card tells how it goes: working, ready with Yes, put it live and the link in the detail, merged, under Done", async () => {
   const r = await changeReady();
   const calls = nova(r);
   const id = findingId(r, LARAVEL);
   const sent = await sendFrom(r, id);
-  assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
-  assert.ok(r.job().state === "running" && JSON.parse(r.job().detail).finding === id);
+  const started = r.job();
+  assert.equal(sent.headers.get("location"), `/systems/${r.system.id}/#card-${started.id}`);
+  assert.ok(started.state === "running" && JSON.parse(started.detail).finding === id);
   assert.ok(!calls.some((one) => one.kind === "check")); // Seam's own vetted text, unchanged: the Nova check is not asked again (seen live)
   const homeNow = await r.home();
-  assert.ok(homeNow.includes(`id="finding-${id}"`), "the page has the address that the press returns to (seen live: it did not)");
+  assert.ok(homeNow.includes(`id="card-${started.id}"`), "the page has the address that the press returns to (seen live: it did not)");
   // the toast says what happened there: calm, and it links to the card
-  assert.match(toastOf(homeNow), new RegExp(`role="status"[^>]*><p>.*Seam is making the change.*<a href="#finding-${id}">Show where</a>`, "s"));
-  let card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
-  assert.match(card.face, /Seam is making this change\. It started \d+ \w+, \d\d:\d\d\./);
-  assert.ok(card.face.includes("Making the change") && !card.face.includes("<button") && !card.face.includes("Seam recommends"));
-  assert.ok(cardOn(await r.home(), "lodash").face.includes("Seam is making another change.") && !cardOn(await r.home(), "lodash").face.includes("Prepare this change")); // one change at a time
+  assert.match(toastOf(homeNow), new RegExp(`role="status"[^>]*><p>.*Seam is making the change.*<a href="#card-${started.id}">Show where</a>`, "s"));
+  let card = cardOn(await r.home(), "Laravel is out of support");
+  assert.ok(card.face.includes("Step 1 of 2: making the change. Nothing for you to do.") && card.face.includes('<li class="now">Seam is fixing</li>') && !card.face.includes("<button"));
+  assert.ok(cardOn(await r.home(), "lodash 4.17.15").face.includes("Seam is making another change.") && !cardOn(await r.home(), "lodash 4.17.15").face.includes("Let Seam do it")); // one change at a time
   await r.alarm();
   const job = r.job();
   assert.equal(job.state, "done");
   assert.equal(JSON.parse(job.detail).finding, id); // kept after the end, which keeps only the issue number otherwise
-  card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
-  assert.match(card.face, new RegExp(`Ready: <a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${HOST}</a>\\.`));
-  assert.ok(card.face.includes(`href="/systems/${r.system.id}/jobs/${job.id}/approve">Approve and merge</a>`) && card.face.includes("Change ready"));
-  assert.ok(!card.face.includes("Prepare this change"));
-  assert.equal((await r.home()).includes('aria-labelledby="card-change"'), false); // the change is on its card, not on a second one
-  const screen = (await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`)).text;
-  assert.ok(screen.includes("Approve and merge"));
-  assert.match(screen, /<h1>Move to Laravel 13[^<]*<\/h1>/, "the approve screen names Seam's recommendation, not the issue (seen live)");
-  assert.ok(!card.details?.includes?.("Seam opened no pull request"), "an older note hides while the change exists");
+  card = cardOn(await r.home(), "Seam moved your system off the old Laravel. Can it put this live?");
+  assert.match(card.all, new RegExp(`<a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${HOST}</a>`)); // the link is in the detail, under "For your developer"
+  assert.ok(!card.face.includes("pull request")); // and not on the face
+  assert.ok(card.face.includes(`action="/systems/${r.system.id}/jobs/${job.id}/merge"`) && card.face.includes(">Yes, put it live</button>") && card.face.includes('<li class="now">Ready for you</li>'));
+  assert.ok(!card.face.includes("Let Seam do it"));
+  assert.equal(((await r.home()).match(/class="fx-q"/g) ?? []).length, 1); // the change is on its card, not on a second one
+  const old = await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`); // the old screen of approval leads to the card
+  assert.equal(old.headers.get("location"), `/systems/${r.system.id}/#card-${job.id}`);
   addReviewer(r);
-  assert.ok(!cardOn(await r.home(r.w.reviewer), "Laravel 5.5 no longer gets security fixes").face.includes(">Approve and merge</a>")); // a reviewer cannot decide
-  await r.w.ada.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, { back: "home" });
-  card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
-  assert.match(card.face, new RegExp(`Merged on \\d+ \\w+: <a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${HOST}</a>\\.`));
-  assert.ok(card.face.includes("<span class=\"sx-status sx-good\">") && !card.face.includes("Approve and merge") && !card.face.includes("<button"));
+  assert.ok(!cardOn(await r.home(r.w.reviewer), "Seam moved your system off the old Laravel").face.includes(">Yes, put it live</button>")); // a reviewer cannot decide
+  await r.w.ada.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, {});
+  const merged = await r.home();
+  assert.ok(merged.includes(`<li id="card-${job.id}"><b>A change that Seam recommended</b><span>`) && !merged.includes('class="fx-q"')); // under Done, with its date
 });
 
 test("a change that fails says why in plain words on its card, and Try again is a new press that reuses the kept text", async () => {
@@ -335,47 +337,48 @@ test("a change that fails says why in plain words on its card, and Try again is 
   await r.alarm();
   assert.equal(r.job().state, "failed");
   assert.equal(JSON.parse(r.job().detail).finding, id);
-  const card = cardOn(await r.home(), "Laravel 5.5 no longer gets security fixes");
-  assert.ok(card.face.includes("Not done: The AI agent wrote no result, so Seam made no pull request."));
-  assert.ok(card.face.includes(">Try again</button>") && card.face.includes(`action="/systems/${r.system.id}/findings/${id}/prepare"`) && !card.face.includes("Prepare this change"));
+  const card = cardOn(await r.home(), "Laravel is out of support");
+  assert.ok(card.face.includes("Not done: The AI agent wrote no result, so Seam has nothing to put live."));
+  assert.ok(card.face.includes(">Try again</button>") && card.face.includes(`action="/systems/${r.system.id}/findings/${id}/prepare"`) && !card.face.includes("Let Seam do it"));
   const before = reviews(calls);
   const again = await prepare(r, id);
-  assert.equal(again.headers.get("location"), `/systems/${r.system.id}/change?finding=${id}`);
+  assert.equal(again.headers.get("location"), next(r, id));
   assert.equal(reviews(calls), before); // the kept text, no second call
   assert.equal(box(await askPage(r, id)), "Move Laravel to a supported line, and fix what the move breaks.");
 });
 
-test("the home counts a change of a card once: ready it counts, running or merged it does not, and a change typed on its own page still has its card on the home", async () => {
+test("the verdict counts a change of a card once: ready it counts, running or merged it does not, and a change typed in the box still has its card on the home", async () => {
   const r = await changeReady();
   nova(r);
-  const count = async () => Number(/<h1>(\d+) things? needs? you\./.exec(await r.home())?.[1] ?? 0);
-  const before = await count();
-  assert.ok(before >= 3);
+  const asks = async () => Number(/<h1>(\d+) things? (?:is|are) waiting for your yes\./.exec(await r.home())?.[1] ?? 0);
+  assert.equal(await asks(), 0); // what Seam can do is suggested, not asked
   const id = findingId(r, LARAVEL);
   await sendFrom(r, id);
-  assert.equal(await count(), before - 1); // running: Seam has it
+  assert.equal(await asks(), 0); // running: Seam has it
+  assert.match(await r.home(), /<h1>Nothing needs you\. Seam is working on 1 thing\.<\/h1>/);
   await r.alarm();
-  assert.equal(await count(), before); // ready: it waits for a yes, once, not twice
-  await r.w.ada.post(`/systems/${r.system.id}/jobs/${r.job().id}/merge`, { back: "home" });
-  assert.equal(await count(), before - 1); // merged
-  // a change typed on the Ask page names no card: it keeps its own card on the home
+  assert.equal(await asks(), 1); // ready: it waits for a yes, once, not twice
+  await r.w.ada.post(`/systems/${r.system.id}/jobs/${r.job().id}/merge`, {});
+  assert.equal(await asks(), 0); // merged
+  // a change typed in the box names no card: it keeps its own card on the home
   const typed = await changeReady();
   await typed.press();
   await typed.alarm();
   const home = await typed.home();
-  assert.match(home, /The change is ready in pull request #/);
-  assert.equal(Number(/<h1>(\d+) things? needs? you\./.exec(home)?.[1]), before + 1);
+  assert.match(home, /The change you asked for is ready\. Can Seam put it live\?/);
+  assert.match(home, /<h1>1 thing is waiting for your yes\.<\/h1>/);
 });
 
-test("every fix card shows its pull request with a link once there is one: ready, then merged", async () => {
+test("every fix card shows its pull request with a link in its detail once there is one: ready, then merged", async () => {
   const x = await world();
-  await x.approve("Update 2 parts to close 2 problems (requirements.txt)");
+  await x.approve("pyyaml");
   const [job] = x.jobs();
-  const link = new RegExp(`<a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${HOST}</a>\\.`);
-  const card = (home) => cardOn(home, `pull request #${job.pr_number}`).face;
-  assert.match(card(await x.page()), new RegExp(`Ready: ${link.source}`));
-  await x.w.ada.post(`/systems/${x.system.id}/jobs/${job.id}/merge`, { back: "home" });
-  assert.match(card(await x.page()), new RegExp(`Merged: ${link.source}`));
+  const link = new RegExp(`<a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${HOST}</a>`);
+  const card = cardOn(await x.page(), `pull request #${job.pr_number}`);
+  assert.match(card.all, link);
+  assert.ok(!card.face.includes("pull request")); // behind "What exactly changes?", and not on the face
+  await x.w.ada.post(`/systems/${x.system.id}/jobs/${job.id}/merge`, {});
+  assert.ok((await x.page()).includes(`<li id="card-${job.id}"><b>Fixed 2 security gaps</b>`)); // merged: it is under Done
 });
 
 // --- The break tests.
@@ -436,14 +439,14 @@ test("one change at a time for a card: while one runs or waits, a second press s
   const first = r.job();
   assert.equal(first.state, "running");
   const again = await sendFrom(r, id);
-  assert.equal(again.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
+  assert.equal(again.headers.get("location"), `/systems/${r.system.id}/#card-${first.id}`);
   assert.equal(r.job().id, first.id, "no second job");
   const handling = toastOf(await r.home());
-  assert.match(handling, /is-error" role="alert"><p>Seam is already handling this problem.*<a href="#problems">/s); // a refusal is a red toast
+  assert.match(handling, new RegExp(`is-error" role="alert"><p>Seam is already handling this problem.*<a href="#card-${first.id}">`, "s")); // a refusal is a red toast
   // the case seen live: the first change is ready (its pull request waits); a second press still starts nothing
   r.w.p.storage.run("UPDATE job SET state = 'done', pr_number = 3, branch = 'seam/change/' || id, detail = json_set(detail, '$.head', 'abc', '$.base', 'main') WHERE id = ?", first.id);
   const ready = await sendFrom(r, id);
-  assert.equal(ready.headers.get("location"), `/systems/${r.system.id}/#finding-${id}`);
+  assert.equal(ready.headers.get("location"), `/systems/${r.system.id}/#card-${first.id}`);
   assert.equal(r.job().id, first.id, "no second job while the first waits for approval");
-  assert.ok((await r.home()).includes("Seam is already handling this problem: pull request #3."));
+  assert.ok((await r.home()).includes("Seam is already handling this problem."));
 });

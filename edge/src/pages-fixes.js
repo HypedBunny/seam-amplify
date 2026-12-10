@@ -1,31 +1,27 @@
-// The markup of the lighter screens for fixes (release 1): the cards of a system's home, one for each thing that needs a person, and
-// the screen where an owner or an admin presses "Approve and merge". The outcome comes first, in few words; the detail sits behind
-// "Details". It uses the parts of the page (sx-status, sx-btn) and the classes `ls-*` of seam.css. Every text of a package came from
-// outside and is shown as text through html.js.
+// The markup of the founder's home (SEAM-EXPERIENCE): Seam asks, Seam works, Seam suggests, and what is done. Each thing is one card
+// with the same four steps (Found, Seam is fixing, Ready for you, Live). The face says it in plain words (words.js); everything
+// technical (versions, files, advisory ids, the pull request) is behind "What exactly changes?", under "For your developer". It uses
+// the parts of the page (sx-btn) and the classes `fx-*` of seam.css. Every text of a package came from outside and is shown as text
+// through html.js.
 
-import { ACTIVE, cardsOf, changeState, headId, kindOf, needsYou, rankOf, severityOf } from "./fixes.js";
+import { headId, changeState, rankOf } from "./fixes.js";
 import { findingOf, sentenceOf } from "./recommend.js";
-import { MERGE_WORDS } from "./facts.js";
-import { FILE, packageEntry, packagesOf } from "./jobs.js";
-import { mergeable, mergeState } from "./merge.js";
+import { MERGE_PLAIN } from "./facts.js";
+import { FILE } from "./jobs.js";
 import { html } from "./html.js";
-import { base, csrf, icon, more, plural } from "./pages.js";
+import { csrf, icon, plural } from "./pages.js";
 import { dateFormat } from "./py.js";
+import { blockOf, cardUrgency, doneTitle, partsOf, questionOf, readyLine, subStep, suggestLine, titleOf } from "./words.js";
 
 const mayAct = (f) => (f.role === "owner" || f.role === "admin") && f.system.accessLost === null;
 const day = (ms) => dateFormat(new Date(ms), "j M");
-const dayTime = (ms) => dateFormat(new Date(ms), "j M, H:i");
 
-// A job's pull request on the host, as a link inside a sentence ("pull request #5 on the host"): its number alone when no address is kept (the demo keeps none).
+// A job's pull request on the host, as a link in a sentence ("pull request #5 on the host"): its number alone when no address is kept (the demo keeps none).
 export const prLink = (job, host) => (job.pr_url ? html`<a href="${job.pr_url}" rel="noopener noreferrer">pull request #${job.pr_number} on ${host}</a>` : html`pull request #${job.pr_number} on ${host}`);
-// The life cycle of a change that was started from a card, in one line: what happens now, with the link once there is a pull request.
-function changeLine(f, job) {
-  const state = changeState(job);
-  if (state === "running") return html`Seam is making this change. It started ${dayTime(job.asked)}.`;
-  if (state === "merged") return html`Merged on ${day(JSON.parse(job.detail || "{}").merged.at)}: ${prLink(job, f.host)}.`;
-  if (state === "failed") return html`Not done: ${(job.said || "Seam made no pull request.").split(" It said: ")[0]}`;
-  return html`Ready: ${prLink(job, f.host)}.`;
-}
+
+// How far a thing is: the same four steps on every item. `at` is the step that it is at.
+const STEPS = ["Found", "Seam is fixing", "Ready for you", "Live"];
+export const track = (at) => html`<ol class="fx-track" aria-label="How far it is: ${STEPS[at]}">${STEPS.map((name, one) => html`<li class="${one < at ? "did" : one === at ? "now" : ""}">${name}</li>`)}</ol>`;
 
 const SEVERITY = {
   critical: html`<span class="sx-status sx-bad">${icon("bad")}Critical</span>`,
@@ -34,52 +30,19 @@ const SEVERITY = {
   low: html`<span class="sx-status sx-info">${icon("idle")}Low</span>`,
 };
 const sev = (one) => SEVERITY[one] ?? SEVERITY.moderate;
-
 const ver = (v) => html`<span class="sx-ver">${v}</span>`;
-const list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 const advisory = (one) => one.key.split(":").pop();
-const isNew = (entry) => (entry.single ? entry.single.isNew : entry.isNew);
-
-const KIND_NOUN = { "Package problem": ["package problem", "package problems"], "End of support": ["end of support", "end of support"], "CDN library": ["CDN library", "CDN libraries"], Alert: ["alert", "alerts"] };
-// "2 package problems, 1 end of support." The kinds of the cards that need a person, in a fixed order; "" when there is none.
-export function kindLine(cards) {
-  const parts = Object.entries(KIND_NOUN).map(([kind, [one, many]]) => [cards.filter((card) => kindOf(card) === kind).length, one, many]).filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
-  return parts.length ? `${parts.join(", ")}.` : "";
-}
-const kindChip = (one) => html`<span class="ls-kind">${kindOf(one)}</span>`;
-
-// What a card says it does, from the packages it moves: [{ name, from, to, problems }].
-function titleOf(parts, major) {
-  const problems = parts.reduce((sum, one) => sum + (one.problems ?? 0), 0);
-  if (parts.length === 1) return major ? `Move ${parts[0].name} to a new major version` : `Update ${parts[0].name} to close ${problems} problem${plural(problems)}`;
-  return `Update ${parts.length} parts to close ${problems} problems`;
-}
-const lineOf = (parts) => (parts.length === 1 ? html`${parts[0].name} ${ver(parts[0].from)} to ${ver(parts[0].to)}.` : html`${list(parts.map((one) => one.name))}, grouped in one fix.`);
-
-// The parts of a card, whatever its kind: the table, the problems one by one, and the ways round.
-function partsOf(card) {
-  if (card.kind === "job") return { parts: packagesOf(JSON.parse(card.job.detail || "{}")), major: JSON.parse(card.job.detail || "{}").major === true };
-  if (card.kind === "fix") return { parts: card.rec.packages.map(packageEntry), major: card.rec.major };
-  return { parts: [], major: false };
-}
-const fileOf = (card) => {
-  if (card.kind === "job") {
-    const d = JSON.parse(card.job.detail || "{}");
-    return d.file ?? FILE;
-  }
-  return card.kind === "fix" ? card.rec.file : "";
-};
 
 // Its issue: the link once filed (an address Seam makes itself); a quiet button before, for an owner.
-function issueCell(f, one) {
+function issueCell(f, one, words = "Open an issue instead") {
   if (one.acts === false) return "";
   if (one.issue_number > 0) return html`<a href="${one.issue_url}" rel="noopener noreferrer">Issue #${one.issue_number} on ${f.host}</a>`;
   if (one.issue_number === 0) return html`<span class="sx-muted">Being filed as an issue…</span>`;
   if (f.role !== "owner") return "";
-  return html`<form method="post" action="/systems/${f.system.id}/findings/${one.id}/issue">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" aria-label="Open an issue instead: ${one.title}">Open an issue instead</button></form>`;
+  return html`<form method="post" action="/systems/${f.system.id}/findings/${one.id}/issue">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" aria-label="${words}: ${one.title}">${words}</button></form>`;
 }
 
-// SEAM-AMPLIFY-1: "Explain this finding" (explain.js). The kept explanation, marked as the model's; the owner's button while there is none.
+// "Explain this finding" (explain.js). The kept explanation, marked as the model's; the owner's button while there is none.
 function explainWords(c, id) {
   const row = c.explain?.kept?.get(id);
   if (!row) return "";
@@ -95,7 +58,7 @@ function explainCell(f, c, one) {
   return html`<form class="sx-explain-ask" method="post" action="/systems/${f.system.id}/findings/${one.id}/explain">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" aria-label="Explain this finding: ${one.title}">Explain this</button><span class="sx-small sx-muted">${used.count} of ${limits.personCount} this month</span></form>`;
 }
 
-// Why Seam cannot fix a problem by itself, in its own words (or those of the last fix that did not work).
+// Why Seam cannot do a problem by itself, in its own words (or those of the last fix that did not work).
 function whyOf(c, card) {
   const entry = card.entries[0];
   const group = entry.single ? entry.package : entry;
@@ -107,164 +70,122 @@ function whyOf(c, card) {
 const problemItem = (c, one, name) =>
   html`<li id="entry-${one.id}">${sev(one.severity)}<b>${name ?? one.title}</b><span class="note">${one.why} <span class="sx-small">${one.key.startsWith("vuln:") ? html`Advisory ${advisory(one)}. ` : ""}From ${one.source}.</span></span>${explainWords(c, one.id)}</li>`;
 
-function details(f, c, card) {
-  const { parts } = partsOf(card);
-  const entries = card.entries;
+const fileOf = (item) => {
+  if (item.card?.kind === "job") return JSON.parse(item.card.job.detail || "{}").file ?? FILE;
+  return item.card?.kind === "fix" ? item.card.rec.file : "";
+};
+
+// What exactly changes: why, then what a developer needs (the versions, the files, the advisories, the pull request), the ways round, and the promise.
+// Opens in place (<details>), and works without scripts.
+function detail(f, c, item, summary) {
+  const { card, job } = item;
+  const d = job ? JSON.parse(job.detail || "{}") : {};
+  const { parts } = card ? partsOf(card) : { parts: [] };
+  const entries = card?.entries ?? [];
   const items = entries.flatMap((entry) => {
     const group = entry.single ? entry.package : entry;
     return group ? group.items.map((one) => [one, `${group.name} ${group.version}`]) : [[entry.single, undefined]];
   });
   const first = items[0]?.[0];
-  const unfixed = card.kind === "person" ? entries.map((entry) => (entry.single ? entry.package : entry)).filter(Boolean) : [];
-  return more(
-    "Details",
-    html`${card.kind === "person" && findingOf(card).acts !== false && !card.change ? html`<p class="note">${whyOf(c, card)}</p>` : ""}${card.change?.state === "failed" && card.change.said.includes(" It said: ") ? html`<p class="note">The AI agent said: ${card.change.said.split(" It said: ").slice(1).join(" It said: ")}</p>` : ""}${parts.length ? html`<table class="ls-parts"><thead><tr><th scope="col">Part</th><th scope="col">Now</th><th scope="col">After</th><th scope="col">File</th></tr></thead><tbody>${parts.map((one) => html`<tr><td>${one.name}</td><td class="sx-ver">${one.from}</td><td class="sx-ver">${one.to}</td><td><code>${fileOf(card)}</code></td></tr>`)}</tbody></table>` : card.kind === "person" ? html`<dl class="ls-facts">${unfixed.map((one) => html`<dt>Part</dt><dd>${one.name} ${ver(one.version)}</dd><dt>Move to</dt><dd>${one.fixVersion ? ver(one.fixVersion) : "No fixed version yet"}</dd><dt>Found in</dt><dd>${one.place}</dd>`)}${entries.map((entry) => entry.single && !entry.package && html`<dt>Found in</dt><dd>${entry.single.place}</dd><dt>Advisory</dt><dd>${entry.single.source}</dd>`)}</dl>` : ""}
-${items.length ? html`<div><h3>The ${items.length} problem${plural(items.length)}</h3><ul class="ls-items">${items.map(([one, name]) => problemItem(c, one, name))}</ul></div>` : ""}
+  const worst = entries.length ? entries.reduce((a, b) => (rankOf(b) > rankOf(a) ? b : a)) : null;
+  const why = worst ? (worst.single ?? worst).why : job ? `You asked for it on ${day(job.asked)}.` : "";
+  const unfixed = card?.kind === "person" ? entries.map((entry) => (entry.single ? entry.package : entry)).filter(Boolean) : [];
+  const files = job?.kind === "lock" ? [d.file, d.manifest].filter(Boolean) : job?.kind === "pin" ? [FILE] : [];
+  return html`<details class="fx-more"><summary>${summary}</summary><div class="fx-detail">
+<div><h4>Why</h4><p>${why}</p></div>
+<div><h4>For your developer</h4>
+${(entries[0]?.single ? entries[0].package : entries[0])?.repoName && html`<p class="note">In the repository ${(entries[0].single ? entries[0].package : entries[0]).repoName}.</p>`}
+${card?.kind === "person" && findingOf(card).acts !== false && !card.change ? html`<p class="note">${whyOf(c, card)}</p><p class="note">What Seam would change: ${sentenceOf(card)}</p>` : ""}${card?.change?.state === "failed" && card.change.said.includes(" It said: ") ? html`<p class="note">The AI agent said: ${card.change.said.split(" It said: ").slice(1).join(" It said: ")}</p>` : ""}
+${parts.length ? html`<table class="ls-parts"><thead><tr><th scope="col">Part</th><th scope="col">Now</th><th scope="col">After</th><th scope="col">File</th></tr></thead><tbody>${parts.map((one) => html`<tr><td>${one.name}</td><td class="sx-ver">${one.from}</td><td class="sx-ver">${one.to}</td><td><code>${fileOf(item)}</code></td></tr>`)}</tbody></table>` : unfixed.length ? html`<dl class="ls-facts">${unfixed.map((one) => html`<dt>Part</dt><dd>${one.name} ${ver(one.version)}</dd><dt>Move to</dt><dd>${one.fixVersion ? ver(one.fixVersion) : "No fixed version yet"}</dd><dt>Found in</dt><dd>${one.place}</dd>`)}</dl>` : entries.some((entry) => entry.single && !entry.package) ? html`<dl class="ls-facts">${entries.map((entry) => entry.single && !entry.package && html`<dt>Found in</dt><dd>${entry.single.place}</dd><dt>Advisory</dt><dd>${entry.single.source}</dd>`)}</dl>` : ""}
+${files.length ? html`<p class="note">${files.length} file${plural(files.length)} change${files.length === 1 ? "s" : ""}: ${files.map((one) => html`<code>${one}</code> `)}</p>` : ""}${items.length ? html`<h4>The ${items.length} known problem${plural(items.length)}</h4><ul class="ls-items">${items.map(([one, name]) => problemItem(c, one, name))}</ul>` : ""}
 ${entries.map((entry) => entry.support && html`<p class="note">Its line ${entry.line} no longer gets security fixes.</p>`)}
-${card.kind === "job" ? html`<dl class="ls-facts"><dt>Pull request</dt><dd>${card.job.pr_url ? html`<a href="${card.job.pr_url}" rel="noopener noreferrer">Pull request ${card.job.pr_number} on ${f.host}</a>` : html`Pull request ${card.job.pr_number} on ${f.host}`}</dd></dl>` : ""}
-${first ? html`<div><h3>Other ways</h3><div class="ls-acts">${viaIssue(f, c, card) ? "" : issueCell(f, first)}${explainCell(f, c, first)}</div>${f.role === "owner" || f.role === "admin" || first.issue_number > 0 ? html`<p class="sx-small sx-muted">Everyone who can read the issues of ${f.system.repository} on ${f.host} can read an issue.</p>` : ""}</div>` : ""}`,
-  );
+${job?.pr_number > 0 ? html`<p class="note">${prLink(job, f.host)}${job.branch ? html`, branch <code>${job.branch}</code>` : ""}.</p>` : ""}
+${first ? html`<div class="fx-ways">${viaIssue(f, c, card) ? "" : issueCell(f, first)}${explainCell(f, c, first)}</div>${f.role === "owner" || f.role === "admin" || first.issue_number > 0 ? html`<p class="sx-small sx-muted">Everyone who can read the issues of ${f.system.repository} on ${f.host} can read an issue.</p>` : ""}` : ""}
+</div>
+<p class="sx-small sx-muted fx-promise">${MERGE_PLAIN}</p></div></details>`;
 }
 
-// The action of a pull request of Seam that waits for a yes: approve (a link to the screen where it is decided), or the words why not.
-function jobActions(f, job, press, running) {
+// A card of a person that holds a card of a problem and no change started from it: Seam cannot do it, or the change is off.
+const viaIssue = (f, c, card) => card?.kind === "person" && card.change === undefined && f.role === "owner" && !c.change?.on && !c.demo && f.system.accessLost === null;
+
+// The press of "Yes, put it live": the merge, in place. The answer comes back to this card, as a toast.
+function yesButtons(f, job, title) {
+  return html`<form method="post" action="/systems/${f.system.id}/jobs/${job.id}/merge">${csrf(f)}<button class="sx-btn sx-btn-primary" type="submit" aria-label="Yes, put it live: ${title}">Yes, put it live</button></form><form method="post" action="/systems/${f.system.id}/jobs/${job.id}/later">${csrf(f)}<input type="hidden" name="when" value="later"><button class="sx-btn" type="submit" aria-label="Not now: ${title}">Not now</button></form>`;
+}
+
+const eyebrow = (card) => (card === null ? "" : html`<p class="fx-urg">${cardUrgency(card)}</p>`);
+
+// Seam asks you: a pull request that is ready. Roles: an owner or an admin answers; a reviewer sees the question and how far it is.
+export function askCard(f, c, item) {
+  const { card, job } = item;
   const state = changeState(job);
-  if (state === "running") return html`<span class="sx-small sx-muted">${running}</span>`;
-  if (state === "merged") {
-    const d = JSON.parse(job.detail || "{}");
-    return html`<span class="sx-small sx-muted">Merged ${d.merged.by ? html`by ${d.merged.by} ` : ""}on ${day(d.merged.at)}. Seam looks again soon.</span>`;
-  }
-  if (state === "unknown") return html`<span class="sx-small sx-muted">Seam did not record the commit of this pull request, so it cannot merge it. A person can merge it on ${f.host}.</span>`;
-  return mayAct(f) ? html`<a class="${press}" href="/systems/${f.system.id}/jobs/${job.id}/approve">Approve and merge</a>` : html`<span class="sx-small sx-muted">An owner or an admin approves it.</span>`;
+  const question = questionOf(card, job);
+  const acts = state === "unknown" ? html`<span class="sx-small sx-muted">Seam did not record the commit of this change, so it cannot put it live. A person can do it on ${f.host}.</span>` : mayAct(f) ? yesButtons(f, job, question) : html`<span class="sx-small sx-muted">An owner or an admin answers this.</span>`;
+  return html`<section class="fx-card is-ask" id="card-${job.id}" aria-labelledby="q-${job.id}">${eyebrow(card)}<h3 class="fx-q" id="q-${job.id}">${question}</h3><p class="fx-plain">${readyLine(card, job)}</p>${track(2)}<div class="fx-acts">${acts}${detail(f, c, item, "What exactly changes?")}</div></section>`;
 }
 
-// A card of a person whose one visible action is an issue: this Seam makes no changes, so there is no change to prepare.
-const viaIssue = (f, c, card) => card.kind === "person" && card.change === undefined && f.role === "owner" && !c.change?.on && !c.demo && f.system.accessLost === null;
+// Seam is working on: a fix or a change that Seam makes now.
+export function workingCard(f, c, item) {
+  const { card, job } = item;
+  return html`<section class="fx-card" id="card-${job.id}" aria-labelledby="w-${job.id}"><div class="fx-row"><h3 class="fx-t" id="w-${job.id}">${card ? titleOf(card) : doneTitle(job)}</h3><p class="fx-s">${subStep(job)}. Nothing for you to do.</p></div>${track(1)}</section>`;
+}
 
-// The one action of a card that Seam cannot fix by itself (SEAM-RECOMMEND-1), by where its change is. The founder never writes a request:
-// the press opens "Ask for a change" with the text that Seam prepared. The way round is an issue, behind Details; it is the one visible
-// action only when this Seam makes no changes.
-function personActions(f, c, card) {
-  const job = card.change;
-  const state = job && changeState(job);
-  if (state === "running" || state === "merged" || f.system.accessLost !== null) return "";
-  if (state === "ready" || state === "unknown") return jobActions(f, job, "sx-btn sx-btn-primary", "");
-  const item = findingOf(card);
-  if (item.acts === false) return "";
-  if (f.role !== "owner") return html`<span class="sx-small sx-muted">The owner of this system prepares it.</span>`;
+// The step that asks for the consent, in place on the card of a recommended change: the vetted text, plainly, the agreement and "Yes, start".
+function consentStep(f, c, card, step) {
   const ch = c.change;
-  if (viaIssue(f, c, card)) return issueCell(f, item);
-  if (ch.job && ACTIVE.includes(ch.job.state)) return html`<span class="sx-small sx-muted">Seam is making another change. You can prepare this one when it ends.</span>`;
+  return html`<form method="post" action="/systems/${f.system.id}/change" class="fx-step">${csrf(f)}<input type="hidden" name="finding" value="${step.id}"><input type="hidden" name="request" value="${step.text}">
+<p class="fx-plain">Seam will ask an AI agent to make this change. You can read it first:</p><blockquote class="fx-text">${step.text}</blockquote>
+<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>${consentWords(ch.provider, ch.caps.keepDays)}</span></label>
+<div class="fx-acts"><button class="sx-btn sx-btn-primary" type="submit">Yes, start</button><a class="sx-btn sx-btn-quiet" href="/systems/${f.system.id}/#finding-${step.id}">Not now</a><span class="fx-count">${ch.used} of ${ch.limit} this month</span></div></form>`;
+}
+// The agreement that the owner gives before Seam sends the code and a request to the AI provider. It is a legal text: the same words in every place.
+export const consentWords = (provider, days) => `I agree that Seam sends this repository's code and my request to ${provider}, which makes the change. It keeps them until Seam deletes them, ${days} days after the job ends.`;
+
+// What the owner can press on a suggestion of a person card (a change that Seam makes from a recommendation).
+function personAction(f, c, card) {
+  const state = card.change && changeState(card.change);
+  if (f.system.accessLost !== null) return "";
+  const found = findingOf(card);
+  if (found.acts === false) return html`<span class="sx-small sx-muted">Seam opens issues and fixes in the first repository of a system only.</span>`;
+  if (f.role !== "owner") return html`<span class="sx-small sx-muted">The owner of this system decides.</span>`;
+  const ch = c.change;
+  if (viaIssue(f, c, card)) return issueCell(f, found, "Open an issue for your developer");
+  if (ch.job && ["waiting", "running", "publishing"].includes(ch.job.state)) return html`<span class="sx-small sx-muted">Seam is making another change. You can start this one when it ends.</span>`;
   if (ch.used >= ch.limit) return html`<span class="sx-small sx-muted">${ch.usedWords}</span>`;
-  const label = state === "failed" ? "Try again" : "Prepare this change";
-  return html`<form method="post" action="/systems/${f.system.id}/findings/${headId(card.entries[0])}/prepare">${csrf(f)}<button class="sx-btn sx-btn-primary" type="submit" aria-label="${label}: ${item.title}">${label}</button></form>`;
+  const label = state === "failed" ? "Try again" : "Let Seam do it";
+  return html`<form method="post" action="/systems/${f.system.id}/findings/${headId(card.entries[0])}/prepare">${csrf(f)}<button class="sx-btn" type="submit" aria-label="${label}: ${titleOf(card)}">${label}</button></form>`;
 }
 
-// The one action of a card: approve (a link to the screen where it is decided), prepare, or a word.
-function actions(f, c, card, lead) {
-  const press = lead ? "sx-btn sx-btn-primary" : "sx-btn";
-  if (card.kind === "job") return jobActions(f, card.job, press, "Seam is making this fix now. It usually takes one to five minutes.");
-  if (card.kind === "fix") {
-    if (!mayAct(f)) return html`<span class="sx-small sx-muted">An owner or an admin prepares it.</span>`;
-    const label = "Prepare fix";
-    return html`<form method="post" action="/systems/${f.system.id}/fixes">${csrf(f)}<input type="hidden" name="fix" value="${card.rec.id}"><button class="${press}" type="submit" aria-label="${label}: ${titleOf(card.rec.packages.map(packageEntry), card.rec.major)} (${card.rec.file})">${label}</button></form>`;
-  }
-  return personActions(f, c, card);
-}
+// Seam suggests: what Seam found and can do. A fix that needs no AI starts at once; a recommended change opens the step of consent.
+// The title of a suggestion, as the founder reads it.
+export const suggestTitle = ({ card, job }) => (card ? titleOf(card) : doneTitle(job));
 
-// The chip of a card of a person, by where its change is: [class, icon, words].
-const STAGE = {
-  "": ["sx-warn", "warn", "Change recommended"],
-  running: ["sx-wait", "wait", "Making the change"],
-  ready: ["sx-good", "good", "Change ready"],
-  unknown: ["sx-good", "good", "Change ready"],
-  merged: ["sx-good", "good", "Merged"],
-  failed: ["sx-bad", "bad", "Not done"],
-};
-
-function card(f, c, one, at) {
-  const lead = at === 0 && needsYou(one);
-  const entry = one.entries[0];
-  const group = entry.single ? entry.package : entry;
-  const worst = one.entries.reduce((a, b) => (rankOf(b) > rankOf(a) ? b : a));
-  let title;
+// `named`: another suggestion has the same title, so the building block's name follows the title as a quiet label.
+export function suggestCard(f, c, item, named = false) {
+  const { card, job, waits, failed } = item;
+  const id = job ? `card-${job.id}` : card.kind === "person" ? `finding-${headId(card.entries[0])}` : `fix-${card.rec.id}`;
+  const title = card ? titleOf(card) : doneTitle(job);
+  const stepOpen = card?.kind === "person" && c.step && c.step.id === headId(card.entries[0]) && f.role === "owner";
   let line;
-  let chips;
-  if (one.kind === "person") {
-    title = group ? html`${group.name} ${ver(group.version)} has ${group.items.length} known problem${plural(group.items.length)}` : entry.single.title;
-    const stage = one.change && changeState(one.change);
-    const asks = findingOf(one).acts !== false; // Seam changes the first repository of a system only
-    line = !asks ? whyOf(c, one) : one.change ? changeLine(f, one.change) : html`<b>Seam recommends:</b> ${sentenceOf(one)}`;
-    const status = STAGE[stage ?? ""] ?? STAGE[""];
-    chips = html`${kindChip(one)}${sev(severityOf(worst))}<span class="sx-status ${asks ? status[0] : "sx-warn"}">${icon(asks ? status[1] : "warn")}${asks ? status[2] : "Needs a person"}</span>${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
-  } else {
-    const { parts, major } = partsOf(one);
-    title = titleOf(parts, major);
-    line = html`${lineOf(parts)}${major ? " A new major version can break the system, so a person must test it." : ""}`;
-    const state =
-      one.kind === "fix"
-        ? html`<span class="sx-status sx-idle">${icon("wait")}Fix not prepared</span>`
-        : one.job.state === "running"
-          ? html`<span class="sx-status sx-wait">${icon("wait")}Making the fix</span>`
-          : mergeState(one.job) === "merged"
-            ? html`<span class="sx-status sx-good">${icon("good")}Merged</span>`
-            : html`<span class="sx-status sx-good">${icon("good")}Fix ready</span>`;
-    chips = html`${kindChip(one)}${sev(severityOf(worst))}${state}${one.entries.some(isNew) && html`<span class="sx-tag">New</span>`}`;
-  }
-  // the latest try of this fix that did not work: in words, beside a status that is not colour alone
-  const tried = one.kind === "fix" ? one.rec.packages.map((p) => c.jobs?.get(c.packageKey(p))).find((job) => job?.state === "failed" && job.said) : undefined;
-  return html`<section class="ls-card"${one.kind === "person" ? html` id="finding-${findingOf(one).id}"` : ""} aria-labelledby="card-${at}"><h2 id="card-${at}">${title}</h2><p class="ls-line">${line}</p>${one.kind === "job" && one.job.state === "done" && one.job.pr_number > 0 && html`<p class="ls-line">${mergeState(one.job) === "merged" ? "Merged" : "Ready"}: ${prLink(one.job, f.host)}.</p>`}${tried && html`<p class="ls-line"><span class="sx-status sx-bad">${icon("bad")}Not done</span> ${tried.said}</p>`}${group?.repoName && html`<p class="ls-line">In the repository ${group.repoName}.${group.acts === false ? " Seam opens issues and fixes in the first repository of a system only." : ""}</p>`}<p class="ls-chips">${chips}</p><div class="ls-acts">${actions(f, c, one, lead)}</div>${details(f, c, one)}</section>
-`;
+  if (waits) line = "Ready when you are. Seam asks again tomorrow.";
+  else if (failed) line = html`Not done: ${(job.said || "Seam made no pull request.").split(" It said: ")[0]}`;
+  else line = card ? suggestLine(card) : "";
+  let action = "";
+  if (waits) action = mayAct(f) ? html`<form method="post" action="/systems/${f.system.id}/jobs/${job.id}/later">${csrf(f)}<input type="hidden" name="when" value="now"><button class="sx-btn" type="submit" aria-label="Look at it now: ${title}">Look at it now</button></form>` : "";
+  else if (card === null) action = failed ? html`<span class="sx-small sx-muted">Ask again in the box above, if you still need it.</span>` : "";
+  else if (card.kind === "fix") {
+    action = mayAct(f)
+      ? html`<form method="post" action="/systems/${f.system.id}/fixes">${csrf(f)}<input type="hidden" name="fix" value="${card.rec.id}"><button class="sx-btn" type="submit" aria-label="${failed ? "Try again" : "Let Seam do it"}: ${title}">${failed ? "Try again" : "Let Seam do it"}</button></form>`
+      : html`<span class="sx-small sx-muted">An owner or an admin starts it.</span>`;
+  } else action = personAction(f, c, card);
+  return html`<section class="fx-card" id="${id}" aria-labelledby="s-${id}"><div class="fx-row"><h3 class="fx-t" id="s-${id}">${title}${card && html` <span class="fx-urg">${cardUrgency(card)}</span>`}${named && card && blockOf(card) && html` <span class="fx-block">${blockOf(card)}</span>`}</h3><p class="fx-s">${line}</p>${stepOpen ? "" : html`<div class="fx-act">${action}</div>`}</div>${stepOpen ? consentStep(f, c, card, c.step) : ""}${card ? detail(f, c, item, "What exactly is this?") : failed && job.said.includes(" It said: ") ? html`<details class="fx-more"><summary>What the AI agent said</summary><div class="fx-detail"><p>${job.said.split(" It said: ").slice(1).join(" It said: ")}</p></div></details>` : ""}</section>`;
 }
 
-// The cards.
-export function fixCards(f, c) {
-  const { cards, watch } = cardsOf(c);
-  return { cards, watch, html: html`<div id="problems">${cards.map((one, at) => card(f, c, one, at))}</div>` };
-}
+// The cards, by group. Each group is a section with its own title; a group with no card is not drawn.
+export const group = (title, id, cards) => (cards.length ? html`<section class="fx-grp" id="${id}" aria-labelledby="${id}-h"><h2 class="fx-h" id="${id}-h">${title}</h2>${cards}</section>` : "");
 
-// The screen of one pull request of Seam: what changes, in three lines, and the one decision. A fix, a group or a change.
-export function approve(f, c) {
-  const job = c.job;
-  const d = JSON.parse(job.detail || "{}");
-  const state = mergeState(job);
-  const parts = job.kind === "change" ? [] : packagesOf(d);
-  const major = d.major === true;
-  const asked = job.kind === "change" ? (d.request ?? "") : "";
-  // a change started from a card is named by Seam's recommendation for that card, not by its issue
-  const fromCard = job.kind === "change" && d.finding ? (c.groups ?? []).find((entry) => (entry.single ? [entry.single] : entry.items ?? []).some((one) => one.id === d.finding)) : undefined;
-  const title = fromCard ? sentenceOf({ kind: "person", entries: [fromCard] }).replace(/\.$/, "") : job.kind === "change" ? changeTitle(asked, d.issue) : titleOf(parts, major);
-  const groups = (c.groups ?? []).map((entry) => (entry.single ? entry.package : entry)).filter((group) => group && parts.some((one) => one.name === group.name && one.from === group.version));
-  const items = groups.flatMap((group) => group.items.map((one) => [one, `${group.name} ${group.version}`]));
-  const files = job.kind === "lock" ? [d.file, d.manifest].filter(Boolean) : job.kind === "pin" ? [FILE] : [];
-  const press = html`<form method="post" action="/systems/${f.system.id}/jobs/${job.id}/merge">${csrf(f)}<input type="hidden" name="back" value="approve"><button class="sx-btn sx-btn-primary" type="submit" aria-label="Approve and merge: pull request #${job.pr_number}">Approve and merge</button></form>`;
-  return base(f, c, {
-    title: html`${title} · ${f.system.name} · Seam`,
-    body: html`<main class="sx-body ls">
-  <a class="ls-back" href="/systems/${f.system.id}/">Back to ${f.system.name}</a>
-  <h1>${title}</h1>
-  <p class="ls-chips">${state === "merged" ? html`<span class="sx-status sx-good">${icon("good")}Merged</span>` : ""}<span class="sx-status sx-idle">${icon("open")}Pull request ${job.pr_number}</span></p>
-  <ul class="ls-list">${parts.map((one) => html`<li>${icon("tick")}<span>${one.name} moves from ${ver(one.from)} to ${ver(one.to)}.</span></li>`)}${files.length ? html`<li>${icon("tick")}<span>${files.length} file${plural(files.length)} change${files.length === 1 ? "s" : ""}. Your pages, prices and text do not.</span></li>` : ""}${job.kind === "change" ? html`<li>${icon("tick")}<span>An AI agent made this change. Read the pull request on ${f.host} to see what it changes.</span></li>` : ""}</ul>
-  <section class="ls-decide" aria-label="Decision"><div class="ls-acts">${state === "ready" && mayAct(f) ? press : state === "merged" ? html`<a class="sx-btn" href="/systems/${f.system.id}/">Back to ${f.system.name}</a>` : html`<span class="sx-small sx-muted">${state === "unknown" ? `Seam did not record the commit of this pull request, so it cannot merge it. A person can merge it on ${f.host}.` : "An owner or an admin approves it."}</span>`}</div><p class="sx-small sx-muted">${MERGE_WORDS}</p></section>
-  ${more(
-    "Details",
-    html`${parts.length ? html`<table class="ls-parts"><thead><tr><th scope="col">Part</th><th scope="col">Now</th><th scope="col">After</th><th scope="col">File</th></tr></thead><tbody>${parts.map((one) => html`<tr><td>${one.name}</td><td class="sx-ver">${one.from}</td><td class="sx-ver">${one.to}</td><td><code>${d.file ?? FILE}</code></td></tr>`)}</tbody></table>` : ""}
-${items.length ? html`<div><h3>The ${items.length} problem${plural(items.length)}</h3><ul class="ls-items">${items.map(([one, name]) => html`<li>${sev(one.severity)}<b>${name}</b><span class="note">${one.why} <span class="sx-small">Advisory ${advisory(one)}.</span></span></li>`)}</ul></div>` : ""}
-<dl class="ls-facts"><dt>Made on</dt><dd>Branch <code>${job.branch}</code>. ${job.kind === "change" ? "Seam wrote the changed files on a branch of its own." : "Seam moved the versions in a job of its own, which runs none of your code."}</dd><dt>Who can approve</dt><dd>An owner or an admin of this system.</dd><dt>On ${f.host}</dt><dd>${job.pr_url ? html`<a href="${job.pr_url}" rel="noopener noreferrer">Open pull request ${job.pr_number}</a>` : html`Pull request ${job.pr_number}`}</dd></dl>`,
-    true,
-  )}
-</main>`,
-  });
-}
-
-// Beside a change of "Ask for a change": the one way to its screen of approval.
-// A change's name: its words while it runs; after it ends Seam keeps only the issue that holds them (endChange).
-export const changeTitle = (asked, issue) => (asked ? `Change: ${asked.length > 80 ? `${asked.slice(0, 79)}…` : asked}` : issue ? `The change asked in issue #${issue}` : "A change");
-
-export function approveLink(f, job) {
-  if (!mayAct(f) || !mergeable(job)) return "";
-  const state = mergeState(job);
-  if (state === "merged") return html`<span class="sx-status sx-good">${icon("good")}Merged</span>`;
-  if (state === "unknown") return html`<span class="sx-small sx-muted">Seam did not record this pull request's commit, so it cannot merge it. A person can merge it on ${f.host}.</span>`;
-  return html`<a class="sx-btn sx-btn-small" href="/systems/${f.system.id}/jobs/${job.id}/approve">Approve and merge</a>`;
+// Done: the latest merged fixes and changes, newest first, each with its day. The full log is History.
+export function doneList(f, done) {
+  if (done.length === 0) return "";
+  return html`<section class="fx-grp" id="done" aria-labelledby="done-h"><h2 class="fx-h" id="done-h">Done</h2><div class="fx-card"><ul class="fx-done">${done.map(({ job, at }) => html`<li id="card-${job.id}"><b>${doneTitle(job)}</b><span>${day(at)}</span></li>`)}</ul></div><p class="fx-see"><a href="/systems/${f.system.id}/history">See everything</a></p></section>`;
 }

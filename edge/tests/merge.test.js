@@ -1,24 +1,26 @@
-// "Approve and merge" (SEAM-FIXES-2): an owner or an admin merges a pull request that Seam opened, and only then; every guard
+// "Yes, put it live" (SEAM-FIXES-2): an owner or an admin merges a pull request that Seam opened, and only then; every guard
 // has a break test. Against the made-up host (its pull requests and merges). No network, no model.
 //
 //     node --test edge/tests/
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MERGE_WORDS, REPOSITORY_APP } from "../src/facts.js";
+import { MERGE_PLAIN, REPOSITORY_APP } from "../src/facts.js";
 import { claimMerge, approveAndMerge, MERGE_GUARDS } from "../src/merge.js";
 import { readSettings } from "../src/settings.js";
 import { blobSha } from "./madeuphost.mjs";
 import { toastOf } from "./madeupagents.mjs";
 import { world } from "./fixworld.mjs";
 
-const PIN_TITLE = "Update 2 parts to close 2 problems (requirements.txt)";
+const PIN_PART = "pyyaml"; // a package of the group of pins; the card names it in its detail
+const main = (page) => page.slice(page.indexOf("<main"), page.indexOf("</main>")); // the tour's words, outside it, name the button too
+const YES = ">Yes, put it live</button>";
 const contextOf = (w, who = "ada") => ({ storage: w.p.storage, memory: w.p.context.memory, settings: readSettings(w.p.context.settings, w.p.context.tuning), fetch: w.p.context.fetch, now: w.p.state.now, who });
 
 // A pull request that Seam opened for a group of two pins, ready to merge.
 async function opened() {
   const x = await world();
-  await x.approve(PIN_TITLE);
+  await x.approve(PIN_PART);
   const [job] = x.jobs();
   const press = (who = x.w.ada, form = {}) => who.post(`/systems/${x.system.id}/jobs/${job.id}/merge`, { back: "home", ...form });
   const detail = () => JSON.parse(x.w.p.storage.one("SELECT detail FROM job WHERE id = ?", job.id).detail);
@@ -32,20 +34,21 @@ test("a pull request that Seam opened records the commit it wrote and the branch
   assert.equal(d.head, x.repo.branches[x.pull.head].sha); // the commit the host holds on Seam's branch
   assert.equal(d.base, "main");
   assert.ok(x.job.branch.startsWith("seam/") && x.job.pr_number === x.pull.number);
-  const said = await x.said(); // the home leads to the screen where it is decided
-  assert.ok(said.includes(`href="/systems/${x.system.id}/jobs/${x.job.id}/approve">Approve and merge</a>`));
-  const screen = (await x.w.ada.get(`/systems/${x.system.id}/jobs/${x.job.id}/approve`)).text;
-  assert.match(screen, /Approve and merge[\s\S]*Seam merges only/);
-  assert.ok(screen.includes(MERGE_WORDS));
+  const said = await x.said(); // the home asks, in place: the press is on the card, and the promise is in its detail
+  assert.match(said, new RegExp(`<form method="post" action="/systems/${x.system.id}/jobs/${x.job.id}/merge">[^]*?Yes, put it live`));
+  assert.ok(said.includes(MERGE_PLAIN));
+  const old = await x.w.ada.get(`/systems/${x.system.id}/jobs/${x.job.id}/approve`); // the old address leads to the card
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get("location"), `/systems/${x.system.id}/#card-${x.job.id}`);
   assert.equal((await x.w.reviewer.get(`/systems/${x.system.id}/jobs/${x.job.id}/approve`)).status, 403); // a reviewer does not decide
   assert.equal((await x.w.stranger.get(`/systems/${x.system.id}/jobs/${x.job.id}/approve`)).status, 404);
 });
 
-test("the owner presses Approve and merge: the pull request is read (and no check, and no status), the merge carries that commit, and the history says who and when", async () => {
+test("the owner presses Yes, put it live: the pull request is read (and no check, and no status), the merge carries that commit, and the history says who and when", async () => {
   const x = await opened();
   const before = x.host.calls.length;
   const answer = await x.press();
-  assert.equal(answer.headers.get("location"), `/systems/${x.system.id}/`);
+  assert.equal(answer.headers.get("location"), `/systems/${x.system.id}/#card-${x.job.id}`); // back to the card, in place
   assert.deepEqual(x.host.calls.slice(before).map((one) => `${one.method} ${new URL(one.address).pathname.replace("/repos/ada/shop", "")}`).filter((one) => !one.includes("access_tokens")), [
     `GET /pulls/${x.pull.number}`,
     `PUT /pulls/${x.pull.number}/merge`,
@@ -60,17 +63,17 @@ test("the owner presses Approve and merge: the pull request is read (and no chec
   assert.match(history, /ada/);
   assert.ok(history.includes(`Approved and merged pull request #${x.pull.number} on`));
   const page = await x.said();
-  assert.ok(page.includes(`Merged pull request #${x.pull.number} on`)); // the answer at the top
-  assert.match(toastOf(page), /role="status"[^>]*>.*Merged pull request #/s); // a merge is a calm toast
-  assert.ok(page.includes("Merged by ada on")); // on the card
-  assert.ok(!page.includes(">Approve and merge</a>"));
+  assert.ok(page.includes(`Live: change #${x.pull.number} on`)); // the answer at the top
+  assert.match(toastOf(page), /role="status"[^>]*>.*Live: change #/s); // a merge is a calm toast
+  assert.ok(page.includes('<h2 class="fx-h" id="done-h">Done</h2>') && page.includes(`<li id="card-${x.job.id}"><b>Fixed 2 security gaps</b>`)); // it is under Done now
+  assert.ok(!page.includes(YES));
   // pressed again: Seam says so and merges nothing more
   await x.press();
   assert.equal(x.host.merges.length, 1);
-  assert.ok((await x.said()).includes("This pull request is merged already."));
+  assert.ok((await x.said()).includes("This change is live already."));
 });
 
-test("an admin may press Approve and merge; a reviewer, a stranger and a person who is not signed in may not, and the host receives no merge", async () => {
+test("an admin may press Yes, put it live; a reviewer, a stranger and a person who is not signed in may not, and the host receives no merge", async () => {
   const x = await opened();
   assert.equal((await x.press(x.w.reviewer)).status, 403);
   assert.equal((await x.press(x.w.stranger)).status, 404);
@@ -78,9 +81,10 @@ test("an admin may press Approve and merge; a reviewer, a stranger and a person 
   assert.equal(x.host.merges.length, 0);
   assert.equal(x.host.calls.filter((one) => one.address.includes("/pulls/")).length, 0); // not even a read
   // the reviewer sees no button; the owner makes the reviewer an admin; now the button is theirs
-  assert.ok(!(await x.w.reviewer.get(`/systems/${x.system.id}/`)).text.includes(">Approve and merge</a>"));
+  const asReviewer = (await x.w.reviewer.get(`/systems/${x.system.id}/`)).text;
+  assert.ok(asReviewer.includes("Can it put the fix live?") && asReviewer.includes('class="fx-track"') && !main(asReviewer).includes("<button"), "a reviewer sees the question and how far it is, and no button");
   await x.w.ada.post(`/systems/${x.system.id}/settings/role`, { person: String(x.w.p.storage.one("SELECT id FROM person WHERE login = 'ben'").id), role: "admin" });
-  assert.ok((await x.w.reviewer.get(`/systems/${x.system.id}/`)).text.includes(">Approve and merge</a>"));
+  assert.ok((await x.w.reviewer.get(`/systems/${x.system.id}/`)).text.includes(YES));
   assert.equal((await x.press(x.w.reviewer)).status, 302);
   assert.equal(x.host.merges.length, 1);
   assert.equal(x.detail().merged.by, "ben");
@@ -90,11 +94,11 @@ test("an admin may press Approve and merge; a reviewer, a stranger and a person 
 test("break: unless the host shows the pull request clean and mergeable, Seam merges nothing and says why; without the guard it would merge", async () => {
   for (const [how, words] of [
     [(repo) => (repo.mergeState = "unstable"), "did not pass or has not ended yet"],
-    [(repo) => (repo.mergeState = "blocked"), "A rule of the repository holds this pull request"],
-    [(repo) => (repo.mergeState = "dirty"), "has a conflict with its base branch"],
-    [(repo) => (repo.mergeState = "behind"), "is behind its base branch"],
-    [(repo) => (repo.mergeState = "unknown"), "has not yet worked out if this pull request can be merged"],
-    [(repo) => (repo.mergeState = "has_hooks"), "does not show this pull request as ready to merge"],
+    [(repo) => (repo.mergeState = "blocked"), "A rule of your system holds this change"],
+    [(repo) => (repo.mergeState = "dirty"), "has a conflict with the main branch"],
+    [(repo) => (repo.mergeState = "behind"), "This change is behind the main branch"],
+    [(repo) => (repo.mergeState = "unknown"), "has not yet worked out if this change can go live"],
+    [(repo) => (repo.mergeState = "has_hooks"), "does not show this change as ready"],
     [(repo) => (repo.draft = true), "is a draft"],
   ]) {
     const x = await opened();
@@ -142,13 +146,13 @@ test("break: a commit added to Seam's branch after the pull request was opened: 
   await x.press();
   assert.equal(x.host.merges.length, 0);
   const refused = await x.said();
-  assert.ok(refused.includes("Someone added a commit to Seam's branch after Seam opened this pull request, so Seam merged nothing.".replace("'", "&#x27;")));
+  assert.ok(refused.includes("Someone added a commit to Seam's branch after Seam made this change, so Seam put nothing live.".replace("'", "&#x27;")));
   assert.match(toastOf(refused), /role="alert"/); // a merge that did not happen is a red toast
   // with Seam's own guard taken out the host's check of the carried commit still refuses (409): two guards, not one
   const claimed = claimMerge(x.w.p.storage, x.system.id, x.job.id, x.w.p.state.now);
   const done = await approveAndMerge(contextOf(x.w), { ...x.system, installationId: x.system.installation_id }, claimed.job, claimed.d, { guards: MERGE_GUARDS.filter((guard) => guard.name !== "recordedHead") });
   assert.equal(done.merged, undefined);
-  assert.match(done.said, /The branch changed while Seam was merging it/);
+  assert.match(done.said, /The branch changed while Seam was putting it live/);
   assert.equal(x.host.merges.length, 0);
 });
 
@@ -158,14 +162,14 @@ test("break: a pull request whose branch is not Seam's, or that targets another 
   x.w.p.storage.run("UPDATE job SET branch = 'main' WHERE id = ?", x.job.id);
   await x.press();
   assert.equal(x.host.merges.length, 0);
-  assert.ok((await x.said()).includes("Seam has no pull request of its own to merge here."));
+  assert.ok((await x.said()).includes("Seam has no change of its own to put live here."));
   // the host's pull request has another head branch than the job's: the guard of the branch
   x = await opened();
   x.repo.branches.feature = x.repo.branches[x.pull.head];
   x.pull.head = "feature";
   await x.press();
   assert.equal(x.host.merges.length, 0);
-  assert.ok((await x.said()).includes("The branch of this pull request is not one of Seam&#x27;s own, so Seam merged nothing."));
+  assert.ok((await x.said()).includes("The branch of this change is not one of Seam&#x27;s own, so Seam put nothing live."));
   // another base branch than the one Seam chose
   x = await opened();
   x.pull.base = "release";
@@ -184,7 +188,7 @@ test("break: a pull request whose branch is not Seam's, or that targets another 
   x.pull.mergeSha = "sha-merged-outside";
   await x.press();
   assert.equal(x.host.merges.length, 0);
-  assert.ok((await x.said()).includes("was merged on"));
+  assert.ok((await x.said()).includes("was put live on"));
   assert.deepEqual([JSON.parse(x.w.p.storage.one("SELECT detail FROM job WHERE id = ?", x.job.id).detail).merged.outside, JSON.parse(x.w.p.storage.one("SELECT detail FROM job WHERE id = ?", x.job.id).detail).merged.sha], [true, "sha-merged-outside"]);
   // each guard is a guard: with it taken out, the same case merges
   for (const [name, change] of [["isOpen", (y) => (y.pull.state = "closed")], ["chosenBase", (y) => (y.pull.base = "release")]]) {
@@ -201,7 +205,7 @@ test("a job that recorded no commit (opened before this change) is not merged fr
   const x = await opened();
   x.w.p.storage.run("UPDATE job SET detail = ? WHERE id = ?", JSON.stringify({ ...x.detail(), head: "", base: "" }), x.job.id);
   const page = await x.said();
-  assert.ok(page.includes("Seam did not record the commit of this pull request, so it cannot merge it.") && !page.includes(">Approve and merge</a>"));
+  assert.ok(page.includes("Seam did not record the commit of this change, so it cannot put it live.") && !page.includes(YES));
   await x.press();
   assert.equal(x.host.merges.length, 0);
 });
@@ -211,11 +215,11 @@ test("two presses at once merge once: the second is told that Seam is merging", 
   const first = claimMerge(x.w.p.storage, x.system.id, x.job.id, x.w.p.state.now);
   assert.ok(first.job);
   const second = claimMerge(x.w.p.storage, x.system.id, x.job.id, x.w.p.state.now + 1000);
-  assert.equal(second.said, "Seam is merging this pull request now.");
+  assert.equal(second.said, "Seam is putting this change live now.");
   const stale = claimMerge(x.w.p.storage, x.system.id, x.job.id, x.w.p.state.now + 3 * 60 * 1000); // an object that stopped: let go after two minutes
   assert.ok(stale.job);
   // another system's job id is not found
-  assert.ok(claimMerge(x.w.p.storage, x.system.id + 99, x.job.id, x.w.p.state.now).said.startsWith("Seam has no pull request of its own"));
+  assert.ok(claimMerge(x.w.p.storage, x.system.id + 99, x.job.id, x.w.p.state.now).said.startsWith("Seam has no change of its own"));
 });
 
 test("a failed job, a job with no pull request, and an issue of another kind are never merged", async () => {
@@ -248,20 +252,19 @@ test("a pull request of a requested change is merged the same way, on the commit
   assert.equal(job.state, "done");
   const d = JSON.parse(job.detail);
   assert.deepEqual([d.head, d.base], ["commit-made-1", "main"]);
-  const url = `/systems/${r.system.id}/change`;
+  
   // found in the live test: the home shows the change that waits, and the approve screen names it (Seam keeps only the issue)
   const home = (await r.w.ada.get(`/systems/${r.system.id}/`)).text;
-  assert.match(home, /The change is ready in pull request #/);
+  assert.match(home, /The change you asked for is ready\. Can Seam put it live\?/);
   assert.doesNotMatch(home, /<h1>Nothing needs you\./);
-  const screen = (await r.w.ada.get(`/systems/${r.system.id}/jobs/${job.id}/approve`)).text;
-  assert.doesNotMatch(screen, /<h1>Change: <\/h1>/);
-  assert.ok((await r.w.ada.get(url)).text.includes(">Approve and merge</a>"));
-  assert.ok(!(await r.w.reviewer.get(url)).text.includes(">Approve and merge</a>")); // a reviewer reads the change and cannot merge it
-  assert.equal((await r.w.reviewer.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, { back: "change" })).status, 403);
+  const own = `/systems/${r.system.id}/`;
+  assert.ok(home.includes(YES));
+  assert.ok(!(await r.w.reviewer.get(own)).text.includes(YES)); // a reviewer reads the change and cannot merge it
+  assert.equal((await r.w.reviewer.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, {})).status, 403);
   assert.equal(r.w.host.merges.length, 0);
-  const answer = await r.w.ada.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, { back: "change" });
-  assert.equal(answer.headers.get("location"), url);
+  const answer = await r.w.ada.post(`/systems/${r.system.id}/jobs/${job.id}/merge`, {});
+  assert.equal(answer.headers.get("location"), `${own}#card-${job.id}`);
   assert.equal(r.w.host.merges.length, 1);
   assert.equal(r.w.host.merges[0].sha, "commit-made-1");
-  assert.ok((await r.w.ada.get(url)).text.includes("Merged</span>"));
+  assert.ok((await r.w.ada.get(own)).text.includes(`<li id="card-${job.id}"><b>A change you asked for</b>`)); // it is under Done
 });

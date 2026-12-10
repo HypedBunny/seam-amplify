@@ -39,7 +39,7 @@ const BUILT_FROM = "what the system is built from"; // the place of a package fr
 const SHA = /^[A-Za-z0-9+_-]{1,200}$/;
 
 export const ON_IT = "Seam is on it already: its state is beside it.";
-export const ANOTHER = "Seam is making another fix for this system now. Press Fix this again when it is done.";
+export const ANOTHER = "Seam is making another fix for this system now. Press Let Seam do it again when it is done.";
 
 // --- Which entries the Worker can fix: a PyPI package read from requirements.txt (or from the host's list), with a target.
 
@@ -49,7 +49,7 @@ const LOCK_OF = { npm: "package-lock.json", Packagist: "composer.lock" };
 const MANAGER = { npm: "npm", Packagist: "Composer" };
 export const LOCK_WAIT_MS = 20 * 60 * 1000; // a lock job that has not ended by then is ended in words (its workflow stops at 10 minutes)
 export const OFF = "This Seam has not switched on fixes of lock files yet.";
-export const PREPARING = "Seam is preparing this fix. Its pull request shows beside the entry within minutes.";
+export const PREPARING = "Seam is preparing this fix. It shows here within minutes.";
 export const lockable = (group) => Boolean(group && !group.single && LOCK_OF[group.ecosystem] && (group.file === LOCK_OF[group.ecosystem] || group.file === BUILT_FROM) && group.target && !group.person);
 
 export const pinnable = (group) => Boolean(group && !group.single && group.ecosystem === "PyPI" && (group.file === FILE || group.file === BUILT_FROM) && group.target && !group.person);
@@ -81,7 +81,7 @@ export const keysOf = (row) => {
 export function claimPin(storage, systemId, group, personId, now, kind = "pin", many = null) {
   storage.run(
     "UPDATE job SET state = 'failed', said = ?, target = 'failed:' || id || ':' || target, finished = ? WHERE system_id = ? AND kind = 'pin' AND state = 'running' AND asked < ?",
-    "Seam stopped before this fix was done, so nothing was opened. Press Fix this again.",
+    "Seam stopped before this fix was done, so nothing was opened. Press Let Seam do it again.",
     now,
     systemId,
     now - PIN_CLAIM_MS,
@@ -279,7 +279,7 @@ export async function runPin(ctx, system, job, { change = changePin, branchOf = 
       return end("failed", `Seam's access to this repository was taken away on ${HOST}, so nothing was changed.`);
     }
     if (!(error instanceof HostError)) throw error;
-    return end("failed", error.status === 422 ? `Seam may not open pull requests in this repository: on ${HOST}, its installation was not given that permission. Nothing was changed.` : `${HOST} did not let Seam make this fix (${error.message}). Nothing was left behind; try again.`);
+    return end("failed", error.status === 422 ? `Seam may not make changes in this system: on ${HOST}, its installation was not given that permission. Nothing was changed.` : `${HOST} did not let Seam make this fix (${error.message}). Nothing was left behind; try again.`);
   }
   const headers = headersOf(token);
   const ask = (address, init = {}) => askHost(ctx.fetch, address, { headers, ...init }, { timeout, most: FILE_MOST });
@@ -324,15 +324,15 @@ export async function runPin(ctx, system, job, { change = changePin, branchOf = 
     try {
       pull = await ask(REPOSITORY_APP.pulls(system.repository), { method: "POST", body: JSON.stringify({ title: prTitle(d), head: branch, base, body: prBody(d, ctx.settings.learn ? usedByLine(ctx.storage, system.id, system.repository, "PyPI", d.name) : ""), maintainer_can_modify: false }) });
     } catch (error) {
-      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not open pull requests in this repository: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
+      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not make changes in this system: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
       throw error;
     }
     const number = pull.number;
-    if (!Number.isSafeInteger(number) || number <= 0) throw new Said(`${HOST}'s answer gave no pull request number. Look on ${HOST} before you try again: it may be there.`);
+    if (!Number.isSafeInteger(number) || number <= 0) throw new Said(`${HOST}'s answer gave no number for the change. Look on ${HOST} before you try again: it may be there.`);
     const url = REPOSITORY_APP.pullPage(system.repository, number); // the address Seam makes itself, never one the host's answer gives
     made = "";
     note(ctx.storage, system.id, ctx.who, Array.isArray(d.packages) ? `Opened pull request #${number} on ${HOST}: move ${d.packages.length} packages in ${FILE}.` : `Opened pull request #${number} on ${HOST}: move ${d.name} from ${d.from} to ${d.to}.`, ctx.now);
-    return end("done", `Opened pull request #${number} on ${HOST}.`, { branch, pr_number: number, pr_url: url, record: recordOf(pull, written?.commit?.sha, base) });
+    return end("done", `Ready for you: change #${number} on ${HOST}.`, { branch, pr_number: number, pr_url: url, record: recordOf(pull, written?.commit?.sha, base) });
   } catch (error) {
     if (!(error instanceof Said) && !(error instanceof HostError)) throw error;
     if (made) {
@@ -367,7 +367,7 @@ export const FIX_PATHS = Object.freeze({ begin: "/runner/v1/fix/begin", end: "/r
 const FIX_BODY_MOST = 4096;
 export const REFUSED = "refused"; // the step of a fix that ended in a refusal (POLISH-1)
 const OUTCOMES = ["done", "no-solution", "failed", "deprecated", "unkept", "no-manifest", "manifest-unparsed"]; // fix 2: the last two, a manifest missing or not JSON
-export const LATE = "Seam's fix job did not report back within 20 minutes, so nothing was opened. Press Fix this again.";
+export const LATE = "Seam's fix job did not report back within 20 minutes, so nothing was opened. Press Let Seam do it again.";
 const lockHeaders = (token) => headersOf(token);
 const strip = (version) => String(version).replace(/^[vV]/, "");
 
@@ -529,8 +529,8 @@ export async function fixCall(req, which, { settings, now, memory, fetcher, stor
 }
 
 // The makers' words and the manifest's line come from outside: plain words, bounded, never markup.
-const markedWords = (d, quote) => `${d.name} ${d.to} is the version that closes the known problems, but its makers marked it: "${plain(quote, 200)}". So this move needs a person. Seam opened no pull request and left no branch. A person can read the makers' words, choose a version that closes the problems, and make the change by hand.`;
-const unkeptWords = (d, quote) => `${d.manifest} gives ${d.name} as "${plain(quote, 100)}". Seam only rewrites an exact version, or one that starts with ^ or ~, so this move needs a person. Seam opened no pull request and left no branch. A person can change that line by hand.`;
+const markedWords = (d, quote) => `${d.name} ${d.to} is the version that closes the known problems, but its makers marked it: "${plain(quote, 200)}". So this move needs a person. Seam made no change and left no branch. A person can read the makers' words, choose a version that closes the problems, and make the change by hand.`;
+const unkeptWords = (d, quote) => `${d.manifest} gives ${d.name} as "${plain(quote, 100)}". Seam only rewrites an exact version, or one that starts with ^ or ~, so this move needs a person. Seam made no change and left no branch. A person can change that line by hand.`;
 
 // The makers' mark on the package in a lock file, as their words, or null: npm's `deprecated` text of
 // the package's entry; Composer's `abandoned` mark (true, or the name of the package to use instead).
@@ -562,7 +562,7 @@ const aboutOf = (d, call) => {
   return { ...d, name: one.name, from: one.from, to: one.to };
 };
 
-const checkFailed = (why) => `Seam's check of the fix job's work failed (${why}), so it opened no pull request and deleted the branch.`;
+const checkFailed = (why) => `Seam's check of the fix job's work failed (${why}), so it made no change and deleted the branch.`;
 
 // After `end`: Seam's own checks of the branch, then the pull request. Returns { said }.
 export async function completeLock(ctx, system, job, call) {
@@ -582,9 +582,9 @@ export async function completeLock(ctx, system, job, call) {
     await drop();
     if (call.outcome === "deprecated") return finish(ctx, job, "failed", markedWords(aboutOf(d, call), call.quote), { refused: true });
     if (call.outcome === "unkept") return finish(ctx, job, "failed", unkeptWords(aboutOf(d, call), call.quote), { refused: true });
-    if (call.outcome === "no-manifest") return finish(ctx, job, "failed", `This repository has a ${d.file} but no ${d.manifest} at its top, so Seam cannot work out this fix. Add ${d.manifest} beside the lock file, or make this fix by hand. Seam opened no pull request and left no branch.`, { refused: true });
-    if (call.outcome === "manifest-unparsed") return finish(ctx, job, "failed", `The ${d.manifest} at the top of this repository is not valid JSON, so Seam cannot work out this fix. Correct ${d.manifest}, or make this fix by hand. Seam opened no pull request and left no branch.`, { refused: true });
-    return finish(ctx, job, "failed", call.outcome === "no-solution" ? `${manager} found no set of versions with ${Array.isArray(d.packages) ? `these ${d.packages.length} packages at their targets` : `${d.name} ${d.to}`} and the rest of ${d.manifest}, so this needs a person. Seam opened no pull request and left no branch.` : "Seam's fix job could not finish this fix, so nothing was opened. Press Fix this again.", { refused: call.outcome === "no-solution" });
+    if (call.outcome === "no-manifest") return finish(ctx, job, "failed", `This repository has a ${d.file} but no ${d.manifest} at its top, so Seam cannot work out this fix. Add ${d.manifest} beside the lock file, or make this fix by hand. Seam made no change and left no branch.`, { refused: true });
+    if (call.outcome === "manifest-unparsed") return finish(ctx, job, "failed", `The ${d.manifest} at the top of this repository is not valid JSON, so Seam cannot work out this fix. Correct ${d.manifest}, or make this fix by hand. Seam made no change and left no branch.`, { refused: true });
+    return finish(ctx, job, "failed", call.outcome === "no-solution" ? `${manager} found no set of versions with ${Array.isArray(d.packages) ? `these ${d.packages.length} building blocks at their targets` : `${d.name} ${d.to}`} and the rest of ${d.manifest}, so this needs a person. Seam made no change and left no branch.` : "Seam's fix job could not finish this fix, so nothing was opened. Press Let Seam do it again.", { refused: call.outcome === "no-solution" });
   }
   try {
     const base = (await ask(REPOSITORY_APP.repository(system.repository))).default_branch;
@@ -632,13 +632,13 @@ export async function completeLock(ctx, system, job, call) {
     try {
       pull = await ask(REPOSITORY_APP.pulls(system.repository), { method: "POST", body: JSON.stringify({ title: prTitle(d), head: job.branch, base, body: prBody(words, ctx.settings.learn ? usedByLine(ctx.storage, system.id, system.repository, d.ecosystem, d.name) : ""), maintainer_can_modify: false }) });
     } catch (error) {
-      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not open pull requests in this repository: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
+      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not make changes in this system: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
       throw error;
     }
     const number = pull.number;
-    if (!Number.isSafeInteger(number) || number <= 0) return finish(ctx, job, "failed", `${HOST}'s answer gave no pull request number. Look on ${HOST} before you try again: it may be there.`);
+    if (!Number.isSafeInteger(number) || number <= 0) return finish(ctx, job, "failed", `${HOST}'s answer gave no number for the change. Look on ${HOST} before you try again: it may be there.`);
     note(ctx.storage, system.id, "Seam", Array.isArray(d.packages) ? `Opened pull request #${number} on ${HOST}: move ${d.packages.length} packages in ${d.file}.` : `Opened pull request #${number} on ${HOST}: move ${d.name} from ${d.from} to ${d.to} in ${d.file}.`, ctx.now);
-    return finish(ctx, job, "done", `Opened pull request #${number} on ${HOST}.`, { branch: job.branch, pr_number: number, pr_url: REPOSITORY_APP.pullPage(system.repository, number), record: recordOf(pull, tip, base) });
+    return finish(ctx, job, "done", `Ready for you: change #${number} on ${HOST}.`, { branch: job.branch, pr_number: number, pr_url: REPOSITORY_APP.pullPage(system.repository, number), record: recordOf(pull, tip, base) });
   } catch (error) {
     if (!(error instanceof Said) && !(error instanceof HostError)) throw error;
     await drop();
@@ -718,13 +718,13 @@ export const ALL_USED = "This Seam has used its AI budget in all. Its operator d
 export const AGENT_BUSY = "Seam is making another change now. Ask again when it is done.";
 export const CHANGE_ON_IT = "Seam is making a change for this system already: its state is beside the box.";
 export const CHANGE_STARTED = "Seam is making the change. Its state shows on this page.";
-export const CAP_WORDS = `This change reached its cap of ${AI.caps.job / 100} dollars before it was done, so Seam made no pull request. Ask for a smaller change.`;
-export const LATE_WORDS = `The AI agent was not done after ${AI.caps.minutes} minutes, so Seam stopped it at its time limit and made no pull request. Ask for a smaller change.`;
+export const CAP_WORDS = `This change reached its cap of ${AI.caps.job / 100} dollars before it was done, so Seam has nothing to put live. Ask for a smaller change.`;
+export const LATE_WORDS = `The AI agent was not done after ${AI.caps.minutes} minutes, so Seam stopped it at its time limit and has nothing to put live. Ask for a smaller change.`;
 export const KEY_WORDS = `${AI.provider} refused this Seam's AI key, so nothing was sent. The operator of this Seam must put in a new key.`;
 export const BUSY_WORDS = `Seam could not reach the AI provider, ${AI.provider}, three times, so this change was not made. Nothing was changed. Try again later.`;
-export const DECLINED_WORDS = "The AI declined this request, so Seam made no change and no pull request. Seam shows none of its words as fact. Ask in other words, or ask a person.";
-export const STEP_WORDS = "Seam could not follow this change, so it made no pull request. Nothing was changed.";
-export const CLONE_WORDS = `${AI.provider}'s sandbox could not get a copy of this repository from ${HOST} with the read-only token Seam gives it, so nothing was changed.`;
+export const DECLINED_WORDS = "The AI declined this request, so Seam made no change. Seam shows none of its words as fact. Ask in other words, or ask a person.";
+export const STEP_WORDS = "Seam could not follow this change, so it has nothing to put live. Nothing was changed.";
+export const CLONE_WORDS = `${AI.provider}'s sandbox could not get a copy of this system's code from ${HOST} with the token Seam gives it, so nothing was changed.`;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 const LEASE = 2 * MINUTE; // longer than one step of a change job takes
@@ -1077,21 +1077,21 @@ async function stepJob(ctx, job, { branchOf = changeBranch, rule = mayPush }) {
     const result = listedFiles.find((one) => one?.filename === RESULT_NAME);
     if (!result) {
       if (errors.some((words) => /repo|clone|git/i.test(words))) return end(`${CLONE_WORDS} ${AI.provider} said: "${scrub(ctx, errors.join("; "))}"`);
-      return end(errors.length ? `The AI agent stopped with an error, so Seam made no pull request: "${scrub(ctx, errors.join("; "))}". Nothing was changed.` : "The AI agent wrote no result, so Seam made no pull request. Nothing was changed.");
+      return end(errors.length ? `The AI agent stopped with an error, so Seam has nothing to put live: "${scrub(ctx, errors.join("; "))}". Nothing was changed.` : "The AI agent wrote no result, so Seam has nothing to put live. Nothing was changed.");
     }
     const text = await askAi(ctx, `/v1/files/${encodeURIComponent(result.id)}/content`, {}, RESULT_MOST);
     const checked = checkResult(typeof text === "string" ? text : JSON.stringify(text));
-    if (checked.why) return end(`Seam's check of the AI agent's result failed (${checked.why}), so it wrote nothing and opened no pull request.`);
+    if (checked.why) return end(`Seam's check of the AI agent's result failed (${checked.why}), so it wrote nothing and made no change.`);
     const hook = await newHook(ctx, system, d, checked.files); // SEAM-GUARD-1
-    if (hook) return end(`Seam's check of the AI agent's result failed (${hook}), so it wrote nothing and opened no pull request.`);
-    if (!checked.files.length) return end(`The AI agent changed nothing, so there is no pull request. It said: "${flat(checked.summary, SUMMARY_MOST)}"`);
+    if (hook) return end(`Seam's check of the AI agent's result failed (${hook}), so it wrote nothing and made no change.`);
+    if (!checked.files.length) return end(`The AI agent changed nothing, so there is nothing to put live. It said: "${flat(checked.summary, SUMMARY_MOST)}"`);
     ctx.storage.run("UPDATE job SET step = 'publishing', cost = ? WHERE id = ?", cost, job.id);
     await publishChange(ctx, system, { ...job, cost }, d, checked, { branchOf, rule });
     return true;
   } catch (error) {
     if (!(error instanceof AiError)) throw error;
     if (error.kind === "key") return Boolean(await endChange(ctx, job, "failed", KEY_WORDS));
-    if (job.tries + 1 >= 4) return Boolean(await endChange(ctx, job, "failed", `Seam could not reach the AI provider, ${AI.provider}, to follow this change, so it made no pull request. Nothing was changed.`));
+    if (job.tries + 1 >= 4) return Boolean(await endChange(ctx, job, "failed", `Seam could not reach the AI provider, ${AI.provider}, to follow this change, so it has nothing to put live. Nothing was changed.`));
     ctx.storage.run("UPDATE job SET tries = tries + 1, next_at = ? WHERE id = ?", ctx.now + 5 ** (job.tries + 1) * MINUTE, job.id);
     return true;
   }
@@ -1113,7 +1113,7 @@ async function publishChange(ctx, system, job, d, checked, { branchOf, rule }) {
     const base = (await ask(REPOSITORY_APP.repository(system.repository))).default_branch;
     if (typeof base !== "string" || base === "" || base.length > 255) throw new HostError("the host's answer has another shape");
     const branch = branchOf(job);
-    if (!rule(branch, base) || !branch.startsWith(`${REPOSITORY_APP.branchPrefix}change/`)) throw new Said("Seam's rule for its own branches refused this change, so it wrote nothing and opened no pull request.");
+    if (!rule(branch, base) || !branch.startsWith(`${REPOSITORY_APP.branchPrefix}change/`)) throw new Said("Seam's rule for its own branches refused this change, so it wrote nothing and made no change.");
     const now = (await ask(REPOSITORY_APP.ref(system.repository, `heads/${base}`))).object?.sha;
     const tree = (await ask(REPOSITORY_APP.gitCommit(system.repository, d.head))).tree?.sha;
     if (typeof tree !== "string" || !SHA.test(tree)) throw new HostError("the host's answer has another shape");
@@ -1127,13 +1127,13 @@ async function publishChange(ctx, system, job, d, checked, { branchOf, rule }) {
     try {
       pull = await ask(REPOSITORY_APP.pulls(system.repository), { method: "POST", body: JSON.stringify({ title: `Seam: ${titleText(d.request, 80)}`, head: branch, base, body: changeBody(d, checked.files, checked.summary, now !== d.head), maintainer_can_modify: false }) });
     } catch (error) {
-      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not open pull requests in this repository: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
+      if (error instanceof HostError && (error.status === 403 || error.status === 422)) throw new Said(`Seam may not make changes in this system: on ${HOST}, its installation was not given that permission. Nothing was left behind.`);
       throw error;
     }
-    if (!Number.isSafeInteger(pull?.number) || pull.number <= 0) throw new Said(`${HOST}'s answer gave no pull request number. Look on ${HOST}: it may be there.`);
+    if (!Number.isSafeInteger(pull?.number) || pull.number <= 0) throw new Said(`${HOST}'s answer gave no number for the change. Look on ${HOST}: it may be there.`);
     made = "";
     note(ctx.storage, system.id, "Seam", `Opened pull request #${pull.number} on ${HOST} for the change asked. It cost ${dollars(job.cost)} of this Seam's AI budget.`, ctx.now, job.cost * 10000); // the history counts millionths of a dollar
-    return endChange(ctx, job, "done", `Opened pull request #${pull.number} on ${HOST}. It cost ${dollars(job.cost)}.`, { branch, pr_number: pull.number, pr_url: REPOSITORY_APP.pullPage(system.repository, pull.number), record: recordOf(pull, commit.sha, base) });
+    return endChange(ctx, job, "done", `Ready for you: change #${pull.number} on ${HOST}. It cost ${dollars(job.cost)}.`, { branch, pr_number: pull.number, pr_url: REPOSITORY_APP.pullPage(system.repository, pull.number), record: recordOf(pull, commit.sha, base) });
   } catch (error) {
     if (!(error instanceof Said) && !(error instanceof HostError)) throw error;
     if (made) await send(ctx, REPOSITORY_APP.refDelete(system.repository, `heads/${made}`), { method: "DELETE", headers }).catch(() => 0); // ponytail: one try, as for a pin

@@ -647,7 +647,7 @@
   body.sx-has-tour .seam-ui .sx-body { padding-bottom: 44vh; }
 }
 .seam-ui .sx-tour-again { margin: 0; }
-.seam-ui .sh-top .sx-tour-ring, .seam-ui .sh-side .sx-tour-ring { outline-color: var(--sx-signal); }
+.seam-ui .sh-top .sx-tour-ring { outline-color: var(--sx-signal); }
 .seam-ui .sx-tour-note { margin: 0 16px 20px; }
 .seam-ui .sx-how-steps { padding: 0; list-style: none; }
 .seam-ui .sx-people-wrap { overflow-x: auto; padding: 8px 12px; }
@@ -702,29 +702,32 @@
 .seam-ui .sx-form .sx-btn { justify-self: start; }
 
 /* ---- The page shell (edge/src/shell.js) -------------------------------------------------------
-   The look is a public wayfinding system: ink-indigo sign panels with white lettering, a signal
-   colour for "you are here" and for the one primary action, drawn pictogram tiles, and a line-map
-   spine that joins the four stages (solid where a stage is open, dashed where it is not yet). The
-   page's own body sits on a cool sheet in the main column. */
-.seam-ui { --sh-w: 288px; --sh-bar: 60px; }
+   One light bar at the top: the brand, the three places of a system (Home, Your system, Settings), the system's name with the switcher,
+   and the account. It wraps on a phone. The page's own body sits on a cool sheet below it. The signed-out pages (the landing page, the
+   sign-in page) keep a dark bar. */
+.seam-ui { --sh-bar: 64px; }
 .seam-ui .sh-skip { position: absolute; z-index: 100; left: 12px; top: -80px; padding: 12px 18px; border-radius: 6px; background: var(--sx-signal); color: var(--sx-signal-ink); font-weight: 700; }
 .seam-ui .sh-skip:focus { top: 12px; }
-.seam-ui .sh { display: grid; grid-template-columns: var(--sh-w) minmax(0, 1fr); grid-template-rows: var(--sh-bar) minmax(0, 1fr); min-height: 100vh; background: var(--sx-bg); }
-.seam-ui .sh.is-plain { grid-template-columns: minmax(0, 1fr); }
+.seam-ui .sh { min-height: 100vh; background: var(--sx-bg); }
 
-/* the top bar: the brand on the rail, the rest on the sheet */
-.seam-ui .sh-top { grid-column: 1 / -1; position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: var(--sh-w) minmax(0, 1fr); height: var(--sh-bar); border-bottom: 1px solid var(--sx-rule); background: var(--sx-panel); }
-.seam-ui .sh-brandcell { display: flex; align-items: center; gap: 6px; padding: 0 16px 0 20px; background: var(--sx-rail); }
-.seam-ui .sh-brandcell .sx-brand { min-height: 44px; color: var(--sx-rail-text); text-decoration: none; }
-.seam-ui .sh-brandcell .sx-word { color: var(--sx-rail-text); }
-.seam-ui .sh-brandcell .sx-logo { border-radius: 8px; }
-.seam-ui .sh-topend { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; padding: 0 24px; }
-.seam-ui .sh.is-plain .sh-top { grid-template-columns: auto minmax(0, 1fr); border-bottom-color: var(--sx-rail-line); background: var(--sx-rail); }
+/* the top bar */
+.seam-ui .sh-top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: var(--sh-bar); padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid var(--sx-rule); background: var(--sx-panel); }
+.seam-ui .sh-top .sx-brand { min-height: 44px; margin-right: 10px; color: var(--sx-head); text-decoration: none; }
+.seam-ui .sh-top .sx-word { color: var(--sx-head); }
+.seam-ui .sh-top .sx-logo { border-radius: 8px; }
+.seam-ui .sh-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.seam-ui .sh-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1.5px solid transparent; border-radius: 999px; color: var(--sx-muted); font-weight: 700; text-decoration: none; }
+.seam-ui a.sh-tab:hover { background: var(--sx-sunken); color: var(--sx-head); }
+.seam-ui .sh-tab[aria-current="page"] { background: var(--sx-act); color: var(--sx-on-act); }
+.seam-ui .sh-tab.is-off { border-color: var(--sx-rule); border-style: dashed; cursor: default; }
+.seam-ui .sh-count { flex: none; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--sx-rule); color: var(--sx-head); font-size: 13px; font-weight: 800; text-align: center; }
+.seam-ui .sh-count.is-bad { background: var(--sx-bad-soft); color: var(--sx-bad); }
+.seam-ui .sh-topend { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; margin-left: auto; }
+.seam-ui .sh.is-plain .sh-top { border-bottom-color: var(--sx-rail-line); background: var(--sx-rail); }
+.seam-ui .sh.is-plain .sh-top .sx-brand, .seam-ui .sh.is-plain .sh-top .sx-word { color: var(--sx-rail-text); }
+.seam-ui .sh.is-plain .sh-top :focus-visible { outline-color: var(--sx-signal); }
 .seam-ui .sh-toplink { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--sx-rail-text); font-weight: 600; text-decoration: none; border-radius: 6px; }
 .seam-ui .sh-toplink:hover { background: var(--sx-rail-on); }
-.seam-ui .sh-burger, .seam-ui .sh-closer { display: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 8px; color: var(--sx-rail-text); }
-.seam-ui .sh-burger .sx-i, .seam-ui .sh-closer .sx-i { width: 22px; height: 22px; }
-.seam-ui .sh-burger:hover, .seam-ui .sh-closer:hover { background: var(--sx-rail-on); }
 
 /* menus that open in place: the system selector and the account */
 .seam-ui .sh-pop { position: relative; min-width: 0; }
@@ -751,35 +754,10 @@
 .seam-ui .sh-menu .sx-out { padding: 4px 12px 8px; }
 .seam-ui .sh-menu .sx-btn { min-height: 44px; }
 
-/* the left column: sign panels on ink */
-.seam-ui .sh-side { grid-row: 2; position: sticky; top: var(--sh-bar); align-self: start; display: flex; flex-direction: column; height: calc(100vh - var(--sh-bar)); padding: 0; background: var(--sx-rail); color: var(--sx-rail-text); scrollbar-color: var(--sx-rail-line) transparent; }
-.seam-ui .sh-side :focus-visible, .seam-ui .sh-brandcell :focus-visible, .seam-ui .sh-toplink:focus-visible, .seam-ui .sh.is-plain .sh-top :focus-visible { outline-color: var(--sx-signal); }
-.seam-ui .sh-side .sh-scroll :focus-visible { outline-offset: -2px; }
-.seam-ui .sh-nav { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.seam-ui .sh-scroll { display: grid; flex: 1; align-content: start; gap: 16px; min-height: 0; padding: 16px 12px 16px; overflow-y: auto; scrollbar-color: var(--sx-rail-line) transparent; }
-.seam-ui .sh-pinned { display: grid; flex: none; gap: 2px; padding: 12px 12px 14px; border-top: 1px solid var(--sx-rail-line); }
-.seam-ui .sh-list { display: grid; gap: 2px; }
-.seam-ui .sh-link { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 10px 4px 6px; border-radius: 8px; color: var(--sx-rail-text); font-size: 14.5px; font-weight: 600; line-height: 1.25; text-decoration: none; }
-.seam-ui a.sh-link { transition: background-color 150ms ease; }
-.seam-ui a.sh-link:hover { background: var(--sx-rail-on); }
-.seam-ui .sh-tile { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--sx-rail-on); color: var(--sx-rail-text); }
-.seam-ui .sh-tile .sx-i { width: 16px; height: 16px; }
+/* the parts that the picture of the four stages uses (the landing page, the sign-in page) */
+.seam-ui .sh-link { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 10px 4px 6px; border-radius: 8px; color: var(--sx-rail-text); font-size: 16px; font-weight: 600; line-height: 1.25; }
 .seam-ui .sh-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.seam-ui .sh-link[aria-current] { background: var(--sx-rail-on); }
-.seam-ui .sh-link[aria-current="page"] .sh-tile { background: var(--sx-signal); color: var(--sx-signal-ink); }
-.seam-ui .sh-link[aria-current="page"] .sh-label { font-weight: 800; }
 .seam-ui .sh-link.is-off { color: var(--sx-rail-off); font-weight: 500; cursor: default; }
-.seam-ui .sh-link.is-off .sh-tile { border: 1.5px dashed var(--sx-rail-line); background: transparent; color: var(--sx-rail-off); }
-.seam-ui .sh-count { flex: none; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--sx-rail-line); color: var(--sx-rail-text); font-size: 13px; font-weight: 700; text-align: center; }
-.seam-ui .sh-count.is-bad { background: var(--sx-bad-soft); color: var(--sx-bad); }
-.seam-ui .sh-branch { flex: none; color: var(--sx-rail-muted); font-size: 12.5px; font-weight: 500; }
-.seam-ui .sh-link.is-here { cursor: default; }
-
-/* the system: its name, its repositories (a filter) */
-.seam-ui .sh-sys { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--sx-rail-line); }
-.seam-ui .sh-sys:first-child { padding-top: 0; border-top: 0; }
-.seam-ui .sh-hint { padding: 0 10px 0 6px; color: var(--sx-rail-muted); font-size: 13.5px; }
-.seam-ui .sh-sysname { padding: 0 10px 2px 6px; color: var(--sx-rail-text); font-size: 18px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
 
 /* the stages: a line map. Open stages are joined by a solid line; the others by a dashed one. */
 .seam-ui .sh-stages { display: grid; }
@@ -799,10 +777,9 @@
 .seam-ui .is-next .sh-state { color: var(--sx-rail-off); }
 .seam-ui .sh-items { display: grid; gap: 2px; }
 .seam-ui .is-next .sh-link { min-height: 32px; }
-.seam-ui .is-next .sh-tile { width: 24px; height: 24px; }
 
 /* the main column */
-.seam-ui .sh-col { grid-row: 2; min-width: 0; }
+.seam-ui .sh-col { min-width: 0; }
 .seam-ui .sh-content { container-type: inline-size; max-width: 1180px; margin: 0 auto; padding: 4px 0 56px; }
 .seam-ui .sh.is-plain .sh-content { max-width: 880px; padding-top: 16px; }
 .seam-ui .sh-content > .sx-note { margin: 20px 28px 0; }
@@ -810,7 +787,6 @@
 .seam-ui .sh-strip { padding: 16px 28px 0; }
 .seam-ui .sh-strip .sx-progress { color: var(--sx-muted); }
 .seam-ui .sh-strip .sx-progress .on { color: var(--sx-head); }
-.seam-ui .sh-scrim { display: none; }
 
 /* the page's own parts, set for the new column */
 .seam-ui .sh-content .sx-head > .sx-eyebrow { order: 1; margin-top: 2px; }
@@ -847,34 +823,27 @@
 .seam-ui .sx-consent input { accent-color: var(--sx-accent); }
 
 @media (max-width: 900px) {
-  .seam-ui .sh { grid-template-columns: minmax(0, 1fr); }
-  .seam-ui .sh-top, .seam-ui .sh.is-plain .sh-top { grid-template-columns: auto minmax(0, 1fr); background: var(--sx-rail); border-bottom-color: var(--sx-rail-line); }
-  .seam-ui .sh-brandcell { padding: 0 8px 0 8px; }
-  .seam-ui .sh-burger { display: inline-flex; }
-  .seam-ui .sh-topend { padding: 0 8px 0 4px; gap: 6px; }
-  .seam-ui .sh-top :focus-visible { outline-color: var(--sx-signal); }
-  .seam-ui .sh-sum { border-color: var(--sx-rail-line); background: var(--sx-rail-on); color: var(--sx-rail-text); }
-  .seam-ui .sh-sum:hover, .seam-ui .sh-pop[open] > .sh-sum { border-color: var(--sx-rail-text); }
-  .seam-ui .sh-sum-lbl { display: none; }
-  .seam-ui .sh-sum-val { max-width: 16ch; }
-  .seam-ui .sh-side { position: fixed; z-index: 30; top: var(--sh-bar); left: 0; width: min(320px, 88vw); height: calc(100vh - var(--sh-bar)); height: calc(100dvh - var(--sh-bar)); transform: translateX(-102%); visibility: hidden; transition: transform 200ms ease, visibility 0s linear 200ms; }
-  .seam-ui .sh-side:target, .seam-ui .sh.is-open .sh-side { transform: none; visibility: visible; transition: transform 200ms ease; }
-  .seam-ui .sh-closer { display: inline-flex; margin: -6px 0 6px auto; }
-  .seam-ui .sh-side:target ~ .sh-scrim, .seam-ui .sh.is-open .sh-scrim { display: block; position: fixed; z-index: 25; inset: var(--sh-bar) 0 0 0; background: rgb(7 8 26 / 0.6); }
+  .seam-ui .sh-top { gap: 2px 4px; }
   .seam-ui .sh-content > .sx-note, .seam-ui .sh-content > .sx-panel.sx-note { margin: 16px 16px 0; }
   .seam-ui .sh-strip { padding: 12px 16px 0; }
   .seam-ui .sh-content .sx-head h1, .seam-ui .sh-signin h1 { font-size: 26px; }
   .seam-ui .sh-content .sx-verdict-num { min-width: 72px; padding: 10px 8px; }
   .seam-ui .sh-content .sx-verdict .sx-big { font-size: 36px; }
   .seam-ui .sh-signin { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 24px; }
-  .seam-ui .sh-menu { position: fixed; top: calc(var(--sh-bar) + 6px); right: 8px; left: 8px; width: auto; max-width: none; }
+}
+@media (max-width: 600px) {
+  .seam-ui .sh-topend { flex: 1 1 100%; margin-left: 0; justify-content: space-between; }
+  .seam-ui .sh-sel { flex: 1; }
+  .seam-ui .sh-sel .sh-sum { width: 100%; }
+  .seam-ui .sh-sum-val { max-width: none; }
 }
 @media (max-width: 900px), (pointer: coarse) {
-  .seam-ui .sh-link, }
-@media (prefers-reduced-motion: reduce) {
-  .seam-ui .sh-side, .seam-ui .sh-sum, .seam-ui a.sh-link, .seam-ui .sx-btn { transition: none; }
+  .seam-ui .sh-sum, .seam-ui .sh-menu a, .seam-ui .sh-toplink { min-height: 44px; }
 }
-/* SEAM-TOAST: the one message of a press, above the page. Fixed at the top right; on a phone it is the top strip, full width. An error is red;
+@media (prefers-reduced-motion: reduce) {
+  .seam-ui .sh-sum, .seam-ui .sx-btn { transition: none; }
+}
+/* SEAM-TOAST: the one message of a press, above the page. Fixed at the top right; on a phone it is the strip at the bottom, full width, above the tour card when that shows (the bar stays free). An error is red;
    both sit on the tokens, so the contrast holds in light and dark. It is in the page, so it shows without scripts: seam.js adds the close
    button and the 10 seconds of an info. */
 .seam-ui .sx-toasts { position: fixed; z-index: 35; top: calc(var(--sh-bar, 0px) + 12px); right: 16px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
@@ -890,11 +859,13 @@
   .seam-ui .sx-toast { animation: none; }
 }
 @media (max-width: 600px) {
-  .seam-ui .sx-toasts { top: var(--sh-bar, 0px); right: 0; left: 0; width: auto; }
-  .seam-ui .sx-toast { border-width: 1px 0 1px 4px; border-radius: 0; }
+  .seam-ui .sx-toasts { top: auto; right: 0; bottom: env(safe-area-inset-bottom, 0px); left: 0; width: auto; }
+  .seam-ui .sx-toast { border-width: 1px 0 1px 4px; border-radius: 0; animation-name: sx-toast-up; }
+  body.sx-has-tour .seam-ui .sx-toasts { bottom: var(--sx-tour-h, 40vh); }
 }
+@keyframes sx-toast-up { from { transform: translateY(12px); opacity: 0; } }
 @media print {
-  .seam-ui .sh-top, .seam-ui .sh-side, .seam-ui .sh-scrim, .seam-ui .sh-skip, .seam-ui .sx-toasts { display: none; }
+  .seam-ui .sh-top, .seam-ui .sh-skip, .seam-ui .sx-toasts { display: none; }
   .seam-ui .sh { display: block; }
 }
 
@@ -907,14 +878,12 @@
 .seam-ui .ls-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 14px; color: var(--sx-muted); }
 .seam-ui .ls-meta form { margin: 0; }
 .seam-ui .ls-lead { margin-top: 14px; max-width: 52ch; font-size: 18px; line-height: 1.5; }
-.seam-ui .ls-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .seam-ui .ls-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 24px; }
 .seam-ui .ls-acts form { margin: 0; }
 .seam-ui .ls-back { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0 12px; font-weight: 600; }
 .seam-ui .ls-card { margin-top: 32px; padding: 28px 28px 0; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
 .seam-ui .ls-card h2 { max-width: 26ch; }
 .seam-ui .ls-card .ls-acts { margin-bottom: 26px; }
-.seam-ui .ls-line { margin-top: 8px; max-width: 60ch; color: var(--sx-muted); }
 .seam-ui .ls-note { margin-top: 12px; }
 .seam-ui .ls-calm { display: grid; gap: 4px; margin-top: 36px; color: var(--sx-muted); }
 .seam-ui .ls-calm li { display: flex; align-items: center; gap: 10px; min-height: 36px; }
@@ -928,10 +897,6 @@
 .seam-ui .ls-more-body { display: grid; gap: 22px; padding: 4px 28px 28px; font-size: 14.5px; }
 .seam-ui .ls-flat { margin-top: 28px; }
 .seam-ui .ls-flat > summary, .seam-ui .ls-flat .ls-more-body { padding-inline: 0; }
-.seam-ui .ls-sec { display: grid; gap: 12px; margin-top: 36px; }
-.seam-ui .ls-sec > h2, .seam-ui .ls-sec h3, .seam-ui .ls-sec p { margin: 0; }
-.seam-ui .ls-sec h3 { color: var(--sx-muted); font-size: 14px; font-weight: 800; }
-.seam-ui .ls-sec .sx-rows > li { gap: 2px; padding: 10px 0; }
 .seam-ui .ls-more h3 { margin-bottom: 6px; color: var(--sx-muted); font-size: 13.5px; font-weight: 800; letter-spacing: 0; }
 .seam-ui .ls-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; }
 .seam-ui .ls-facts dt { color: var(--sx-muted); }
@@ -961,7 +926,6 @@
 .seam-ui .ls-hrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 16px 0; border-bottom: 1px solid var(--sx-rule); }
 .seam-ui .ls-hrow:first-of-type { margin-top: 8px; border-top: 1px solid var(--sx-rule); }
 .seam-ui .ls-hrow .when { color: var(--sx-muted); font-size: 14px; }
-.seam-ui .ls-purpose { margin-top: 18px; max-width: 40ch; color: var(--sx-head); font-size: 20px; line-height: 1.5; font-weight: 500; }
 .seam-ui .ls-mapbox { margin-top: 28px; padding: 18px; border: 1px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
 .seam-ui .ls-mapbox .sx-map { margin: 0; }
 .seam-ui .ls-key { margin-top: 12px; color: var(--sx-muted); font-size: 14px; }
@@ -973,16 +937,6 @@
 .seam-ui .ls-correct form { display: grid; gap: 12px; max-width: 520px; padding-top: 14px; }
 .seam-ui .ls-correct textarea { width: 100%; min-height: 112px; padding: 12px 14px; border: 1.5px solid var(--sx-line); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); font: inherit; }
 .seam-ui .ls-correct .sx-btn { justify-self: start; }
-.seam-ui .ls-rows { margin-top: 36px; border-top: 1px solid var(--sx-rule); }
-.seam-ui .ls-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; align-items: center; gap: 8px 24px; padding: 22px 0; border-bottom: 1px solid var(--sx-rule); }
-.seam-ui .ls-row .sname { color: var(--sx-head); font-size: 20px; font-weight: 800; letter-spacing: -0.01em; text-decoration: none; }
-.seam-ui .ls-row .sname:hover { text-decoration: underline; }
-.seam-ui .ls-row p { color: var(--sx-muted); }
-.seam-ui .ls-stat { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
-.seam-ui .ls-stat.is-warn { color: var(--sx-warn); }
-.seam-ui .ls-stat.is-good { color: var(--sx-good); }
-.seam-ui .ls-tail { margin-top: 24px; }
-.seam-ui .ls-details-open { display: grid; gap: 8px; margin-top: 24px; }
 @media (max-width: 900px) { .seam-ui .ls { padding: 36px 20px 80px; } }
 @media (max-width: 599px) {
   .seam-ui .ls-card { padding: 22px 18px 0; }
@@ -998,24 +952,144 @@
   .seam-ui .ls-parts thead { display: none; }
   .seam-ui .ls-parts tr { padding: 10px 0; border-bottom: 1px solid var(--sx-rule); }
   .seam-ui .ls-parts td { padding: 1px 0; border: 0; }
-  .seam-ui .ls-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .seam-ui .ls-row .sx-btn { justify-self: start; margin-top: 12px; }
   .seam-ui .ls-correct { flex: 1 1 100%; }
   .seam-ui .ls-correct > summary { width: 100%; }
 }
 
 /* Founder UX (improve-founder-ux): the line above a title, the kind of a card, the new problems, the demo's three things, the sign-in steps. */
-.seam-ui .ls-where { margin: 0 0 6px; color: var(--sx-muted); font-size: 15px; font-weight: 600; }
 .seam-ui .ls-kind { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border: 1.5px solid var(--sx-line); border-radius: 999px; color: var(--sx-text); font-size: 13px; font-weight: 700; }
 .seam-ui .ls-kinds { margin-top: 20px; color: var(--sx-muted); font-size: 16px; font-weight: 600; }
 .seam-ui .ls-newline { margin-top: 18px; color: var(--sx-muted); }
 .seam-ui .ls-new { display: grid; gap: 12px; margin-top: 24px; padding: 18px 22px; border: 1.5px solid var(--sx-needs-line); border-radius: 12px; background: var(--sx-needs); }
 .seam-ui .ls-new h2 { font-size: 20px; line-height: 1.25; }
-.seam-ui .ls-try { display: grid; justify-items: start; gap: 12px; margin: 0 0 20px; padding: 18px 22px; border: 1.5px solid var(--sx-accent-line); border-radius: 12px; background: var(--sx-accent-soft); }
-.seam-ui .ls-try h2 { font-size: 20px; }
-.seam-ui .ls-try ol { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; }
 .seam-ui .sh-next h2 { margin: 0 0 14px; color: var(--sx-rail-text); font-size: 20px; }
 .seam-ui .sh-next ol { display: grid; gap: 14px; padding-left: 26px; list-style: decimal; color: var(--sx-rail-text); font-size: 18px; font-weight: 600; line-height: 1.35; }
 .seam-ui .sh-next { padding-bottom: 26px; }
 .seam-ui .ls .sx-steps { margin-bottom: 22px; }
-.seam-ui .sh-content > .ls-try { margin: 20px 28px 0; }
+
+/* The founder's home (apply-founder-experience): Seam speaks first in one sentence, asks, works, suggests. Each thing is one card with the same
+   four steps. Plain words on the face; the technical part is behind "What exactly changes?". The next screens reuse these parts. */
+.seam-ui .fx { display: grid; gap: 22px; max-width: 940px; margin: 0 auto; padding: 28px clamp(14px, 4vw, 30px) 96px; }
+.seam-ui .fx-state { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.seam-ui .fx-light { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--sx-good-soft); color: var(--sx-good); }
+.seam-ui .fx-light.you { background: var(--sx-warn-soft); color: var(--sx-warn); }
+.seam-ui .fx-light svg { width: 24px; height: 24px; }
+.seam-ui .fx-state h1 { font-size: clamp(1.3rem, 3.6vw, 1.7rem); font-weight: 800; line-height: 1.15; }
+.seam-ui .fx-state p { color: var(--sx-muted); }
+.seam-ui .fx-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.seam-ui .fx-again { margin: 0; }
+.seam-ui .fx-grp { display: grid; gap: 10px; }
+.seam-ui .fx-grp > .fx-h { color: var(--sx-muted); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.seam-ui .fx-card { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--sx-rule); border-radius: 14px; background: var(--sx-panel); }
+.seam-ui .fx-card.is-ask { border-color: var(--sx-signal); box-shadow: 0 0 0 3px var(--sx-warn-soft); }
+.seam-ui .fx-q { font-size: 18px; line-height: 1.3; font-weight: 700; }
+.seam-ui .fx-plain, .seam-ui .fx-s { color: var(--sx-muted); }
+.seam-ui .fx-urg { color: var(--sx-muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.seam-ui .fx-t .fx-urg { margin-left: 8px; vertical-align: 2px; }
+.seam-ui .fx-acts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seam-ui .fx-acts form { margin: 0; }
+.seam-ui .fx-track { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 2px 0 0; }
+.seam-ui .fx-track li { display: grid; gap: 5px; color: var(--sx-muted); font-size: 12.5px; }
+.seam-ui .fx-track li::before { content: ""; height: 6px; border-radius: 3px; background: var(--sx-rule); }
+.seam-ui .fx-track li.did::before { background: var(--sx-good); }
+.seam-ui .fx-track li.now::before { background: var(--sx-signal); }
+.seam-ui .fx-track li.now { color: var(--sx-head); font-weight: 600; }
+.seam-ui .fx-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; }
+.seam-ui .fx-t { font-size: 16px; font-weight: 700; }
+.seam-ui .fx-s { grid-column: 1; font-size: 14.5px; }
+.seam-ui .fx-act { grid-column: 2; grid-row: 1 / span 2; }
+.seam-ui .fx-act form { margin: 0; }
+.seam-ui .fx-more > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0; color: var(--sx-accent); font-weight: 700; cursor: pointer; list-style: none; }
+.seam-ui .fx-more > summary::-webkit-details-marker { display: none; }
+.seam-ui .fx-more > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.seam-ui .fx-acts .fx-more[open] { flex-basis: 100%; }
+.seam-ui .fx-detail { display: grid; gap: 14px; padding: 12px 14px; border-radius: 10px; background: var(--sx-sunken); color: var(--sx-muted); font-size: 14.5px; }
+.seam-ui .fx-detail h4 { margin: 0 0 4px; color: var(--sx-head); font-size: 13.5px; font-weight: 800; }
+.seam-ui .fx-detail code { padding: 1px 6px; border-radius: 4px; background: var(--sx-panel); font-size: 0.92em; overflow-wrap: anywhere; }
+.seam-ui .fx .ls-calm { margin-top: 0; }
+.seam-ui .fx .ls-flat { margin-top: 0; }
+.seam-ui .fx-ways { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.seam-ui .fx-ways form { margin: 0; }
+.seam-ui .fx-done { display: grid; }
+.seam-ui .fx-done li { display: flex; gap: 10px; align-items: baseline; padding: 8px 2px; border-top: 1px solid var(--sx-rule); }
+.seam-ui .fx-done li:first-child { border-top: 0; }
+.seam-ui .fx-done li::before { content: "\2713"; color: var(--sx-good); font-weight: 700; }
+.seam-ui .fx-done span { margin-left: auto; color: var(--sx-muted); font-size: 14px; white-space: nowrap; }
+.seam-ui .fx-see { margin: 0; }
+.seam-ui .fx-askbox { display: flex; gap: 8px; padding: 8px; border: 1px solid var(--sx-rule); border-radius: 14px; background: var(--sx-panel); }
+.seam-ui .fx-askbox input { flex: 1; min-width: 0; padding: 6px 10px; border: 0; background: transparent; color: var(--sx-text); font: inherit; font-size: 16px; }
+.seam-ui .fx-askbox input::placeholder { color: var(--sx-muted); opacity: 1; }
+.seam-ui .fx-askbox input:focus-visible { outline: 0; }
+.seam-ui .fx-askbox:focus-within { outline: 3px solid var(--sx-focus); outline-offset: 2px; }
+.seam-ui .fx-ask { display: grid; gap: 10px; }
+.seam-ui .fx-consent { display: grid; gap: 8px; padding: 0 4px; font-size: 14.5px; line-height: 1.45; }
+.seam-ui .fx-consent .sx-consent { display: flex; gap: 12px; align-items: flex-start; }
+.seam-ui .fx-consent .sx-consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
+.seam-ui .fx-ask.has-js:not(.is-open) .fx-consent { display: none; }
+.seam-ui .fx-count { margin: 0; color: var(--sx-muted); font-weight: 600; }
+.seam-ui .fx-step { display: grid; gap: 12px; }
+.seam-ui .fx-step .sx-consent { display: flex; gap: 12px; align-items: flex-start; font-size: 14.5px; line-height: 1.45; }
+.seam-ui .fx-step .sx-consent input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
+.seam-ui .fx-text { margin: 0; padding: 10px 14px; border-left: 3px solid var(--sx-accent-line); background: var(--sx-sunken); color: var(--sx-text); overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .seam-ui .fx-row { grid-template-columns: minmax(0, 1fr); }
+  .seam-ui .fx-act { grid-column: 1; grid-row: auto; justify-self: start; }
+  .seam-ui .fx-acts > form, .seam-ui .fx-acts > a.sx-btn { flex: 1 1 100%; }
+  .seam-ui .fx-acts > form > .sx-btn { width: 100%; }
+  .seam-ui .fx-askbox { flex-wrap: wrap; }
+  .seam-ui .fx-askbox input { flex: 1 1 100%; min-height: 44px; }
+  .seam-ui .fx-askbox .sx-btn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: no-preference) { .seam-ui .fx-card { transition: box-shadow 0.2s, border-color 0.2s; } }
+
+/* Your system (apply-founder-experience, step 2): the tools as cards, and the folds under "How it fits together". */
+.seam-ui .fx-svc { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.seam-ui .fx-svc .fx-card { gap: 4px; padding: 14px 16px; align-content: start; }
+.seam-ui .fx-k { color: var(--sx-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.seam-ui .fx-svc b { color: var(--sx-head); font-size: 16.5px; font-weight: 800; }
+.seam-ui .fx-svc small { color: var(--sx-muted); font-size: 14.5px; }
+.seam-ui .fx-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--sx-good); font-size: 14px; font-weight: 600; }
+.seam-ui .fx-att { justify-self: start; padding: 1px 9px; border-radius: 999px; background: var(--sx-warn-soft); color: var(--sx-warn); font-size: 14px; font-weight: 600; }
+.seam-ui .fx-folds { gap: 0; padding: 4px 18px; }
+.seam-ui .fx-fold { border-top: 1px solid var(--sx-rule); }
+.seam-ui .fx-fold:first-child { border-top: 0; }
+.seam-ui .fx-fold > summary { width: 100%; }
+.seam-ui .fx-fold[open] > .fx-detail { margin-bottom: 14px; }
+.seam-ui .fx-model .ls-mapbox { margin-top: 0; }
+.seam-ui .fx-model ol { padding-left: 20px; list-style: decimal; }
+.seam-ui .fx-model ul.fx-plain { padding-left: 20px; list-style: disc; }
+.seam-ui .fx-model .sx-rows > li { padding: 6px 0; }
+.seam-ui .fx-stages { gap: 6px; color: var(--sx-muted); }
+.seam-ui .fx-track.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seam-ui .fx-t a { color: inherit; text-decoration: none; }
+.seam-ui .fx-t a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.seam-ui .fx-pick { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.seam-ui .fx-pick p { margin: 0; }
+.seam-ui .fx-card ul.fx-plain { padding-left: 20px; list-style: disc; }
+.seam-ui .fx-card > .sx-small { margin: 0; }
+/* Settings and the full log */
+.seam-ui .fx-set { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .fx-set:first-child { border-top: 0; padding-top: 4px; }
+.seam-ui .fx-set .fx-row { grid-template-columns: minmax(0, 1fr); }
+.seam-ui .fx-set .fx-s { margin: 0; }
+.seam-ui .fx-people { display: grid; gap: 12px; }
+.seam-ui .fx-people li { display: grid; gap: 4px; justify-items: start; }
+.seam-ui .fx-people form { margin: 0; }
+.seam-ui .fx-log { display: grid; }
+.seam-ui .fx-log li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--sx-rule); }
+.seam-ui .fx-log li:first-child { border-top: 0; }
+.seam-ui .fx-when { color: var(--sx-muted); font-size: 14px; }
+.seam-ui .fx-card .sx-form { display: grid; gap: 10px; max-width: 520px; }
+@media (min-width: 601px) { .seam-ui .fx-card > .fx-row > .fx-act { grid-column: 2; } }
+.seam-ui .fx-steps { display: grid; gap: 10px; padding: 0; list-style: none; }
+.seam-ui .fx-acts a { font-weight: 600; }
+/* The demo: the banner and what to try */
+.seam-ui .fx-notes { display: grid; gap: 12px; max-width: 940px; margin: 0 auto; padding: 16px clamp(14px, 4vw, 30px) 0; }
+.seam-ui .fx-demo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; border: 1px solid var(--sx-accent-line); border-radius: 12px; background: var(--sx-accent-soft); }
+.seam-ui .fx-demo p { margin: 0; flex: 1 1 280px; }
+.seam-ui .fx-demo form { margin: 0; }
+.seam-ui .fx-try ol { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; }
+.seam-ui .fx-try h2 { font-size: 18px; }
+.seam-ui .fx-t .fx-block { margin-left: 8px; padding: 1px 8px; border: 1px solid var(--sx-rule); border-radius: 999px; color: var(--sx-muted); font-size: 12.5px; font-weight: 600; vertical-align: 1px; }
+.seam-ui .fx-svc b { overflow-wrap: anywhere; }
+.seam-ui .fx-set .fx-more > summary { min-height: 36px; }

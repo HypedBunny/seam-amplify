@@ -72,7 +72,7 @@ export const ACTIVE = ["waiting", "running", "publishing"];
 export const changeState = (job) => (ACTIVE.includes(job.state) ? "running" : job.state === "done" ? mergeState(job) : "failed");
 const waiting = (state) => state === "ready" || state === "unknown";
 // A card needs a person, except one whose change runs or is merged: that card only tells how it goes.
-export const needsYou = (card) => card.kind === "fix" || (card.kind === "person" && (card.change === undefined || !["running", "merged"].includes(changeState(card.change)))) || (card.kind === "job" && card.job.state === "done" && mergeState(card.job) !== "merged");
+const needsYou = (card) => card.kind === "fix" || (card.kind === "person" && (card.change === undefined || !["running", "merged"].includes(changeState(card.change)))) || (card.kind === "job" && card.job.state === "done" && mergeState(card.job) !== "merged");
 
 // The kind of a card, for the security view: the kind of its worst entry, in the founder's words (the page of a CDN library is an HTML file).
 export function kindOf(one) {
@@ -114,3 +114,62 @@ export function cardsOf(c) {
   cards.sort((a, b) => Number(needsYou(b)) - Number(needsYou(a)) || Number(ready(b)) - Number(ready(a)) || top(b) - top(a));
   return { cards, watch };
 }
+
+// "Not now": the person pressed it at `later` (a time kept in the job's detail); the item waits until Seam's next daily look ends.
+export const snoozed = (job, scan) => {
+  const at = JSON.parse(job.detail || "{}").later;
+  return at > 0 && !(scan?.finished > at);
+};
+const mergedAt = (job) => JSON.parse(job.detail || "{}").merged?.at ?? 0;
+// Where the pull request of an item is: "ask" (ready, for a yes), "later" (ready, after "Not now"), "running", "merged" or "failed".
+const stageOf = (job, scan) => {
+  const state = changeState(job);
+  return waiting(state) ? (snoozed(job, scan) ? "later" : "ask") : state;
+};
+
+// What the home of a system shows, in four groups. An item is { card, job }: `card` is the card of a problem (null for a change that the
+// owner asked for in the box), `job` is its pull request when it has one. Computed from the page's own entries and the jobs, never stored.
+//   asks      a pull request that is ready, for a yes (not one that waits after "Not now")
+//   working   a fix or a change that Seam makes now
+//   suggests  what Seam found and can do, worst first; an item after "Not now" (`waits`); an item that did not work (`failed`)
+//   watch     the low problems, folded
+export function homeOf(c) {
+  const { cards, watch } = cardsOf(c);
+  const out = { asks: [], working: [], suggests: [], watch, open: 0 };
+  const scan = c.scan;
+  const placed = new Set();
+  for (const card of cards) {
+    const job = card.kind === "job" ? card.job : card.change;
+    if (job !== undefined) placed.add(job.id);
+    const at = job === undefined ? "" : stageOf(job, scan);
+    if (at === "merged" && !(card.kind === "person" && scan?.finished > mergedAt(job))) continue; // it shows under Done (a change that left its problem open shows again after the next look)
+    if (at === "ask") out.asks.push({ card, job });
+    else if (at === "running") out.working.push({ card, job });
+    else if (at === "later") out.suggests.push({ card, job, waits: true });
+    else if (at === "failed") out.suggests.push({ card, job, failed: true });
+    else {
+      const tried = card.kind === "fix" ? card.rec.packages.map((one) => c.jobs?.get(c.packageKey(one))).find((one) => one?.state === "failed" && one.said) : undefined;
+      out.suggests.push(tried === undefined ? { card, job: undefined } : { card, job: tried, failed: true });
+    }
+  }
+  // the changes that the owner asked for in the box (and any change whose problem is gone): each once, before the cards
+  const mine = { asks: [], working: [], suggests: [] };
+  for (const job of c.change?.jobs ?? []) {
+    if (placed.has(job.id)) continue;
+    const at = stageOf(job, scan);
+    if (at === "ask") mine.asks.push({ card: null, job });
+    else if (at === "running") mine.working.push({ card: null, job });
+    else if (at === "later") mine.suggests.push({ card: null, job, waits: true });
+    else if (at === "failed" && job === c.change.jobs[0] && !(scan?.finished > job.finished)) mine.suggests.push({ card: null, job, failed: true });
+  }
+  for (const group of ["asks", "working", "suggests"]) out[group].unshift(...mine[group]);
+  out.open = out.suggests.filter((one) => !one.waits && !one.failed && one.card && Math.max(...one.card.entries.map(rankOf), 0) >= 3).length; // the suggestions that matter now (High or Critical): the verdict says Seam can fix them
+  return out;
+}
+
+// The merged pull requests of a system, newest first, for Done: { job, at }. Fixes and changes alike.
+export const mergedOf = (rows) =>
+  rows
+    .map((job) => ({ job, at: mergedAt(job) }))
+    .filter((one) => one.at > 0)
+    .sort((a, b) => b.at - a.at);

@@ -72,10 +72,13 @@ async function runJob(w, { files = null, outcome = "done", report = { moved: 3, 
 
 const rows = (w) => w.p.storage.all("SELECT * FROM job ORDER BY id");
 
+// A card of a fix to start, by a package that its detail names.
+const fixFormFor = (page, name) => page.split('<section class="fx-card').some((card) => card.includes(name) && card.includes('name="fix"'));
+
 test("Fix this on lodash: the dispatch carries only the job and its code; begin gives a token of one repository; Seam checks the branch and opens one pull request of the two files", async () => {
   const { w, system, repo, press, home } = await ready();
   const page = await home();
-  assert.ok(page.includes(">Prepare fix</button>"), "a button on the lock file's fix");
+  assert.ok(page.includes(">Let Seam do it</button>"), "a button on the lock file's fix");
   assert.ok(!page.includes(OFF));
   const before = w.host.calls.length;
   await press("lodash");
@@ -112,7 +115,7 @@ test("Fix this on lodash: the dispatch carries only the job and its code; begin 
   assert.equal(repo.files["package-lock.json"].includes("4.17.15"), true); // main is unchanged
   [row] = rows(w);
   assert.deepEqual([row.state, row.pr_number, row.code_digest], ["done", pull.number, ""]);
-  assert.ok((await home()).includes(`Pull request ${pull.number} on`)); // behind Details on the card
+  assert.ok((await home()).includes(`pull request #${pull.number} on`)); // behind "What exactly changes?" on the card
   // no token of the job's in any row, event or page
   const all = JSON.stringify(w.p.storage.all("SELECT * FROM job")) + JSON.stringify(w.p.storage.all("SELECT * FROM event")) + (await home());
   for (const one of w.host.minted) assert.ok(!all.includes(one.token));
@@ -168,13 +171,13 @@ test("break: the code works once, a token works once, and end needs the same run
 
 test("Seam's own checks at end: another file, a lock file without the target, or the package manager's no: words, no pull request, no branch left", async () => {
   const cases = [
-    [{ files: { "package.json": "x\n", "package-lock.json": "{}", "index.js": "evil()\n" } }, "Seam's check of the fix job's work failed (it changed other files than package.json and package-lock.json), so it opened no pull request and deleted the branch."],
-    [{ files: { "package.json": "x\n", "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/lodash": { version: "4.17.18" } } }) } }, "Seam's check of the fix job's work failed (its package-lock.json does not hold lodash 4.17.19 or later), so it opened no pull request and deleted the branch."],
-    [{ outcome: "no-solution" }, "npm found no set of versions with lodash 4.17.19 and the rest of package.json, so this needs a person. Seam opened no pull request and left no branch."],
-    [{ outcome: "failed" }, "Seam's fix job could not finish this fix, so nothing was opened. Press Fix this again."],
+    [{ files: { "package.json": "x\n", "package-lock.json": "{}", "index.js": "evil()\n" } }, "Seam's check of the fix job's work failed (it changed other files than package.json and package-lock.json), so it made no change and deleted the branch."],
+    [{ files: { "package.json": "x\n", "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/lodash": { version: "4.17.18" } } }) } }, "Seam's check of the fix job's work failed (its package-lock.json does not hold lodash 4.17.19 or later), so it made no change and deleted the branch."],
+    [{ outcome: "no-solution" }, "npm found no set of versions with lodash 4.17.19 and the rest of package.json, so this needs a person. Seam made no change and left no branch."],
+    [{ outcome: "failed" }, "Seam's fix job could not finish this fix, so nothing was opened. Press Let Seam do it again."],
     // SEAM-JOBS-1 fix 2 (the full test): a missing or broken manifest is said as it is, in words a founder can act on
-    [{ outcome: "no-manifest" }, "This repository has a package-lock.json but no package.json at its top, so Seam cannot work out this fix. Add package.json beside the lock file, or make this fix by hand. Seam opened no pull request and left no branch."],
-    [{ outcome: "manifest-unparsed" }, "The package.json at the top of this repository is not valid JSON, so Seam cannot work out this fix. Correct package.json, or make this fix by hand. Seam opened no pull request and left no branch."],
+    [{ outcome: "no-manifest" }, "This repository has a package-lock.json but no package.json at its top, so Seam cannot work out this fix. Add package.json beside the lock file, or make this fix by hand. Seam made no change and left no branch."],
+    [{ outcome: "manifest-unparsed" }, "The package.json at the top of this repository is not valid JSON, so Seam cannot work out this fix. Correct package.json, or make this fix by hand. Seam made no change and left no branch."],
   ];
   for (const [how, words] of cases) {
     const { w, repo, press, home } = await ready();
@@ -191,11 +194,11 @@ test("Seam's own checks at end: another file, a lock file without the target, or
 });
 
 test("FIX 2: a target its makers marked, or a manifest line Seam does not rewrite, ends in words with the quote as plain data; Seam checks the mark itself", async () => {
-  const marked = "lodash 4.17.19 is the version that closes the known problems, but its makers marked it: \"Bad release. Please use lodash@\u20604.17.21 instead.\". So this move needs a person. Seam opened no pull request and left no branch. A person can read the makers' words, choose a version that closes the problems, and make the change by hand.";
+  const marked = "lodash 4.17.19 is the version that closes the known problems, but its makers marked it: \"Bad release. Please use lodash@\u20604.17.21 instead.\". So this move needs a person. Seam made no change and left no branch. A person can read the makers' words, choose a version that closes the problems, and make the change by hand.";
   const lockOf = (more) => JSON.stringify({ lockfileVersion: 3, packages: { "": { name: "shop" }, "node_modules/lodash": { version: "4.17.19", ...more } } });
   const cases = [
     [{ outcome: "deprecated", extra: { quote: "Bad release. Please use lodash@4.17.21 instead." } }, marked],
-    [{ outcome: "unkept", extra: { quote: ">=4 <5" } }, "package.json gives lodash as \"\\>=4 \\<5\". Seam only rewrites an exact version, or one that starts with ^ or ~, so this move needs a person. Seam opened no pull request and left no branch. A person can change that line by hand."],
+    [{ outcome: "unkept", extra: { quote: ">=4 <5" } }, "package.json gives lodash as \"\\>=4 \\<5\". Seam only rewrites an exact version, or one that starts with ^ or ~, so this move needs a person. Seam made no change and left no branch. A person can change that line by hand."],
     // the job says done, but the lock file on the branch carries the makers' mark: Seam reads it itself and refuses the same way
     [{ files: { "package.json": "x\n", "package-lock.json": lockOf({ deprecated: "Bad release. Please use lodash@4.17.21 instead." }) } }, marked],
     // the quote is data: no markup, no link, no mention reach the words
@@ -213,7 +216,7 @@ test("FIX 2: a target its makers marked, or a manifest line Seam does not rewrit
     assert.equal(row.step, "refused"); // POLISH-1
     if (words !== null) assert.equal(row.said, words);
     else assert.ok(!/(^|[^\\])\]\(/.test(row.said) && row.said.includes("\\[this\\]") && !row.said.includes("https://") && !row.said.includes(" @team") && !row.said.includes("<b>") && row.said.length < 600, row.said);
-    assert.ok((await home()).includes("this move needs a person. Seam opened no pull request and left no branch."));
+    assert.ok((await home()).includes("this move needs a person. Seam made no change and left no branch."));
   }
   // break: the same branch without the makers' mark passes Seam's own check, so the check is what refused it
   const { w, press } = await ready();
@@ -260,12 +263,12 @@ test("a job that does not end within 20 minutes ends in words at the alarm, and 
 test("a Seam without SEAM_JOBS_REPOSITORY says it has not switched on fixes of lock files, and starts nothing; the value is optional", async () => {
   const { w, press, home } = await ready({ jobs: "" });
   const page = await home();
-  assert.ok(page.includes("Seam recommends:") && page.includes("Change recommended") && !page.includes(">Prepare fix</button>")); // the lock file has no fix to prepare here: its card carries a recommended change, as for any problem Seam cannot fix alone
+  assert.ok(page.includes("Seam cannot swap it for a safe version on its own.") && !fixFormFor(page, "lodash")); // the lock file has no fix to prepare here: its card carries a recommended change, as for any problem Seam cannot fix alone
   const before = w.host.calls.length;
   await press("lodash");
   assert.equal(w.host.calls.length, before);
   assert.equal(rows(w).length, 0);
-  assert.ok(!(await home()).includes(">Prepare fix</button>"));
+  assert.ok(!fixFormFor(await home(), "lodash"));
   // the Amplify server passes the value when it is set (the old Cloudflare front: front.test.js)
   assert.ok(PLANE_ENV.includes("SEAM_JOBS_REPOSITORY"));
 });

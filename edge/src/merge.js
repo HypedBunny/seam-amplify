@@ -1,6 +1,6 @@
-// "Approve and merge" (SEAM-FIXES-2): an owner or an admin merges a pull request that Seam opened (a fix, a
+// "Yes, put it live" (SEAM-FIXES-2): an owner or an admin merges a pull request that Seam opened (a fix, a
 // grouped fix or a requested change). It is the one place where Seam merges, and the promise of every page is
-// held to it: Seam merges only when an owner or admin presses Approve and merge.
+// held to it: Seam merges only when an owner or admin presses Yes, put it live.
 //
 // The press (views-fixes.js) passes the rule ADMINS first. In that same synchronous stretch the job is claimed
 // (`claimMerge`: a mark in its detail, so that a double press merges once). Then, after the rule, Seam asks the
@@ -20,10 +20,10 @@ import { note } from "./model.js";
 const AGENT = "seam-control-plane";
 export const MERGE_CLAIM_MS = 2 * 60 * 1000; // a press whose object stopped is let go after this
 
-export const UNRECORDED = `Seam did not record the commit of this pull request, so it cannot merge it. A person can merge it on ${HOST}.`;
-export const GONE = `Seam's access to this repository was taken away on ${HOST}, so Seam merged nothing.`;
-export const MERGING = "Seam is merging this pull request now.";
-export const MERGED = "This pull request is merged already.";
+export const UNRECORDED = `Seam did not record the commit of this change, so it cannot put it live. A person can do it on ${HOST}.`;
+export const GONE = `Seam's access to this system was taken away on ${HOST}, so Seam put nothing live.`;
+export const MERGING = "Seam is putting this change live now.";
+export const MERGED = "This change is live already.";
 
 // A pull request that Seam opened (a fix, a group, a change), on a branch of Seam's own.
 export const mergeable = (job) => job.state === "done" && job.pr_number > 0 && job.branch.startsWith(REPOSITORY_APP.branchPrefix) && ["pin", "lock", "change"].includes(job.kind);
@@ -34,13 +34,10 @@ export function mergeState(job) {
   return d.merged ? "merged" : d.head ? "ready" : "unknown";
 }
 
-// The time of the latest pull request of this system that Seam merged, or that the watch or a press recorded as merged on the host (ms; 0 when none): fixes and changes alike.
-export const lastMerge = (storage, systemId) => storage.all("SELECT detail FROM job WHERE system_id = ? AND kind IN ('pin', 'lock', 'change') AND pr_number IS NOT NULL", systemId).reduce((most, row) => Math.max(most, JSON.parse(row.detail || "{}").merged?.at ?? 0), 0);
-
 // The press, in the person's synchronous stretch: the job of this system, ready to merge, claimed once.
 export function claimMerge(storage, systemId, jobId, now) {
   const job = storage.one("SELECT * FROM job WHERE id = ? AND system_id = ?", jobId, systemId);
-  if (job === null || !mergeable(job)) return { said: "Seam has no pull request of its own to merge here." };
+  if (job === null || !mergeable(job)) return { said: "Seam has no change of its own to put live here." };
   const d = JSON.parse(job.detail || "{}");
   if (d.merged) return { said: MERGED };
   if (!d.head || !d.base) return { said: UNRECORDED };
@@ -51,31 +48,31 @@ export function claimMerge(storage, systemId, jobId, now) {
 
 // Why the host does not show a pull request ready to merge, by its `mergeable_state`. Anything not "clean" is refused.
 const NOT_READY = {
-  unstable: "A check of this pull request did not pass or has not ended yet, so Seam merged nothing.",
-  blocked: "A rule of the repository holds this pull request, for example a review or a check it needs, so Seam merged nothing.",
-  dirty: "This pull request has a conflict with its base branch, so Seam merged nothing.",
-  behind: "The branch of this pull request is behind its base branch, so Seam merged nothing.",
-  unknown: "The host has not yet worked out if this pull request can be merged, so Seam merged nothing. Try again in a minute.",
-  draft: "This pull request is a draft, so Seam merged nothing.",
-  has_hooks: "The host does not show this pull request as ready to merge (a hook of the repository is on it), so Seam merged nothing.",
+  unstable: "A check of this change did not pass or has not ended yet, so Seam put nothing live.",
+  blocked: "A rule of your system holds this change, for example a review or a check it needs, so Seam put nothing live.",
+  dirty: "This change has a conflict with the main branch, so Seam put nothing live.",
+  behind: "This change is behind the main branch, so Seam put nothing live.",
+  unknown: "The host has not yet worked out if this change can go live, so Seam put nothing live. Try again in a minute.",
+  draft: "This change is a draft, so Seam put nothing live.",
+  has_hooks: "The host does not show this change as ready (a hook of your system is on it), so Seam put nothing live.",
 };
-export const MERGED_OUTSIDE = `This pull request was merged on ${HOST} already, so Seam merged nothing.`;
-const NOT_READY_OTHER = "The host does not show this pull request as ready to merge, so Seam merged nothing.";
+export const MERGED_OUTSIDE = `This change was put live on ${HOST} already, so Seam put nothing live.`;
+const NOT_READY_OTHER = "The host does not show this change as ready, so Seam put nothing live.";
 
 // Each guard answers "" when it holds, or the words that say why not (a break test replaces the list without one).
 export const MERGE_GUARDS = [
   function isOpen(c) {
-    return c.pull.state === "open" && c.pull.merged !== true ? "" : "This pull request is not open any more, so Seam merged nothing.";
+    return c.pull.state === "open" && c.pull.merged !== true ? "" : "This change is not open any more, so Seam put nothing live.";
   },
   function ownBranch(c) {
     const ok = typeof c.pull.head?.ref === "string" && c.pull.head.ref === c.job.branch && mayPush(c.job.branch, c.pull.base?.ref) && c.pull.head.repo?.full_name?.toLowerCase() === c.system.repository.toLowerCase();
-    return ok ? "" : "The branch of this pull request is not one of Seam's own, so Seam merged nothing.";
+    return ok ? "" : "The branch of this change is not one of Seam's own, so Seam put nothing live.";
   },
   function recordedHead(c) {
-    return typeof c.pull.head?.sha === "string" && c.pull.head.sha === c.d.head ? "" : "Someone added a commit to Seam's branch after Seam opened this pull request, so Seam merged nothing. Read the change, and merge it on the host if you trust it.";
+    return typeof c.pull.head?.sha === "string" && c.pull.head.sha === c.d.head ? "" : "Someone added a commit to Seam's branch after Seam made this change, so Seam put nothing live. Read the change, and put it live on the host if you trust it.";
   },
   function chosenBase(c) {
-    return c.d.base && c.pull.base?.ref === c.d.base ? "" : "This pull request no longer targets the branch that Seam chose, so Seam merged nothing.";
+    return c.d.base && c.pull.base?.ref === c.d.base ? "" : "This change no longer targets the branch that Seam chose, so Seam put nothing live.";
   },
   function readyToMerge(c) {
     const { draft, mergeable, mergeable_state: state } = c.pull;
@@ -105,7 +102,7 @@ export async function approveAndMerge(ctx, system, job, d, { guards = MERGE_GUAR
     release();
     if (error instanceof AccessGone) return { said: GONE };
     if (!(error instanceof HostError)) throw error;
-    return { said: `${HOST} did not let Seam merge this pull request (${error.message}). Seam merged nothing.` };
+    return { said: `${HOST} did not let Seam put this change live (${error.message}). Seam put nothing live.` };
   }
   const headers = headersOf(token);
   const ask = (address, init = {}) => askHost(ctx.fetch, address, { headers, ...init }, { timeout });
@@ -128,20 +125,20 @@ export async function approveAndMerge(ctx, system, job, d, { guards = MERGE_GUAR
     } catch (error) {
       release();
       if (!(error instanceof HostError)) throw error;
-      if (error.status === 409) return { said: "The branch changed while Seam was merging it, so the host did not merge it. Seam merged nothing." };
-      if (error.status === 405) return { said: `${HOST} does not allow this merge now: the branch may have a conflict, a rule of the repository may hold it, or the repository may not allow a squash merge. Seam merged nothing.` };
-      return { said: `${HOST} did not let Seam merge this pull request (${error.message}). Seam merged nothing.` };
+      if (error.status === 409) return { said: "The branch changed while Seam was putting it live, so the host did not do it. Seam put nothing live." };
+      if (error.status === 405) return { said: `${HOST} does not allow this now: the branch may have a conflict, a rule of your system may hold it, or your system may not allow a squash merge. Seam put nothing live.` };
+      return { said: `${HOST} did not let Seam put this change live (${error.message}). Seam put nothing live.` };
     }
     if (merged.merged !== true) {
       release();
-      return { said: `${HOST} did not merge this pull request. Seam merged nothing.` };
+      return { said: `${HOST} did not put this change live. Seam put nothing live.` };
     }
     patch(ctx, job.id, { merging: 0, merged: { by: ctx.who, at: ctx.now, sha: d.head } });
     note(ctx.storage, system.id, ctx.who, `Approved and merged pull request #${job.pr_number} on ${HOST}.`, ctx.now);
-    return { said: `Merged pull request #${job.pr_number} on ${HOST}.`, merged: true };
+    return { said: `Live: change #${job.pr_number} on ${HOST}.`, merged: true };
   } catch (error) {
     release();
     if (!(error instanceof HostError)) throw error;
-    return { said: `${HOST} did not let Seam merge this pull request (${error.message}). Seam merged nothing.` };
+    return { said: `${HOST} did not let Seam put this change live (${error.message}). Seam put nothing live.` };
   }
 }

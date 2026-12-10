@@ -7,8 +7,9 @@
 // landing.css, and it draws the platform's four stages with the same parts as the product's left column
 // (shell.js STAGES), so that the site and the product read as one thing. The page loads no other font.
 
-import { HOST, MERGE_WORDS } from "./facts.js";
+import { HOST, MERGE_PLAIN } from "./facts.js";
 import { html } from "./html.js";
+import { LIGHT } from "./pages.js";
 import { stagesOf, STATE } from "./shell.js";
 
 // The film: served by hosting/amplify/serve.js from the top-level media/ folder (the CDN keeps it).
@@ -47,26 +48,25 @@ export function home(f) {
 </div></section>
 <section class="ln-sign" aria-label="An example of the Seam home screen, with made-up data">
 <div class="ln-sign-head"><span>Online shop</span><span>Looked today at 05:38</span></div>
-<div class="ln-sign-body">
-<h2>2 things need you.</h2>
-<p class="ln-sub">Seam is watching the other 21.</p>
-<div class="ln-srow"><div><b>Update 2 parts to close 3 problems</b><p class="ln-chips"><span class="sx-status sx-bad">Critical</span><span class="sx-status sx-good">Fix ready</span></p></div><span class="sx-btn sx-btn-act">Approve and merge</span></div>
-<div class="ln-srow"><div><b>Laravel 5.5 no longer gets security fixes</b><p class="ln-chips"><span class="sx-status sx-warn">High</span></p></div><span class="sx-btn">Prepare fix</span></div>
+<div class="ln-sign-body fx-sample">
+<div class="fx-state"><div class="fx-light you">${LIGHT.you}</div><div><h2>1 thing is waiting for your yes.</h2><p>Seam checked your software today at 05:38. It checks again tomorrow.</p></div></div>
+<section class="fx-card is-ask" aria-labelledby="ln-q"><h3 class="fx-q" id="ln-q">Seam fixed 2 urgent security gaps. Can it put the fix live?</h3><p class="fx-plain">Your pages, prices and text do not change.</p><ol class="fx-track" aria-label="How far it is: Ready for you"><li class="did">Found</li><li class="did">Seam is fixing</li><li class="now">Ready for you</li><li class="">Live</li></ol><div class="fx-acts"><span class="sx-btn sx-btn-primary">Yes, put it live</span><span class="sx-btn">Not now</span></div></section>
+<section class="fx-card" aria-labelledby="ln-s"><div class="fx-row"><h3 class="fx-t" id="ln-s">Laravel is out of support <span class="fx-urg">Soon</span></h3><p class="fx-s">It no longer gets security fixes, so new weaknesses stay open. Seam can move your system to a version that still gets them.</p><div class="fx-act"><span class="sx-btn">Let Seam do it</span></div></div></section>
 </div>
 <p class="ln-note">An example with made-up data.</p>
 </section>
 <section class="ln-sec" aria-labelledby="ln-s1">
 <h2 id="ln-s1">Seam does the checking. You make the decision.</h2>
 <ol class="ln-route">
-<li><h3>Seam looks every day.</h3><p>It checks your software for known security problems.</p></li>
+<li><h3>Seam checks every day.</h3><p>It looks at your software for known security problems.</p></li>
 <li><h3>Seam prepares the fix.</h3><p>Fixes that fit together come in one group.</p></li>
-<li><h3>You press Approve and merge.</h3><p>${MERGE_WORDS}</p></li>
+<li><h3>You say yes.</h3><p>${MERGE_PLAIN}</p></li>
 </ol>
 </section>
 <section class="ln-sec" aria-labelledby="ln-s2">
 <h2 id="ln-s2">Need a change? Ask in your own words.</h2>
-<p class="ln-lead2">Say what you want, as you would to a developer. Seam prepares it. You approve it.</p>
-<div class="ln-ask" aria-label="An example of the Ask for a change box"><div class="ln-fake">Add a page that lists our opening hours.</div><span class="sx-btn sx-btn-act">Ask for a change</span></div>
+<p class="ln-lead2">Say what you want, as you would to a developer. Seam prepares it. You say yes.</p>
+<div class="ln-ask" aria-label="An example of the Ask Seam box"><div class="ln-fake">Add a page that lists our opening hours.</div><span class="sx-btn sx-btn-primary">Ask Seam</span></div>
 </section>
 <section class="ln-sec" aria-labelledby="ln-stages-title">
 <h2 id="ln-stages-title" class="ln-small-h">Where Seam is today</h2>
@@ -120,12 +120,9 @@ body.ln { margin: 0; background: var(--sx-bg); }
 .ln-page .ln-sign-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 14px 28px; background: var(--sx-rail); color: var(--sx-rail-text); font-weight: 700; }
 .ln-page .ln-sign-head span:last-child { color: var(--sx-rail-muted); font-size: 15px; font-weight: 500; }
 .ln-page .ln-sign-body { padding: 28px 28px 8px; }
-.ln-page .ln-sign-body h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
-.ln-page .ln-sub { margin-top: 6px; color: var(--sx-muted); font-size: clamp(18px, 2.2vw, 22px); font-weight: 600; }
-.ln-page .ln-srow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 24px; padding: 20px 0; border-top: 1px solid var(--sx-rule); }
-.ln-page .ln-srow:first-of-type { margin-top: 24px; }
-.ln-page .ln-srow b { display: block; color: var(--sx-head); font-size: 18px; line-height: 1.3; }
-.ln-page .ln-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.ln-page .ln-sign-body h2 { font-size: clamp(24px, 3.6vw, 32px); letter-spacing: -0.02em; }
+.ln-page .fx-sample { display: grid; gap: 16px; }
+.ln-page .fx-sample .sx-btn { cursor: default; }
 .ln-page .ln-note { margin: 0; padding: 0 28px 20px; color: var(--sx-muted); font-size: 14px; }
 .ln-page .ln-sign .sx-btn { cursor: default; }
 .ln-page .ln-sec { max-width: 1120px; margin: 0 auto; padding: clamp(64px, 9vw, 112px) clamp(16px, 4vw, 48px) 0; }

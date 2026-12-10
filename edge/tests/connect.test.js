@@ -191,7 +191,7 @@ test("Your systems and Add a system lead with Connect and say what Seam can and 
   const fresh = await signedIn(w.p, "code-of-dee"); // no system yet
   const page = (await fresh.get("/systems/")).text;
   assert.ok(page.includes(`<a class="sx-btn sx-btn-primary" href="${REPOSITORY_APP.install(MADE.slug)}" rel="noopener noreferrer">`));
-  assert.ok(page.includes("What Seam can and cannot do with this access"));
+  assert.ok(page.includes("<summary>What Seam can and cannot do</summary>"), "the permissions are folded under one plain line");
   for (const sentence of [...Object.values(REPOSITORY_APP.plain), REPOSITORY_APP.never]) assert.ok(page.includes(sentence.replaceAll("'", "&#x27;")), sentence);
   // two short lists: each can with a tick, the cannot with a cross; the one primary button above them
   const can = page.slice(page.indexOf('aria-label="What Seam can do"'), page.indexOf('aria-label="What Seam cannot do"'));
@@ -204,7 +204,7 @@ test("Your systems and Add a system lead with Connect and say what Seam can and 
   assert.ok(add.indexOf("Connect Seam to your repositories") < add.indexOf("The earlier way: add a setup file"));
   const typed = await fresh.post("/systems/add", { name: "Books", repository: "dee/books", branch: "main" }); // and it still works
   assert.match(typed.headers.get("location"), /^\/systems\/[0-9]+\/setup$/);
-  assert.ok(!(await w.ada.get("/systems/")).text.includes("What Seam can and cannot do with this access"), "with systems, the promise is at the connect step only");
+  assert.ok(!(await w.ada.get("/systems/")).text.includes("What Seam can and cannot do"), "with systems, the promise is at the connect step only");
 });
 
 // --- SEAM-FIX-1: what the first real test found.
@@ -263,7 +263,7 @@ test("F2: Remove Seam says what it does for a system of the application, and nam
 });
 
 // The row of Your systems that names this repository.
-const rowOf = (page, id) => page.split('<li class="ls-row">').slice(1).find((one) => one.includes(`href="/systems/${id}/"`)) ?? "";
+const rowOf = (page, id) => page.split('<section class="fx-card').slice(1).find((one) => one.includes(`href="/systems/${id}/"`)) ?? "";
 
 test("F3: Your systems says what is true for a system of the application: looking now, then what needs the person, and a system lost", async () => {
   const w = await setUp();
@@ -272,17 +272,17 @@ test("F3: Your systems says what is true for a system of the application: lookin
   const app = systemsOf(w, "ada").find((one) => one.via === "app");
   const looking = rowOf((await w.ada.get("/systems/")).text, app.id);
   assert.ok(!looking.includes("waiting for the setup file") && !looking.includes("Needs you"), "the setup file's state, for a system of the application");
-  assert.ok(looking.includes("Looking</span>"));
+  assert.ok(looking.includes("Seam is looking at it now."));
   await runScans(w);
   const looked = rowOf((await w.ada.get("/systems/")).text, app.id);
-  assert.ok(looked.includes("Needs you") && /\d+ things? needs? you\.|Approve a fix\.|Prepare a fix\.|A problem needs a person\./.test(looked), looked);
+  assert.ok(/Seam can fix \d+ things?\.|\d+ things? (is|are) waiting for your yes\./.test(looked), looked);
   w.host.repositories[11] = w.host.repositories[11].filter((one) => one.full_name !== "ada/shop");
   await connect(w, w.ada, { setupAction: "update" });
   const lost = rowOf((await w.ada.get("/systems/")).text, app.id);
-  assert.ok(lost.includes("No longer given to Seam on") && lost.includes("Not watched</span>"));
+  assert.ok(lost.includes("No longer given to Seam on"));
   // a system of the setup file: its own state and its need, as before
   const old = rowOf((await w.ada.get("/systems/")).text, w.system);
-  assert.ok(old.includes("Needs you") && old.includes("Open it to see what to do."), old);
+  assert.ok(old.includes("Open it to see what to do."), old);
 });
 
 // --- Whose repository becomes whose system (the orchestrator's review of SEAM-APP).
@@ -361,8 +361,8 @@ test("S2: Settings of a system of the application names no setup file, job, pair
   const found = page.match(SETUP_WORDS);
   assert.equal(found, null, `Settings of a system of the application says "${found?.[0]}"`);
   assert.ok(page.includes("Seam reads what this system is built from through its application on"));
-  assert.ok(page.includes(`Seam asks for no AI account and no key for this system. "Ask for a change" uses the AI account of this Seam's operator, with ${MODEL.agents.provider}.`)); // SEAM-JOBS-1, slice 3
-  assert.ok(page.includes("No budget") && page.includes(`Seam's daily look, the issues it files and "Fix this" cost nothing. "Ask for a change" is paid by this Seam's operator, at most $3.00 a change.`));
+  assert.ok(page.includes(`Seam&#x27;s daily look uses no AI, and it asks for no AI account and no key. A change uses the AI account of this Seam&#x27;s operator, with ${MODEL.agents.provider}.`)); // SEAM-JOBS-1, slice 3
+  assert.ok(!page.includes("No budget") && !page.includes("cost nothing"), "no word of a budget or of free work");
   assert.ok(page.includes("Seam never gets a key to your cloud"));
   const old = (await w.ada.get(`/systems/${w.system}/settings`)).text;
   assert.ok(old.includes("First monthly budget $40, written in the setup file · $0 used") && old.includes("The quick check uses no AI") && old.includes("From Go live,"));

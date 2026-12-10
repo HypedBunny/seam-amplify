@@ -8,8 +8,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { SERVICE_KINDS, serviceKind } from "../src/link.js";
-import { lastMerge, mergeState } from "../src/merge.js";
+import { SERVICE_KINDS, SERVICE_WORDS, serviceKind, serviceWords } from "../src/link.js";
+import { mergedOf } from "../src/fixes.js";
+import { mergeState } from "../src/merge.js";
 import { browser, plane, SETTINGS } from "./plane.mjs";
 import { twoRepositories } from "./learnworld.mjs";
 
@@ -25,56 +26,73 @@ async function demoPage() {
 }
 
 const before = (html, one, two) => html.indexOf(one) >= 0 && html.indexOf(one) < html.indexOf(two);
+const folds = (html) => html.slice(html.indexOf('id="fits"'));
+const toolCards = (html) => [...html.matchAll(/<div class="fx-card"><span class="fx-k">([^<]*)<\/span><b>([^<]*)<\/b><small>([^<]*)<\/small>(.*?)<\/div>/g)].map((one) => ({ kind: one[1], name: one[2], line: one[3], state: textOf(one[4]).trim(), tail: one[4] }));
 
-test("the demo's page leads with what the system is for, does, is made of, connects to, and how its parts connect, in that order", async () => {
+test("the demo's page says what you run, shows the tools, asks if the picture is right, and folds the rest, in that order", async () => {
   const html = await demoPage();
-  const main = html.slice(0, html.indexOf('class="ls-more'));
-  const heads = ["What it is for", "What it does", "What it is made of", "What it connects to", "How the parts connect"];
-  heads.reduce((a, b) => (assert.ok(before(main, `>${a}<`, `>${b}<`), `${a} comes before ${b}`), b));
+  const heads = ["This is what you run.", "The tools your system depends on", "Is this picture right?", "How it fits together"];
+  heads.reduce((a, b) => (assert.ok(before(html, `>${a}<`, `>${b}<`), `${a} comes before ${b}`), b));
+  const main = html.slice(0, html.indexOf('id="fits"'));
   const text = textOf(main);
-  for (const words of ["Bakery orders lets the customers", "A customer orders", "The customer fills in the order form on the web site.", "The order desk", "Takes an order from the web site", "The shop window", "bakery-site calls the API of bakery-orders", "From The shop window to The order desk."]) assert.ok(text.includes(words), words);
-  assert.equal(textOf(main).split("bakery-site calls the API of bakery-orders.").length - 1, 1, "two calls between the same two parts are one line");
-  assert.ok(text.includes("Confirmed"), "a confirmed map has solid links with the Confirmed label");
-  assert.ok(!/Seam's guess/.test(text));
-  // the map, the confirmed label, Sync and Correct it, and the legal and cost lines behind Details, as before
-  assert.ok(html.includes('id="model-map"') && html.includes("Correct it") === false, "the demo has no button of the model");
-  const details = html.slice(html.indexOf('class="ls-more'));
-  assert.ok(details.includes("Built from") && details.includes("Cost"));
+  assert.ok(text.includes("Bakery orders lets the customers"), "the purpose is the first line under the verdict");
+  assert.ok(/confirmed it on \d+ \w+\. Seam keeps it up to date\./.test(text) && !text.includes("Yes, this is my system"), "a confirmed picture is one quiet row, and the demo has no button");
+  // under "How it fits together": at most three folds, in this order
+  const names = [...folds(html).matchAll(/<details class="fx-more fx-fold"><summary>([^<]*)<\/summary>/g)].map((one) => one[1]);
+  assert.deepEqual(names, ["What it does", "What it is made of", "For your developer"]);
+  const fits = textOf(folds(html));
+  for (const words of ["A customer orders", "The customer fills in the order form on the web site.", "The order desk", "Takes an order from the web site", "The shop window", "bakery-site calls the API of bakery-orders", "From The shop window to The order desk."]) assert.ok(fits.includes(words), words);
+  assert.equal(fits.split("bakery-site calls the API of bakery-orders.").length - 1, 1, "two calls between the same two parts are one line");
+  assert.ok(!/Seam's guess/.test(fits), "a confirmed picture has solid links and no guess");
+  assert.ok(html.includes('id="model-map"'));
+  const dev = folds(html).slice(folds(html).indexOf("For your developer"));
+  assert.ok(dev.includes("Built from") && dev.includes("Cost"), "the legal and cost lines are for the developer");
+  assert.ok(!main.includes("Built from"), "and not on the face");
 });
 
-test("what it connects to: each outside service of the bakery, under its kind, with its name and the part that uses it; Seam says where it found them", async () => {
-  const text = textOf(await demoPage());
-  const section = text.slice(text.indexOf("What it connects to"), text.indexOf("How the parts connect"));
-  assert.ok(section.includes("Seam found these in the code."));
-  const order = [["Payments", "Stripe"], ["Databases", "SQL database"], ["E-mail", "SendGrid"], ["Hosting and cloud", "AWS"], ["Sign-in", "Google sign-in"], ["Analytics and monitoring", "Sentry"], ["Other", "kitchen.example.com"]];
-  let last = -1;
-  for (const [kind, name] of order) {
-    const [k, n] = [section.indexOf(kind), section.indexOf(name)];
-    assert.ok(k > last && n > k, `${kind}: ${name}`);
-    last = n;
-  }
-  assert.ok(section.includes("Used by the back office (bakery-orders)."));
-  assert.ok(section.includes("Used by the shop window (bakery-site)."), "a service of the other repository names that repository's part");
+test("the tools your system depends on: one card for each outside service of the bakery, with its kind, name, what it does and its state; an unknown one says that Seam found it in the code", async () => {
+  const html = await demoPage();
+  const cards = toolCards(html.slice(html.indexOf('id="tools"'), html.indexOf('id="model-card"')));
+  const order = [["Payments", "Stripe", "Takes payments from your customers."], ["Your data", "SQL database", "Keeps your data."], ["E-mail", "SendGrid", "Sends e-mail to your customers."], ["Hosting", "AWS", "Runs your system."], ["Sign-in", "Google sign-in", "Lets people sign in."], ["Analytics and monitoring", "Sentry", "Tells your developer when something breaks."], ["Other", "kitchen.example.com", "Seam found it in the code."]];
+  assert.deepEqual(cards.map((one) => [one.kind, one.name, one.line]), order);
+  assert.ok(cards.every((one) => one.state === "Fine"), "nothing open touches a tool in the demo");
+  assert.equal(cards.length, 7);
 });
 
-test("the table of kinds: a name or a host gives a kind and the name to show; what is not in it is Other, under its own name; break: a table with one row wrong gives the wrong kind", () => {
-  assert.deepEqual(serviceKind("api.stripe.com"), { kind: "payments", name: "Stripe" });
-  assert.deepEqual(serviceKind("postgres"), { kind: "database", name: "Postgres" });
-  assert.deepEqual(serviceKind("bucket.s3.eu-west-1.amazonaws.com"), { kind: "files", name: "Amazon S3" });
-  assert.deepEqual(serviceKind("x.amazonaws.com"), { kind: "hosting", name: "AWS" });
-  assert.deepEqual(serviceKind("api.example.org"), { kind: "other", name: "api.example.org" });
-  assert.deepEqual(SERVICE_KINDS.map(([kind]) => kind), ["payments", "database", "email", "hosting", "sign-in", "files", "analytics", "other"]);
-  assert.notDeepEqual(serviceKind("Twilio"), { kind: "payments", name: "Twilio" });
+test("the words of a tool come from one small table: a kind says what it does, an analytics tool is told by its name, and an unknown kind says only that Seam found it", () => {
+  assert.deepEqual(serviceWords({ kind: "payments", name: "Stripe" }), { label: "Payments", line: "Takes payments from your customers." });
+  assert.equal(serviceWords({ kind: "analytics", name: "Sentry" }).line, "Tells your developer when something breaks.");
+  assert.equal(serviceWords({ kind: "analytics", name: "posthog.com" }).line, "Counts your visitors.");
+  assert.equal(serviceWords({ kind: "other", name: "x.example.org" }).line, "Seam found it in the code.");
+  assert.equal(serviceWords({ kind: "nothing", name: "x" }).line, "Seam found it in the code.", "a kind that is not in the table claims nothing");
+  assert.ok(Object.keys(SERVICE_WORDS).every((kind) => SERVICE_KINDS.some(([one]) => one === kind)), "the two tables name the same kinds");
 });
 
-test("the page never claims a service that the graphs do not show; break: a service in the graph is listed, and gone from it, it is gone from the page", async () => {
+test("a tool shows N suggestions on Home, with a link to Home, when an open item is about its building block; break: a block that is no tool touches nothing", async () => {
+  const w = await twoRepositories();
+  await w.steps();
+  const storage = w.w.p.storage;
+  const add = (name) => storage.run("INSERT INTO finding (system_id, key, kind, severity, rank, mark, source, title, what, why, fix, place, first_seen, last_seen) VALUES (?, ?, 'vulnerability', 'high', 3, 'Checked', 'OSV', ?, ?, 'Why.', ?, 'requirements.txt', 1, 1)", w.system.id, `vuln:PyPI:${name}:GHSA-${name}`, `${name} 1.0.0 has a known problem`, `${name} 1.0.0 has a known security problem (GHSA-${name}).`, `Move ${name} to version 2.0.0 or later.`);
+  const page = async () => (await w.w.ada.get(`/systems/${w.system.id}/model`)).text;
+  assert.ok(toolCards(await page()).every((one) => one.state === "Fine"));
+  add("stripe");
+  const cards = toolCards(await page());
+  const stripe = cards.find((one) => one.name === "Stripe");
+  assert.equal(stripe.state, "1 suggestion on Home");
+  assert.ok(stripe.tail.includes(`href="/systems/${w.system.id}/"`));
+  assert.ok(cards.filter((one) => one.name !== "Stripe").every((one) => one.state === "Fine"), "the other tools are fine");
+  add("left-pad");
+  assert.deepEqual(toolCards(await page()).map((one) => one.state).sort(), ["1 suggestion on Home", "Fine", "Fine", "Fine", "Fine"].sort(), "a building block that no table row maps to a tool touches no tool");
+});
+
+test("the page never claims a tool that the graphs do not show; break: a service in the graph is listed, and gone from it, it is gone from the page", async () => {
   const w = await twoRepositories();
   await w.steps();
   const page = async () => textOf((await w.w.ada.get(`/systems/${w.system.id}/model`)).text);
   const meta = JSON.parse(w.row().model);
   w.w.p.storage.run("UPDATE system_model SET model = ? WHERE system_id = ?", JSON.stringify({ ...meta, services: [...(meta.services ?? []), { name: "Bogus Pay", repos: ["shop"] }] }), w.system.id);
   let text = await page();
-  assert.ok(text.includes("What it connects to") && !text.includes("Bogus Pay"), "a stored service that no graph holds is not shown");
+  assert.ok(text.includes("The tools your system depends on") && !text.includes("Bogus Pay"), "a stored service that no graph holds is not shown");
   assert.ok(text.includes("Stripe"), "a service that a graph holds is shown");
   for (const one of w.w.p.storage.all("SELECT id, graph FROM repo_graph WHERE system_id = ?", w.system.id)) {
     const graph = JSON.parse(one.graph);
@@ -86,14 +104,9 @@ test("the page never claims a service that the graphs do not show; break: a serv
   assert.ok(!text.includes("Stripe"), "with the node out of the graph, the page does not list it");
 });
 
-test("a system with no outside service says what Seam found, and that it can miss one; a system that is not read yet lists nothing", async () => {
+test("a system with no outside tool says what Seam found, and that it can miss one; a system that is not read yet lists nothing", async () => {
   const w = await twoRepositories();
   await w.steps();
-  const edit = (change) => {
-    for (const one of w.w.p.storage.all("SELECT id, graph FROM repo_graph WHERE system_id = ?", w.system.id)) w.w.p.storage.run("UPDATE repo_graph SET graph = ? WHERE id = ?", JSON.stringify(change(JSON.parse(one.graph))), one.id);
-  };
-  edit((graph) => ({ ...graph, links: graph.links.filter((link) => link.relation !== "uses_service") }));
-  assert.match(textOf((await w.w.ada.get(`/systems/${w.system.id}/model`)).text), /Stripe Seam found it in shop\./, "a service that no part is known to use names the repository");
   for (const one of w.w.p.storage.all("SELECT id, graph FROM repo_graph WHERE system_id = ?", w.system.id)) {
     const graph = JSON.parse(one.graph);
     graph.nodes = graph.nodes.filter((node) => node.kind !== "service");
@@ -101,33 +114,27 @@ test("a system with no outside service says what Seam found, and that it can mis
     w.w.p.storage.run("UPDATE repo_graph SET graph = ? WHERE id = ?", JSON.stringify(graph), one.id);
   }
   const text = textOf((await w.w.ada.get(`/systems/${w.system.id}/model`)).text);
-  assert.ok(text.includes("Seam found no outside service in the code. It can miss a service that it does not know."));
+  assert.ok(text.includes("Seam found no outside tool in the code. It can miss a tool that it does not know."));
   const early = await twoRepositories();
   const first = textOf((await early.w.ada.get(`/systems/${early.system.id}/model`)).text);
-  assert.ok(!first.includes("What it connects to") && !first.includes("What it does"), "before the repositories are read there is no section");
+  assert.ok(!first.includes("The tools your system depends on") && !first.includes("How it fits together") && first.includes("Seam is reading your system."), "before the repositories are read there is no section: the plain message");
 });
 
-test("at most five flows show under What it does; the rest, with their steps and sources, are behind Details; break: with six flows the sixth is not in the page above Details", async () => {
+test("the question card: a picture that waits asks Is this picture right? with Yes and Correct it; a confirmed one is one quiet row with Correct it, and Sync only when the code changed outside Seam; a reviewer sees no button", async () => {
   const w = await twoRepositories();
   await w.steps();
-  const flows = Array.from({ length: 7 }, (_, at) => ({ name: `Flow number ${at + 1}`, steps: [`Step of flow ${at + 1}.`], sources: [] }));
-  w.w.p.storage.run("UPDATE system_model SET flows = ? WHERE system_id = ?", JSON.stringify(flows), w.system.id);
-  const html = (await w.w.ada.get(`/systems/${w.system.id}/model`)).text;
-  const main = html.slice(0, html.indexOf('class="ls-more'));
-  const details = html.slice(html.indexOf('class="ls-more'));
-  for (let at = 1; at <= 5; at++) assert.ok(main.includes(`Flow number ${at}<`) && main.includes(`Step of flow ${at}.`), `flow ${at} shows`);
-  for (let at = 6; at <= 7; at++) assert.ok(!main.includes(`Flow number ${at}`) && details.includes(`Flow number ${at}`) && details.includes(`Step of flow ${at}.`), `flow ${at} is behind Details`);
-});
-
-test("the parts and the links in words: a link says who calls whom and is marked Seam's guess until the owner confirms; the words are map, part, repository and system", async () => {
-  const w = await twoRepositories();
+  const page = async (who = w.w.ada) => (await who.get(`/systems/${w.system.id}/model`)).text;
+  const ask = (html) => html.slice(html.indexOf('<section class="fx-card is-ask" id="model-card"'), html.indexOf("</section>", html.indexOf('id="model-card"')));
+  let card = ask(await page());
+  assert.match(card, /<h3 class="fx-q" id="model-q">Is this picture right\?<\/h3>/);
+  assert.ok(card.includes(">Yes, this is my system</button>") && card.includes("<summary>Correct it</summary>") && card.includes(`action="/systems/${w.system.id}/model/confirm"`));
+  assert.ok(!(await page(w.w.reviewer)).includes(">Yes, this is my system</button>") && (await page(w.w.reviewer)).includes("Only the owner can answer this."));
+  await w.w.ada.post(`/systems/${w.system.id}/model/confirm`, {});
   await w.steps();
-  const text = textOf((await w.w.ada.get(`/systems/${w.system.id}/model`)).text);
-  const section = text.slice(text.indexOf("How the parts connect"), text.indexOf("Yes, this is my system"));
-  assert.ok(/Seam's guess web calls the API of shop\./.test(section), section);
-  assert.ok(text.includes("What it is made of") && text.includes("The shop") || text.includes("What it is made of"));
-  const visible = textOf((await w.w.ada.get(`/systems/${w.system.id}/model`)).text);
-  assert.ok(!/\b(graph|model)\b/i.test(visible.replace(/Amazon Nova/g, "")), `no "graph" or "model" in the visible text: ${/.{20}\b(graph|model)\b.{20}/i.exec(visible)?.[0]}`);
+  const html = await page();
+  const row = html.slice(html.indexOf('<section class="fx-card" id="model-card"'), html.indexOf("</section>", html.indexOf('id="model-card"')));
+  assert.match(textOf(row), /^\s*Is this picture right\? You confirmed it on \d+ \w+\. Seam keeps it up to date\. Correct it/);
+  assert.ok(!row.includes(">Sync<") && !row.includes("fx-q"), "no Sync while nothing changed outside Seam, and no question");
 });
 
 test("the tour card and the element it points at glow in the accent colour, and pulse only when motion is allowed; on a phone the card docks at the foot", () => {
@@ -157,14 +164,15 @@ test("the tour's card is in the page with the classes the stylesheet glows", asy
   assert.match(html, /data-target="[^"]+"/);
 });
 
-// --- Fix A: "Last merge on" counts fixes and changes.
+// --- Fix A: Done lists the merged fixes and changes, newest first.
+const lastMerge = (storage, systemId) => mergedOf(storage.all("SELECT * FROM job WHERE system_id = ? AND kind IN ('pin', 'lock', 'change') AND pr_number IS NOT NULL ORDER BY id DESC", systemId))[0]?.at ?? 0;
 const INSERT = "INSERT INTO job (system_id, kind, target, asked_by, asked, state, detail, pr_number, pr_url, branch, finished) VALUES (?, ?, ?, ?, 1, 'done', ?, ?, 'x', ?, 2)";
 function addJob(w, kind, number, merged) {
   const storage = w.w.p.storage;
   storage.run(INSERT, w.system.id, kind, kind === "change" ? `change ${number}` : `PyPI:x:1:${number}`, storage.one("SELECT id FROM person WHERE login = 'ada'").id, JSON.stringify(merged === undefined ? { head: "abc", base: "main" } : { head: "abc", base: "main", merged }), number, `seam/${kind}/${number}-x`);
 }
 
-test("Last merge on: the latest merge of a fix or of a change, whichever is later, Seam's own or recorded; break: a fix-only count gives the earlier day", async () => {
+test("Done: the latest merge of a fix or of a change comes first, Seam's own or recorded; break: a fix-only count gives the earlier day", async () => {
   const w = await twoRepositories();
   await w.steps();
   const DAY = 24 * 3600 * 1000;
@@ -176,7 +184,7 @@ test("Last merge on: the latest merge of a fix or of a change, whichever is late
   addJob(w, "lock", 103, false); // a closed pull request: no merge
   assert.equal(lastMerge(w.w.p.storage, w.system.id), change);
   const text = textOf((await w.w.ada.get(`/systems/${w.system.id}/`)).text);
-  assert.ok(text.includes("Last merge on 7 Nov") && !text.includes("Last fix merged"), text.match(/Last [^.]*\./)?.[0]);
+  assert.ok(text.includes("Done") && text.indexOf("7 Nov") > 0 && text.indexOf("7 Nov") < text.indexOf("3 Nov") && !text.includes("Last merge on"), text.match(/Done[^]*/)?.[0].slice(0, 200)); // the change of the 7th is above the fix of the 3rd
   const fixesOnly = w.w.p.storage.all("SELECT detail FROM job WHERE system_id = ? AND kind IN ('pin', 'lock') AND pr_number IS NOT NULL", w.system.id).reduce((most, row) => Math.max(most, JSON.parse(row.detail).merged?.at ?? 0), 0);
   assert.equal(fixesOnly, fix, "the old count would say 3 Nov");
   assert.ok(change - fix === 4 * DAY);

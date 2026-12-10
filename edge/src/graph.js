@@ -17,6 +17,7 @@
 
 import { createHash } from "node:crypto";
 import { isTest } from "./extract.js";
+import { SERVICES } from "./link.js";
 
 export function normalizeId(text) {
   let current = String(text);
@@ -44,23 +45,6 @@ const clip = (text, most) => (String(text).length > most ? String(text).slice(0,
 
 // --- The names of outside services that an import tells of (SDK imports), and what is built in.
 
-const SERVICES = [
-  [/^(stripe|@stripe\/.+)$/, "Stripe"],
-  [/^(boto3|botocore|aws-sdk|@aws-sdk\/.+|aws-cdk-lib)$/, "AWS"],
-  [/^(psycopg2?|asyncpg|pg|postgres|pg-promise)$/, "Postgres"],
-  [/^(mysql|mysql2|pymysql|mysqlclient)$/, "MySQL"],
-  [/^(redis|ioredis|aioredis)$/, "Redis"],
-  [/^(pymongo|mongodb|mongoose|motor)$/, "MongoDB"],
-  [/^(sendgrid|@sendgrid\/.+)$/, "SendGrid"],
-  [/^twilio$/, "Twilio"],
-  [/^(sentry[-_]sdk|@sentry\/.+)$/, "Sentry"],
-  [/^(firebase|firebase-admin|@firebase\/.+)$/, "Firebase"],
-  [/^(supabase|@supabase\/.+)$/, "Supabase"],
-  [/^(kafka-python|kafkajs|confluent[-_]kafka)$/, "Kafka"],
-  [/^(slack[-_]sdk|@slack\/.+)$/, "Slack"],
-  [/^(elasticsearch|@elastic\/.+)$/, "Elasticsearch"],
-  [/^(sqlalchemy|knex|sequelize|typeorm|prisma|@prisma\/.+)$/, "SQL database"],
-];
 const PYTHON_STDLIB = new Set("abc argparse array ast asyncio base64 binascii bisect builtins bz2 calendar cgi cmath codecs collections colorsys concurrent configparser contextlib copy csv ctypes dataclasses datetime decimal difflib dis email enum errno fcntl fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib gzip hashlib heapq hmac html http imaplib importlib inspect io ipaddress itertools json keyword linecache locale logging lzma math mimetypes multiprocessing numbers operator optparse os pathlib pickle pkgutil platform pprint profile queue random re readline reprlib resource sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string struct subprocess sys sysconfig tarfile tempfile textwrap threading time timeit tkinter token tokenize traceback types typing unicodedata unittest urllib uuid venv warnings weakref xml zipfile zlib zoneinfo __future__".split(" "));
 const NODE_BUILTINS = new Set("assert buffer child_process cluster crypto dgram dns events fs http http2 https net os path perf_hooks process querystring readline stream string_decoder timers tls tty url util v8 vm worker_threads zlib".split(" "));
 const PYPI_NAMES = { yaml: "pyyaml", PIL: "pillow", cv2: "opencv-python", sklearn: "scikit-learn", bs4: "beautifulsoup4", jwt: "pyjwt", dateutil: "python-dateutil", dotenv: "python-dotenv", MySQLdb: "mysqlclient", psycopg2: "psycopg2-binary", Crypto: "pycryptodome", magic: "python-magic", serial: "pyserial" };

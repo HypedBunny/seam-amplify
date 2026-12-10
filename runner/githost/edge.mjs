@@ -359,7 +359,7 @@ export default {
    "metadata": "See the names of the repositories you pick, whether they are private, and their main branch.",
    "contents": "Read the code of those repositories and what they are built from. When you ask, add a fix on its own branch.",
    "issues": "Open an issue in a repository when you ask it to, to record a problem it found.",
-   "pull_requests": "When you ask, propose a fix as a pull request. Seam merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
+   "pull_requests": "When you ask, propose a fix as a pull request. Seam merges a pull request only when an owner or admin presses Yes, put it live, and only if GitHub shows the pull request ready to merge.",
    "vulnerability_alerts": "Read the dependency alerts that the host already keeps for those repositories.",
    "secret_scanning_alerts": "Read the host's alerts about passwords and keys left in the code: the kind and the file, never the secret itself."
   },
@@ -389,7 +389,7 @@ export default {
   "manifest": {
    "name": "QQNAMEQQ",
    "url": "QQORIGINQQ",
-   "description": "Finds security threats in the technologies your systems use, every day, and files them as issues when you ask. Reads code; writes issues, and fix branches of its own with a pull request, when the founder asks. Merges only when an owner or admin presses Approve and merge, and only if GitHub shows the pull request ready to merge.",
+   "description": "Finds security threats in the technologies your systems use, every day, and files them as issues when you ask. Reads code; writes issues, and fix branches of its own with a pull request, when the founder asks. Merges a pull request only when an owner or admin presses Yes, put it live, and only if GitHub shows the pull request ready to merge.",
    "public": true,
    "hook_attributes": {
     "url": "QQORIGINQQ/",

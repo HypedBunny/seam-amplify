@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runDue } from "../src/scan.js";
 import { readSettings } from "../src/settings.js";
-import { connect, makeApp, setUp } from "./madeuphost.mjs";
+import { connect, makeApp, runScans, setUp } from "./madeuphost.mjs";
 
 test("a system in its first look shows a progress bar of its real stage, and moves on with it", async () => {
   const w = await setUp();
@@ -35,12 +35,15 @@ test("a system in its first look shows a progress bar of its real stage, and mov
 test("a page that holds the tour may call this site to save its steps; break: the same page without the tour may not", async () => {
   const w = await setUp();
   await makeApp(w);
+  await connect(w);
+  await runScans(w);
+  const home = `/systems/${w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id}/`;
   w.p.storage.run("UPDATE person SET tour = '0' WHERE login = 'ada'");
-  const withTour = await w.ada.get("/systems/");
+  const withTour = await w.ada.get(home);
   assert.ok(withTour.text.includes('id="sx-tour"'));
   assert.match(withTour.headers.get("content-security-policy"), /connect-src 'self';/);
   w.p.storage.run("UPDATE person SET tour = 'done' WHERE login = 'ada'");
-  const without = await w.ada.get("/systems/");
+  const without = await w.ada.get(home);
   assert.ok(!without.text.includes('id="sx-tour"'));
   assert.match(without.headers.get("content-security-policy"), /connect-src 'none';/);
 });

@@ -7,7 +7,7 @@ import { isDemo } from "./demo.js";
 import { current as currentApp } from "./hostapp.js";
 import { systemRepositories } from "./model.js";
 import { VIA_APP } from "./scan.js";
-import { cardsOf, needsYou } from "./fixes.js";
+import { homeOf } from "./fixes.js";
 import { appContext, appReady } from "./views.js";
 
 export function shellOf(req) {
@@ -22,7 +22,7 @@ export function shellOf(req) {
     const rows = systemRepositories(req.storage, system);
     shell.repositories = req.settings.learn ? rows : rows.slice(0, 1); // with the switch off, a look reads the first repository only (appContext does the same)
     const c = appContext(req, system); // the same list as the home: what needs this person
-    shell.needing = cardsOf(c).cards.filter(needsYou).length + (c.model === "ready" && req.role === "owner" ? 1 : 0);
+    shell.needing = homeOf(c).asks.length + (c.model === "ready" && req.role === "owner" ? 1 : 0);
   }
   return shell;
 }

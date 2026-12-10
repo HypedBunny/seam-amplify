@@ -31,7 +31,7 @@ test("every message of a press names its kind: \"error\" for a refusal or a fail
       calls++;
       const kind = /, ("error"|"info"|kindOf\(done\)|done\.merged \? "info" : "error"|failed\.length \? "error" : "info")\);/.test(line);
       // the default kind is "info": only the lines of a filed issue and the three calm words of the map page rely on it
-      const calm = /Filed as issue|Filed \$\{filed\.length\} issues|Seam is reading the changes now|The repositories hold the map|Seam will open the pull request/.test(line);
+      const calm = /Filed as issue|Filed \$\{filed\.length\} issues|Seam is reading the changes now|Your repository holds the picture|Seam will save the picture/.test(line);
       assert.ok(kind || calm, `a message with no kind: ${line.trim()}`);
     }
   }
@@ -100,10 +100,15 @@ const block = (css, opening) => {
   throw new Error("an open block");
 };
 
-test("the stylesheet: fixed at the top right, full width at the top on a phone, and the slide is off for reduced motion", () => {
+test("the stylesheet: fixed at the top right, full width at the bottom on a phone and above the tour card when it shows, and the slide is off for reduced motion", () => {
   assert.match(CSS, /\.seam-ui \.sx-toasts \{ position: fixed; z-index: 35; top: calc\(var\(--sh-bar, 0px\) \+ 12px\); right: 16px;/);
   const phone = block(CSS.slice(CSS.indexOf("SEAM-TOAST")), "@media (max-width: 600px)");
-  assert.match(phone, /\.sx-toasts \{ top: var\(--sh-bar, 0px\); right: 0; left: 0; width: auto; \}/);
+  assert.match(phone, /\.sx-toasts \{ top: auto; right: 0; bottom: env\(safe-area-inset-bottom, 0px\); left: 0; width: auto; \}/);
+  assert.ok(!/\.sx-toasts \{[^}]*top: var\(--sh-bar/.test(phone), "on a phone the toast does not sit on the bar");
+  assert.match(phone, /body\.sx-has-tour \.seam-ui \.sx-toasts \{ bottom: var\(--sx-tour-h, 40vh\); \}/); // above the tour card, whose limit is 40vh
+  assert.ok(SCRIPT.includes('body.style.setProperty("--sx-tour-h", tour.offsetHeight + "px")'), "the script gives the card's real height");
+  // break: the old rule (the top strip) is not the new one
+  assert.ok(!/\.sx-toasts \{ top: var\(--sh-bar, 0px\); right: 0; left: 0; width: auto; \}/.test(phone));
   const calm = block(CSS.slice(CSS.indexOf("SEAM-TOAST")), "@media (prefers-reduced-motion: reduce)");
   assert.match(calm, /\.sx-toast \{ animation: none; \}/);
   assert.match(CSS, /\.sx-toast \{[^}]*animation: sx-toast-in 200ms/); // there is a slide to turn off

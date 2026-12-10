@@ -117,6 +117,26 @@ function packageLinks(graphs, links) {
   }
 }
 
+// The names of outside services that an import tells of (the SDK's package name to the service's name): graph.js reads imports with it,
+// and Your system (views-model.js) reads the building blocks of an open item with it. One table.
+export const SERVICES = [
+  [/^(stripe|@stripe\/.+)$/, "Stripe"],
+  [/^(boto3|botocore|aws-sdk|@aws-sdk\/.+|aws-cdk-lib)$/, "AWS"],
+  [/^(psycopg2?|asyncpg|pg|postgres|pg-promise)$/, "Postgres"],
+  [/^(mysql|mysql2|pymysql|mysqlclient)$/, "MySQL"],
+  [/^(redis|ioredis|aioredis)$/, "Redis"],
+  [/^(pymongo|mongodb|mongoose|motor)$/, "MongoDB"],
+  [/^(sendgrid|@sendgrid\/.+)$/, "SendGrid"],
+  [/^twilio$/, "Twilio"],
+  [/^(sentry[-_]sdk|@sentry\/.+)$/, "Sentry"],
+  [/^(firebase|firebase-admin|@firebase\/.+)$/, "Firebase"],
+  [/^(supabase|@supabase\/.+)$/, "Supabase"],
+  [/^(kafka-python|kafkajs|confluent[-_]kafka)$/, "Kafka"],
+  [/^(slack[-_]sdk|@slack\/.+)$/, "Slack"],
+  [/^(elasticsearch|@elastic\/.+)$/, "Elasticsearch"],
+  [/^(sqlalchemy|knex|sequelize|typeorm|prisma|@prisma\/.+)$/, "SQL database"],
+];
+
 // What a founder reads an outside service as: its kind, and the name to show. The services above give their own names (an SDK's);
 // a web address that the code calls gives its host. One table, first match wins, so the specific rows come first.
 // ponytail: a fixed table of well-known names and hosts. Ceiling: a service that is not here shows under its own name, as "Other".
@@ -152,6 +172,26 @@ export function serviceKind(label) {
   const row = KIND_ROWS.find(([pattern]) => pattern.test(text));
   return row ? { kind: row[1], name: row[2] || label } : { kind: "other", name: label };
 }
+
+// What a founder reads each kind of outside tool as: a quiet label for the card, and one line of what it does for the business.
+// ponytail: one fixed table, with one split by name (monitoring and counting visitors are both "analytics"). Ceiling: a tool that is
+// not in KIND_ROWS is "other" and says only that Seam found it in the code; a known kind says what its kind does, never more.
+// Upgrade path: more rows. Seam never says what a tool does for the business except from this table.
+const ANALYTICS_LINES = { Sentry: "Tells your developer when something breaks." };
+export const SERVICE_WORDS = {
+  payments: ["Payments", "Takes payments from your customers."],
+  email: ["E-mail", "Sends e-mail to your customers."],
+  database: ["Your data", "Keeps your data."],
+  "sign-in": ["Sign-in", "Lets people sign in."],
+  hosting: ["Hosting", "Runs your system."],
+  files: ["Files", "Keeps your files."],
+  analytics: ["Analytics and monitoring", "Counts your visitors."],
+  other: ["Other", "Seam found it in the code."],
+};
+export const serviceWords = ({ kind, name }) => {
+  const [label, line] = SERVICE_WORDS[kind] ?? SERVICE_WORDS.other;
+  return { label, line: kind === "analytics" ? (ANALYTICS_LINES[name] ?? line) : line };
+};
 
 // The links, the outside services, the setting names that more than one repository reads, and the questions.
 export function linkGraphs(graphs) {

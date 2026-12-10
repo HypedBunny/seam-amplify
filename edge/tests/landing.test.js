@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MERGE_WORDS } from "../src/facts.js";
+import { MERGE_PLAIN } from "../src/facts.js";
 import { FILM } from "../src/pages-landing.js";
 import { allowed, readSettings } from "../src/settings.js";
 import { browser, plane, SETTINGS, signedIn } from "./plane.mjs";
@@ -36,7 +36,13 @@ test("the landing page says what Seam is, has its two doors at the top, the ad w
   // the four stages in one line, as the product's left column marks them: two live (no tag), one being built, one coming next
   assert.deepEqual([...text.matchAll(/<li class="ln-stage is-(\w+)">([^<]+)/g)].map((m) => [m[1], m[2].trim()]), [["live", "Check"], ["live", "Fix and change"], ["building", "Learn the application"], ["next", "Look after it"]]);
   assert.deepEqual([...text.matchAll(/<span class="ln-tag">([^<]+)<\/span>/g)].map((m) => m[1]), ["Being built", "Coming next"]);
-  assert.ok(text.includes("You press Approve and merge.") && text.includes(MERGE_WORDS)); // the promise of the merge, in the words of every page
+  assert.ok(text.includes("<h3>Seam checks every day.</h3>") && text.includes("<h3>Seam prepares the fix.</h3>") && text.includes("<h3>You say yes.</h3>") && text.includes(MERGE_PLAIN)); // the promise, in the plain words of the founder's screens (the terms keep the precise ones)
+  // the sample under the hero is Home in small: the verdict, one question card, one suggestion, marked as made up
+  const sample = text.slice(text.indexOf('<section class="ln-sign"'), text.indexOf("</section>", text.indexOf('class="ln-note"')));
+  assert.ok(sample.includes("<h2>1 thing is waiting for your yes.</h2>") && sample.includes('<h3 class="fx-q" id="ln-q">Seam fixed 2 urgent security gaps. Can it put the fix live?</h3>') && sample.includes(">Yes, put it live</span>"));
+  assert.equal(sample.split('<section class="fx-card').length - 1, 2, "one question card and one suggestion");
+  assert.ok(sample.includes(">Let Seam do it</span>") && sample.includes('<p class="ln-note">An example with made-up data.</p>'));
+  assert.ok(!/Prepare fix|Needs you|need you/.test(sample), "none of the old sample's words");
   assert.ok(text.indexOf("<video") > text.indexOf("Need a change? Ask in your own words.")); // the film is lower down
   assert.doesNotMatch(text, /safety net/); // Learn is the graph and the model of the system, not a net of tests
   assert.equal(text.match(/<h1[ >]/g).length, 1);

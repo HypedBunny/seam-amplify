@@ -45,17 +45,26 @@ export const more = (summary, body, flat = false) => html`<details class="ls-mor
 
 export const csrf = (f) => html`<input type="hidden" name="csrfmiddlewaretoken" value="${f.csrf()}">`;
 export const plural = (count, arg) => pluralize(count, arg);
+// The first line of a screen, as Home speaks it: a sign (the light), one sentence, and a quiet line under it.
+const SIGN = (paths) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+export const LIGHT = {
+  you: SIGN(html`<path d="M12 7v6"/><path d="M12 17h.01"/>`),
+  good: SIGN(html`<path d="M5 12.5l4.5 4.5L19 7.5"/>`),
+  house: SIGN(html`<path d="M4 9l8-5 8 5v10H4z"/><path d="M10 19v-5h4v5"/>`),
+  gear: SIGN(html`<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>`),
+  log: SIGN(html`<path d="M5 6h14M5 12h14M5 18h9"/>`),
+  plus: SIGN(html`<path d="M12 5v14M5 12h14"/>`),
+};
+export const speak = (sign, title, line = "") => html`<div class="fx-state"><div class="fx-light${sign === "you" ? " you" : ""}">${LIGHT[sign]}</div><div><h1>${title}</h1>${line && html`<p>${line}</p>`}</div></div>`;
 const dmy = (when) => dateFormat(when, "j M Y");
 const hm = (when) => dateFormat(when, "H:i");
 
-// The line above a page's title: which system, and which page of it (the page's own words).
-export const where = (f, page) => html`<p class="ls-where">${f.system.name} · ${page}</p>`;
 
-// The demo's note on every page, and on the home page what to try (the visitor presses nothing that writes).
-const DEMO_STEPS = Object.freeze(["Read the first line: it says how many things need you.", "Press Details on a card to see the problems.", "Open Your system to see how Seam learned the application."]);
-const demoNote = (f, c) => html`<p class="sx-note" role="note">${f.canReturn ? DEMO_SIGNED_IN : DEMO_WORDS} ${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn sx-btn-small" href="/">Back to the home page</a>`}</p>
-${c.place === "home" && html`<section class="ls-try" aria-labelledby="try-title"><h2 id="try-title">What to try in the demo</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></section>
-`}`;
+// The demo's banner on every page, and on Home what to try (the visitor presses nothing that writes): at most three things.
+const DEMO_STEPS = Object.freeze(["Read the first line: it says if something waits for your yes.", "Press What exactly is this? on a card to see the detail.", "Open Your system to see the tools your system depends on."]);
+const demoNote = (f, c) => html`<div class="fx-notes"><div class="fx-demo" role="note"><p>${f.canReturn ? DEMO_SIGNED_IN : DEMO_WORDS}</p>${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn" href="/">Back to the home page</a>`}</div>
+${c.place === "home" && html`<section class="fx-card fx-try" aria-labelledby="try-title"><h2 class="fx-q" id="try-title">What to try</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><div class="fx-acts"><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></div></section>
+`}</div>`;
 
 // The message that a press left (views.js `tell`), as one toast above the page. It is in the page, so it shows without scripts: seam.js
 // only adds the close button and, for an info, the 10 seconds. An error is red with role "alert" and stays until it is closed. It links to
@@ -117,13 +126,11 @@ ${person && person.hostId === DEMO_HOST_ID && demoNote(f, c)}${c.contactAsk === 
 // on the page; the earlier ones are there for Back. Back, Next and Skip
 // post the form: the policy lets a page call nothing, and the state is the person's, on the server.
 export const TOUR = Object.freeze([
-  { title: "Start here", places: ["systems", "home"], target: ".sx-brand", words: () => "Seam looks at your systems every day and tells you, in plain words, what is not safe. Press Next to see how to start." },
-  { title: "Connect your repositories", places: ["systems"], target: '.sx-body .sx-actions a[rel="noopener noreferrer"]', words: (host) => `Press Connect Seam to your repositories, pick the repositories of one system on ${host}, and press Install. The tour goes on after Seam's first look.` },
-  { title: "Read the headline", places: ["home"], afterLook: true, target: ".sx-body.ls h1", words: () => "The first line says how many things need you. Seam looks again every day, and watches the rest." },
-  { title: "Do the first card", places: ["home"], afterLook: true, target: "#problems", words: (host) => `The most urgent card comes first: press Prepare fix and Seam opens a pull request. Nothing changes until an owner or admin presses Approve and merge, or a person merges it on ${host}.` },
-  { title: "Ask for a change", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/change"]', words: () => "Press Ask for a change, say a small change in your own words, and Seam opens a pull request for a person to check. On a phone, press the menu button first." },
-  { title: "See how your system fits together", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/model"]', words: () => "Seam learns how your repositories fit together. When it is ready, open Your system and check it; on a phone, press the menu button first." },
-  { title: "History and Settings", places: ["home"], afterLook: true, target: '.sh-burger, .sh-nav a[href$="/history"], .sh-nav a[href$="/settings"]', words: () => "History lists what Seam did here, and Settings holds the name and the people. On a phone, press the menu button first to find them." },
+  { title: "Seam speaks first", places: ["home"], afterLook: true, target: ".fx-state h1", words: () => "The first line says if something waits for your yes. Seam looks again every day." },
+  { title: "Seam asks you", places: ["home"], afterLook: true, target: "#asks", words: (host) => `Press Yes, put it live for a fix that is ready. Nothing goes live until an owner or admin says yes, or a person puts it live on ${host}.` },
+  { title: "The Ask box", places: ["home"], afterLook: true, target: "#ask", words: () => "Type a small change in your own words and press Ask Seam. Seam makes it, and you say yes before it goes live." },
+  { title: "Seam suggests", places: ["home"], afterLook: true, target: "#suggests", words: () => "Press Let Seam do it on a suggestion. Seam makes the change, and it asks you again before it goes live." },
+  { title: "Your system", places: ["home"], afterLook: true, target: '.sh-nav a[href$="/model"]', words: () => "Your system shows what you run and the tools it depends on. Settings holds the people, the limits and the full log." },
 ]);
 
 // The steps of this page, and the first from the stored one on; null when the page has no step for now.
@@ -151,12 +158,13 @@ ${here.map((step) => html`<div class="sx-tour-step" data-step="${step.n}" data-t
 export function howSeamWorks(f, c) {
   const s = c.system;
   const home = s ? [[`/systems/${s.id}/`, `Open ${s.name}`]] : [["/systems/", "Connect a repository first, on Your systems"]];
-  const links = [[], [["/systems/", "Open Your systems"]], home, home, s ? [[`/systems/${s.id}/change`, "Open Ask for a change"]] : home, s ? [[`/systems/${s.id}/model`, "Open Your system"]] : home, s ? [[`/systems/${s.id}/history`, "Open History"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
+  const links = [home, s ? [[`/systems/${s.id}/#asks`, "Open what Seam asks you"]] : home, s ? [[`/systems/${s.id}/#ask`, "Open the box to ask for a change"]] : home, s ? [[`/systems/${s.id}/#suggests`, "Open what Seam suggests"]] : home, s ? [[`/systems/${s.id}/model`, "Open Your system"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
   return base(f, c, {
     title: "How Seam works · Seam",
-    body: html`<main class="sx-body">
-  <div class="sx-head"><h1>How Seam works</h1><p class="sx-lead">The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.</p><form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="/systems/"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form></div>
-  <ol class="sx-stack-s sx-how-steps">${TOUR.map((step, n) => html`<li class="sx-panel sx-stack-s"><h2>${step.title}</h2><p>${step.words(f.host)}</p>${links[n].length ? html`<p>${links[n].map(([href, words], at) => html`${at ? " · " : ""}<a href="${href}">${words}</a>`)}</p>` : ""}</li>`)}</ol>
+    body: html`<main class="sx-body fx">
+  ${speak("house", "How Seam works.", `The tour of Seam in ${TOUR.length} steps, on one page. Each step says where to find it.`)}
+  <form method="post" action="/tour" class="sx-tour-again">${csrf(f)}<input type="hidden" name="back" value="/systems/"><button class="sx-btn sx-btn-primary" type="submit" name="to" value="again">Start the tour again</button></form>
+  <section class="fx-grp" id="steps" aria-labelledby="steps-h"><h2 class="fx-h" id="steps-h">The steps</h2><ol class="fx-steps">${TOUR.map((step, n) => html`<li class="fx-card"><h3 class="fx-t">${step.title}</h3><p class="fx-plain">${step.words(f.host)}</p>${links[n].length ? html`<p class="fx-acts">${links[n].map(([href, words]) => html`<a href="${href}">${words}</a>`)}</p>` : ""}</li>`)}</ol></section>
 </main>`,
   });
 }
@@ -164,10 +172,10 @@ export function howSeamWorks(f, c) {
 // --- The landing page and the plain page of an account off the list.
 
 // What follows the sign-in, in the founder's order (the sign-in page, in the application's way).
-export const nextSteps = (host) => [`Sign in with ${host}.`, "Pick the repositories of your system.", "Seam looks and learns. You decide."];
+export const nextSteps = (host) => [`Sign in with ${host}.`, "Pick your repositories.", "Seam looks and learns. You decide."];
 
 export function landing(f, c) {
-  const inner = html`<div class="sx-head"><h1>${c.app ? `Sign in with ${f.host} to start.` : "Find out how old and how safe your system is."}</h1><p class="sx-lead">${c.app ? "Then you pick the repositories of your system. Seam looks at them at once." : "Free, read-only, about ten minutes."}</p></div>
+  const inner = html`<div class="sx-head"><h1>${c.app ? `Sign in with ${f.host} to start.` : "Find out how old and how safe your system is."}</h1><p class="sx-lead">${c.app ? "Then you pick the repositories of your system. Seam looks at them at once." : "About ten minutes."}</p></div>
   ${c.problem && html`<p class="sx-note">${c.problem}</p>`}
   ${
     c.turnstile
@@ -203,26 +211,26 @@ export function notListed(f, c) {
 
 // SEAM-UX-1: the first run as three steps, the current one marked in words (2: connect, 3: the first look).
 export const firstSteps = (now) =>
-  html`<ol class="sx-stages sx-steps" aria-label="Your first steps">${["Sign in", "Pick your repositories", "Seam looks and learns"].map((name, at) => html`<li class="${at + 1 < now ? "is-done" : at + 1 === now ? "is-now" : "is-future"}"${at + 1 === now && html` aria-current="step"`}><span class="sx-st-dot">${at + 1}</span><span class="sx-st-name">${name}</span><span class="sx-st-sub">${at + 1 < now ? "Done" : at + 1 === now ? "Now" : "Next"}</span></li>`)}</ol>`;
+  html`<ol class="fx-track is-three" aria-label="Your first steps">${["Sign in", "Pick your repositories", "Seam looks and learns"].map((name, at) => html`<li class="${at + 1 < now ? "did" : at + 1 === now ? "now" : ""}"${at + 1 === now && html` aria-current="step"`}>${name}</li>`)}</ol>`;
 
 const problems = (look) => (look.critical ? html`<span class="sx-status sx-bad">${icon("bad")}${look.critical} critical, ${look.problems} problem${plural(look.problems)}</span>` : look.problems ? html`<span class="sx-status sx-warn">${icon("warn")}${look.problems} problem${plural(look.problems)}</span>` : html`<span class="sx-status sx-good">${icon("good")}No known problem</span>`);
 
-// Your systems, with Seam's application kept (the lighter screens): one row for each system, with a status word, one line and the one
-// way in. The old way (no application) keeps the list below, byte for byte.
-const DIAMOND = html`<svg class="sx-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l5.5 6L8 14 2.5 8z"/></svg>`;
+// Your systems, with Seam's application kept: Seam speaks first, then one card for each system with the verdict of its Home in short and
+// the one way in. The old way (no application) keeps the list below, byte for byte.
 function fleet(f, c) {
   const rows = c.rows;
   const needs = (row) => (row.look ? row.look.things > 0 : row.needs > 0);
-  const stat = (row) =>
-    row.look?.lost ? html`<span class="ls-stat">${icon("idle")}Not watched</span>` : needs(row) ? html`<span class="ls-stat is-warn">${DIAMOND}Needs you</span>` : row.look?.looking || (row.look && !row.look.finished) ? html`<span class="ls-stat">${icon("wait")}Looking</span>` : html`<span class="ls-stat is-good">${icon("tick")}Fine</span>`;
+  const waits = (row) => (row.look ? row.look.waiting > 0 : false);
   const line = (row) => (row.look ? row.look.line : row.needs ? "Open it to see what to do." : `Check-up: ${row.state.toLowerCase()}.`);
-  const first = rows.findIndex(needs);
+  const card = (row) => html`<section class="fx-card${waits(row) ? " is-ask" : ""}" aria-labelledby="sys-${row.system.id}"><div class="fx-row"><h3 class="fx-t" id="sys-${row.system.id}"><a href="/systems/${row.system.id}/">${row.system.name}</a></h3><p class="fx-s">${line(row)}</p><div class="fx-act"><a class="sx-btn${waits(row) ? " sx-btn-primary" : ""}" href="/systems/${row.system.id}/" aria-label="Open ${row.system.name}">Open</a></div></div></section>`;
+  const head = rows.length ? (c.needing ? speak("you", `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.`) : speak("good", "All good. Nothing needs you.")) : speak("plus", "Connect your first system.", "Seam reads what your system is built from and checks it every day.");
   return base(f, c, {
     title: "Your systems · Seam",
-    body: html`<main class="sx-body ls">
-  <h1>${rows.length ? `${c.needing} of ${rows.length} system${plural(rows.length)} ${rows.length === 1 ? "needs" : "need"} you.` : "Connect your first system."}</h1>
-  ${rows.length ? html`<ul class="ls-rows" aria-label="Your systems">${rows.map((row, at) => html`<li class="ls-row">${stat(row)}<div><a class="sname" href="/systems/${row.system.id}/">${row.system.name}</a><p>${line(row)}</p></div><a class="sx-btn${at === first ? " sx-btn-primary" : ""}" href="/systems/${row.system.id}/" aria-label="Open ${row.system.name}">Open</a></li>`)}</ul>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}`}
-  <p class="ls-tail"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}${rows.length ? "Add a system" : "Add a system by hand"}</a></p>
+    body: html`<main class="sx-body fx">
+  ${head}
+  ${rows.length ? html`<section class="fx-grp" id="systems" aria-labelledby="systems-h"><h2 class="fx-h" id="systems-h">Your systems</h2>${rows.map(card)}</section>
+  <p class="fx-see"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}Add a system</a></p>` : html`${firstSteps(2)}${promisePanel(f, c.connect)}
+  <p class="fx-see"><a class="sx-btn sx-btn-quiet" href="/systems/add">${icon("plus")}Add a system by hand</a></p>`}
 </main>`,
   });
 }
@@ -291,17 +299,17 @@ export function add(f, c) {
     // SEAM-APP: connecting comes first; the setup file stays, under the earlier way, for those who want it.
     return base(f, c, {
       title: "Add a system · Seam",
-      body: html`<div class="sx-body">
-  <div class="sx-head"><h1>Add a system</h1><p class="sx-lead">Pick the repositories that belong to one system, up to 5. Seam makes one system of them, looks at it at once, and then looks every day. For a second system, connect again.</p></div>
+      body: html`<main class="sx-body fx">
+  ${speak("plus", "Add a system.", "Seam makes one system of the repositories you pick, looks at it at once, and then looks every day. For a second system, connect again.")}
   ${c.problem && html`<p class="sx-note" role="alert">${c.problem}</p>`}
   ${promisePanel(f, c.connect)}
-  <details class="sx-detail"><summary>${icon("open")}${f.host} did not send you back to Seam?</summary><div class="sx-wi-more"><p>If Seam's application is installed on ${f.host} already and your repository is still picked there, ${f.host} does not send you back to Seam. Then press <a href="/systems/connected">Check what ${f.host} gives Seam</a>: Seam reads the repositories you gave it and adds the ones it does not have.</p></div></details>
-  <details class="sx-detail"${c.problem && html` open`}><summary>${icon("open")}The earlier way: add a setup file to the repository yourself</summary><div class="sx-detail-body">
-  <p class="sx-small">Seam then runs inside your own ${f.host}, from a file you commit, and scans nothing by itself.</p>
+  <div class="fx-card"><details class="fx-more"><summary>${f.host} did not send you back to Seam?</summary><div class="fx-detail"><p>If Seam's application is installed on ${f.host} already and your repository is still picked there, ${f.host} does not send you back to Seam. Then press <a href="/systems/connected">Check what ${f.host} gives Seam</a>: Seam reads the repositories you gave it and adds the ones it does not have.</p></div></details>
+  <details class="fx-more"${c.problem && html` open`}><summary>The earlier way: add a setup file to the repository yourself</summary><div class="fx-detail">
+  <p>Seam then runs inside your own ${f.host}, from a file you commit, and scans nothing by itself.</p>
   <div class="sx-actions"><a class="sx-btn" href="/systems/add/choose">Choose from my repositories</a></div>
   ${typedForm(f, values, false)}
-  </div></details>
-</div>`,
+  </div></details></div>
+</main>`,
     });
   }
   return base(f, c, {
@@ -362,16 +370,14 @@ const CAN_READ = (host) => html`<h2>What Seam can and cannot do with it</h2>
     <li>${icon("cross", "sx-no")}<span>Seam cannot change any setting, member, workflow or secret. ${MERGE_WORDS} Each job gets a token of its own, for one repository and the least it needs, that lasts at most an hour and is never kept.</span></li>
   </ul>`;
 
-// SEAM-APP: the one button of connecting, with what Seam can and cannot do with that access.
-const promisePanel = (f, connect) => html`<div class="sx-panel sx-stack-s">
-  <h2>Pick the repositories of your system</h2>
-  <p>Pick the repositories that belong to one system, up to 5. Press the button, pick them on ${f.host}'s own page, and press Install. You come back here. Seam makes one system of them and starts to look.</p>
-  <div class="sx-actions"><a class="sx-btn sx-btn-primary" href="${connect}" rel="noopener noreferrer">Connect Seam to your repositories</a></div>
+// SEAM-APP: the one button of connecting, in the style of a question card: what to do, the button with the terms line, and the
+// permissions, plain, behind "What Seam can and cannot do".
+const promisePanel = (f, connect) => html`<section class="fx-grp" aria-labelledby="connect-h"><h2 class="fx-h" id="connect-h">Seam asks you</h2><section class="fx-card is-ask" aria-labelledby="connect-q"><h3 class="fx-q" id="connect-q">Which repositories make up your system?</h3>
+  <p class="fx-plain">Pick up to 5 that belong to one system. Press the button, pick them on ${f.host}'s own page, and press Install. You come back here, and Seam starts to look.</p>
+  <div class="fx-acts"><a class="sx-btn sx-btn-primary" href="${connect}" rel="noopener noreferrer">Connect Seam to your repositories</a></div>
   ${agreeLine}
-  <h3>What Seam can and cannot do with this access</h3>
-  ${promise(false)}
-  <p class="sx-small sx-muted">You can take this access away at any time on ${f.host}, for one repository or for all: Seam then says so and stops.</p>
-</div>`;
+  <details class="fx-more"><summary>What Seam can and cannot do</summary><div class="fx-detail">${promise(false)}<p>You can take this access away at any time on ${f.host}, for one repository or for all: Seam then says so and stops.</p></div></details>
+</section></section>`;
 
 // SEAM-APP: what Seam's application may do, a sentence for each permission, and what it never does.
 const agreeLine = html`<p class="sx-small">By connecting, you agree to Seam's <a href="/terms">terms of use</a> and its <a href="/privacy">privacy policy</a>.</p>`;

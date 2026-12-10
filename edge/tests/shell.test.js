@@ -1,5 +1,5 @@
-// The page shell (shell.js): a left column of the platform's four stages and the system's repositories,
-// the system selector at the top right, the repository filter, the demo, and the earlier way's pages.
+// The page shell (shell.js): one light bar with the brand, the three places of a system (Home, Your system, Settings), the system
+// selector and the account, the repository filter, the demo, and the earlier way's pages.
 // Against the made-up host; no network.
 //
 //     node --test edge/tests/shell.test.js
@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEMO_PAGES } from "../src/demo.js";
-import { STAGES } from "../src/shell.js";
 import { connect, makeApp, runScans, setUp, testRepository, WORKER } from "./madeuphost.mjs";
 import { browser, plane, SETTINGS } from "./plane.mjs";
 
@@ -29,34 +28,33 @@ async function app() {
   return { w, system, first, second };
 }
 
-const navOf = (page) => page.slice(page.indexOf('<nav class="sh-nav"'), page.indexOf("</nav>", page.indexOf('<nav class="sh-nav"')));
+const barOf = (page) => page.slice(page.indexOf('<header class="sh-top">'), page.indexOf("</header>"));
+const placesOf = (page) => [...barOf(page).matchAll(/<a class="sh-tab" href="([^"]+)"(?: aria-current="page")?>([^<]+)/g)].map((one) => [one[2], one[1]]);
 const hrefs = (text) => [...text.matchAll(/href="([^"]+)"/g)].map((one) => one[1].replaceAll("&amp;", "&"));
 
-test("the left column shows the four stages in order with their state; the stages that do not exist are text, not links", async () => {
+test("the bar of a system holds three places in order, Home, Your system and Settings; the four stages and the old places are not in it", async () => {
   const { w, system } = await app();
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
-  const nav = navOf(page);
-  const stages = [...nav.matchAll(/<span class="sh-stage-name">([^<]+)<\/span>(?:<span class="sh-state">([^<]+)<\/span>)?/g)].map((one) => [one[1], one[2] ?? ""]);
-  assert.deepEqual(stages, [["Check", ""], ["Fix and change", ""], ["Learn the application", ""], ["Look after it", "Coming next"]]); // SEAM_LEARN=1: Learn is live, and a stage that is live has no tag
-  assert.deepEqual(stages.map(([name]) => name), STAGES.map((one) => one.name));
-  for (const label of ["Pipelines and environments", "Hosting provider", "Infrastructure", "Upgrades"]) assert.ok(!nav.includes(label), `${label}: the stage that is coming next has a name and no list`);
-  for (const label of ["Security check", "Ask for a change", "Your system", "Your systems", "History", "Settings"]) assert.match(nav, new RegExp(`<a class="sh-link"[^>]* href="/systems/[^"]*"[^>]*>.*?<span class="sh-label">${label}</span>`), label);
-  assert.ok(!nav.includes("Fix a problem"), "the owner removed this item: it opened the same page as Security check");
-  assert.match(nav, /aria-current="page"><span class="sh-tile">.*?<span class="sh-label">Security check<\/span>/); // you are here
-  // the Learn item opens the model page
-  assert.ok(nav.includes(`href="/systems/${system.id}/model"`));
+  assert.deepEqual(placesOf(page), [["Home", `/systems/${system.id}/`], ["Your system", `/systems/${system.id}/model`], ["Settings", `/systems/${system.id}/settings`]]);
+  const bar = barOf(page);
+  for (const gone of ["Check", "Fix and change", "Learn the application", "Look after it", "Security check", "Ask for a change", "History", "sh-stage", "sh-side", "sh-burger"]) assert.ok(!bar.includes(gone) && !page.includes('class="sh-side"') && !page.includes('id="sh-burger"'), gone);
+  assert.match(bar, /<a class="sh-tab" href="\/systems\/\d+\/" aria-current="page">Home/); // you are here
+  // the Learn place opens the model page, and is the one that is current there
   const model = (await w.ada.get(`/systems/${system.id}/model`)).text;
-  assert.match(navOf(model), /aria-current="page"><span class="sh-tile">.*?<span class="sh-label">Your system<\/span>/);
-  assert.ok(model.includes('id="model-map"') || !model.includes("The map"), "the anchor of Graphs is on the page that the item opens");
-  // "Your systems" stays in the column when a system is chosen, with the pinned items
-  assert.match(nav.slice(nav.indexOf('<div class="sh-pinned">')), /href="\/systems\/"[\s\S]*Your systems[\s\S]*History[\s\S]*Settings/);
-  // break: a stage that is not live may not offer a link; a link in the column goes to a page that exists
-  for (const link of hrefs(nav)) assert.match(link, new RegExp(`^/systems/${system.id}/|^/systems/\d+/\?repository=\d+$|^/systems/$`), link);
-  // break: with SEAM_LEARN off the stage is being built, and its two items are text
+  assert.match(barOf(model), /<a class="sh-tab" href="\/systems\/\d+\/model" aria-current="page">Your system/);
+  assert.ok(model.includes('id="model-map"') || !model.includes("The map"), "the anchor of Graphs is on the page that the place opens");
+  // the system's name and the other systems, and the account, are in the bar
+  assert.ok(bar.includes('<details class="sh-pop sh-sel">') && bar.includes("All systems") && bar.includes('class="sh-pop sh-acct"'));
+  // a place in the bar goes to a page that exists; the others are the selector's
+  for (const link of hrefs(bar)) assert.match(link, new RegExp(`^/systems/${system.id}/|^/systems/[0-9]+/$|^/systems/$|^/systems/add$|^/operator/|^/how-seam-works$|^/terms$|^/privacy$|^/$`), link);
+  // what needs the person is a count on Home: a change that is ready for a yes
+  assert.ok(!bar.includes("sh-count"));
+  w.p.storage.run("INSERT INTO job (system_id, kind, target, asked_by, asked, state, step, cost, pr_number, pr_url, detail, branch) VALUES (?, 'change', 'change:a', 1, ?, 'done', 'done', 7, 21, 'https://example.com/pull/21', ?, 'seam/change/1')", system.id, w.p.state.now, JSON.stringify({ head: "abc", base: "main" }));
+  assert.match(barOf((await w.ada.get(`/systems/${system.id}/`)).text), /Home<span class="sh-count is-bad">1<span class="sx-vh"> need you<\/span><\/span>/);
+  // break: with SEAM_LEARN off the place is being built, and is text with no link
   w.p.context.settings = { ...w.p.context.settings, SEAM_LEARN: "0" };
-  const off = navOf((await w.ada.get(`/systems/${system.id}/`)).text);
-  assert.match(off, /Learn the application<\/span><span class="sh-state">Being built</);
-  for (const label of ["Your system"]) assert.match(off, new RegExp(`<span class="sh-link is-off"><span class="sh-tile">.*?</span><span class="sh-label">${label}</span></span>`), label);
+  const off = barOf((await w.ada.get(`/systems/${system.id}/`)).text);
+  assert.match(off, /<span class="sh-tab is-off">Your system/);
   assert.ok(!off.includes("/model"));
 });
 
@@ -67,7 +65,7 @@ test("one landmark of each kind, a skip link that lands, no heading in the colum
     const page = answer.text;
     assert.equal(page.match(/<main[ >]/g).length, 1, path);
     assert.ok(page.includes('<a class="sh-skip" href="#content">') && page.includes('id="content"'), path);
-    assert.ok(!/<h[1-6]/.test(navOf(page)), `${path}: no heading in the left column`);
+    assert.ok(!/<h[1-6]/.test(barOf(page)), `${path}: no heading in the bar`);
     assert.ok(!/<style|\sstyle=|<script(?![^>]*\ssrc="\/static\/)/.test(page), `${path}: nothing inline`);
     assert.match(answer.headers.get("content-security-policy"), /font-src 'self'/);
   }
@@ -91,25 +89,25 @@ test("the system selector lists the person's systems; the repositories filter th
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
   assert.match(page, /<details class="sh-pop sh-sel">.*?<span class="sh-sum-val">shop<\/span>/s);
   assert.ok(page.includes(`<li><a href="/systems/${system.id}/" aria-current="true">shop</a></li>`));
-  const nav = navOf(page);
-  assert.ok(!nav.includes("ada/shop") && !nav.includes("acme/api"), "the repositories are not in the left column: they are behind Details of the page, and in Settings");
+  const nav = barOf(page);
+  assert.ok(!nav.includes("ada/shop") && !nav.includes("acme/api"), "the repositories are not in the bar: they are behind What Seam checked on the page, and in Settings");
   assert.ok(page.includes(`href="/systems/${system.id}/?repository=${second}">Show its problems only</a>`));
   const of = (id) => w.p.storage.one("SELECT count(*) AS n FROM finding WHERE system_id = ? AND gone IS NULL AND repository_id = ?", system.id, id).n;
   assert.equal(of(second), 1);
   const filtered = (await w.ada.get(`/systems/${system.id}/?repository=${second}`)).text;
-  assert.ok(filtered.includes("These are the problems of acme/api only."));
-  assert.ok(filtered.includes("The 1 problem") || filtered.includes("has 1 known problem"), "the card holds the one repository's problem only");
+  assert.ok(filtered.includes("This shows the problems of acme/api only."));
+  assert.ok(filtered.includes("The 1 known problem"), "the card holds the one repository's problem only");
   assert.ok(!(await w.ada.get(`/systems/${system.id}/?repository=${first}`)).text.includes("acme/api only"));
   // break: a repository number that is not the system's changes nothing
   const bogus = (await w.ada.get(`/systems/${system.id}/?repository=99999`)).text;
-  assert.ok(!bogus.includes("problems of acme/api only") && (bogus.match(/class="ls-card"/g) ?? []).length === (page.match(/class="ls-card"/g) ?? []).length);
+  assert.ok(!bogus.includes("problems of acme/api only") && (bogus.match(/class="fx-card/g) ?? []).length === (page.match(/class="fx-card/g) ?? []).length);
 });
 
 test("the demo has the shell with no cookie, links only to the pages the demo may read, and sends to the sign-in for its own repositories", async () => {
   const p = await plane({ settings: { ...SETTINGS, SEAM_DEMO: "1" } });
   const page = (await browser(p).get("/demo")).text;
   assert.ok(page.includes('<nav class="sh-nav"') && page.includes('class="sx-brand"'));
-  const nav = navOf(page);
+  const nav = barOf(page);
   assert.ok(page.includes('<a href="/try">Use your own repositories</a>'), "the selector's way to the sign-in");
   assert.ok(!page.includes('href="/systems/add"'), "the demo offers no way to connect");
   assert.ok(page.includes("This is the demo, with made-up data."));

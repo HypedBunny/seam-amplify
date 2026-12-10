@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HOST } from "../src/facts.js";
-import { nextWords } from "../src/pages-app.js";
-import { kindLine } from "../src/pages-fixes.js";
+import { lookWords, verdictOf } from "../src/pages-app.js";
+import { titleOf, urgencyOf } from "../src/words.js";
 import { connect, makeApp, repository, runScans, sbom, setUp } from "./madeuphost.mjs";
 import { signedIn } from "./plane.mjs";
 import { world } from "./fixworld.mjs";
@@ -34,7 +34,8 @@ test("2: the sign-in page gives the next steps, not the stages of the platform",
   const w = await front();
   const page = (await w.nobody.get("/try")).text;
   assert.ok(page.includes(`<h1>Sign in with ${HOST} to start.</h1>`) && page.includes("What happens next"));
-  for (const step of [`Sign in with ${HOST}.`, "Pick the repositories of your system.", "Seam looks and learns. You decide."]) assert.ok(page.includes(`<li>${step}</li>`), step);
+  for (const step of [`Sign in with ${HOST}.`, "Pick your repositories.", "Seam looks and learns. You decide."]) assert.ok(page.includes(`<li>${step}</li>`), step); // the three steps of the first run
+  for (const name of ["Sign in", "Pick your repositories", "Seam looks and learns"]) assert.ok(page.includes(name), `the first run says ${name}`);
   assert.ok(!page.includes("Learn the application"));
   assert.ok(page.includes(`Start with ${HOST}`));
 });
@@ -44,10 +45,10 @@ test("3 and 4: the first screen leads with one action, and the agreement sits be
   const dee = await signedIn(w.p, "code-of-dee");
   const page = (await dee.get("/systems/")).text;
   assert.ok(page.includes("<h1>Connect your first system.</h1>"));
-  for (const name of ["Sign in", "Pick your repositories", "Seam looks and learns"]) assert.ok(page.includes(`<span class="sx-st-name">${name}</span>`), name);
+  for (const name of ["Sign in", "Pick your repositories", "Seam looks and learns"]) assert.ok(page.includes(`>${name}</li>`), name);
   assert.equal(page.split("sx-btn-primary").length - 1, 1);
   const agree = page.indexOf("By connecting, you agree to Seam&#x27;s") >= 0 ? page.indexOf("By connecting, you agree to Seam&#x27;s") : page.indexOf("By connecting, you agree to Seam's");
-  assert.ok(agree > 0 && agree < page.indexOf("What Seam can and cannot do with this access"));
+  assert.ok(agree > 0 && agree < page.indexOf("What Seam can and cannot do</summary>"));
   assert.equal(page.split("By connecting, you agree").length - 1, 1);
 });
 
@@ -79,7 +80,7 @@ test("5: with Learn off, each repository is a system as before", async () => {
   assert.equal(w.p.storage.all("SELECT id FROM system WHERE via = 'app' AND removed IS NULL").length, 3);
 });
 
-test("6, 7 and 8: the home names the repositories and says that Seam learns; each page opens with the system and the page", async () => {
+test("6, 7 and 8: the home names the repositories and says that Seam learns; the pages of Your system and Settings open with the system and the page", async () => {
   const w = await front();
   w.host.repositories[11] = picked(2);
   for (const one of w.host.repositories[11]) w.host.repo(one.full_name).sbom = null;
@@ -87,13 +88,13 @@ test("6, 7 and 8: the home names the repositories and says that Seam learns; eac
   const home = (await w.ada.get(done.back.headers.get("location"))).text;
   assert.ok(home.includes("Seam is looking at: ada/shop, ada/web."));
   assert.ok(home.includes("Next Seam learns how your system fits together."));
-  assert.ok(home.includes('<p class="ls-where">shop · Security check</p>'));
   await runScans(w);
   const after = (await w.ada.get(done.back.headers.get("location"))).text;
   assert.ok(after.includes("Seam is learning how your system fits together."));
   const id = done.back.headers.get("location").split("/")[2];
-  assert.ok((await w.ada.get(`/systems/${id}/change`)).text.includes('<p class="ls-where">shop · Ask for a change</p>'));
-  assert.ok((await w.ada.get(`/systems/${id}/model`)).text.includes('<p class="ls-where">shop · Your system</p>'));
+  assert.equal((await w.ada.get(`/systems/${id}/change`)).headers.get("location"), `/systems/${id}/#ask`); // Ask for a change is the box on Home
+  const mine = (await w.ada.get(`/systems/${id}/model`)).text;
+  assert.ok(mine.includes('<main class="sx-body fx fx-model">') && !mine.includes("ls-where"), "Your system is a page of Home's style, with no line above the title");
 });
 
 test("12: no graph or model word reaches the founder on the home or on Your system", async () => {
@@ -105,22 +106,36 @@ test("12: no graph or model word reaches the founder on the home or on Your syst
   }
 });
 
-test("9: each card has its kind, the line counts the kinds, and hosting and threats are Coming next without a control", async () => {
+test("9: each card has one quiet urgency label and a plain title, with no kind chip; the old roadmap line is gone", async () => {
   const x = await world();
   const page = await x.page();
-  assert.ok(page.includes('<span class="ls-kind">Package problem</span>') && page.includes('<span class="ls-kind">End of support</span>'));
-  assert.match(page, /<p class="ls-kinds">[^<]*\d+ package problems?, \d+ end of support\. Worst first\.<\/p>/);
-  const line = /<li>(?:(?!<\/li>)[^])*Hosting providers and threats(?:(?!<\/li>)[^])*<\/li>/.exec(page)?.[0] ?? "";
-  assert.ok(line.includes("<b>Coming next</b>, in Look after it.") && !/<a |<button|<form/.test(line));
+  assert.ok(!page.includes('class="ls-kind"') && !/Package problem|End of support|CDN library/.test(page.slice(page.indexOf("<main"), page.indexOf("</main>"))));
+  assert.ok(page.includes('<span class="fx-urg">Urgent</span>') && page.includes('<span class="fx-urg">Soon</span>'));
+  assert.ok(page.includes("Laravel is out of support") && page.includes("Guzzle is out of support"));
+  assert.ok(!page.includes("Hosting providers and threats") && !page.includes("Coming next"));
 });
 
-test("9: the kind line counts the cards in a fixed order, with one noun for each count", () => {
-  const card = (kind, place = "package-lock.json") => ({ entries: [{ single: { kind, place, rank: 3 } }] });
-  assert.equal(kindLine([card("secret"), card("vulnerability"), card("support"), card("vulnerability", "index.html"), card("vulnerability", "index.html"), card("vulnerability")]), "2 package problems, 1 end of support, 2 CDN libraries, 1 alert.");
-  assert.equal(kindLine([]), "");
+test("9: the urgency is Urgent, Soon or No rush; a title names no version and no advisory", () => {
+  assert.deepEqual(["critical", "high", "moderate", "low", "other"].map(urgencyOf), ["Urgent", "Soon", "No rush", "No rush", "No rush"]);
+  const item = (more) => ({ id: 1, kind: "vulnerability", title: "Prototype pollution", what: "", why: "", fix: "", source: "advisories", rank: 3, severity: "high", place: "package-lock.json", ...more });
+  const one = (more) => ({ kind: "person", entries: [{ single: item(more) }] });
+  assert.equal(titleOf(one({ kind: "support", title: "Django 2.2 no longer gets security fixes" })), "Django is out of support");
+  assert.equal(titleOf(one({ kind: "support", title: "Node.js 18 stops getting security fixes on 2026-04-30" })), "Node.js will soon be out of support");
+  assert.equal(titleOf(one({ place: "index.html" })), "An outdated library on one of your pages");
+  assert.equal(titleOf(one({ kind: "secret", title: "A token was left in the code" })), "A token was left in the code");
+  const group = { name: "lodash", version: "4.17.11", items: [item({ id: 1, rank: 4 }), item({ id: 2 })], rank: 4, place: "package-lock.json", target: "4.17.19", person: "", major: false, support: null };
+  assert.equal(titleOf({ kind: "person", entries: [group] }), "2 urgent security gaps");
+  assert.equal(titleOf({ kind: "person", entries: [{ ...group, items: [item({ id: 1 })], rank: 3 }] }), "1 security gap");
+  // the three states of the verdict
+  assert.deepEqual(verdictOf({ asks: 2, working: 1, open: 3 }), { text: "2 things are waiting for your yes.", short: "2 things are waiting for your yes.", you: true });
+  assert.deepEqual([[1, 0, 0], [0, 2, 3], [0, 1, 0], [0, 0, 2], [0, 0, 0]].map(([asks, working, open]) => verdictOf({ asks, working, open }).short), ["1 thing is waiting for your yes.", "Seam is working on 2 things.", "Seam is working on 1 thing.", "Seam can fix 2 things.", "All good."]);
+  assert.equal(verdictOf({ asks: 1, working: 0, open: 0 }).text, "1 thing is waiting for your yes.");
+  assert.deepEqual(verdictOf({ asks: 0, working: 2, open: 3 }), { text: "Nothing needs you. Seam is working on 2 things.", short: "Seam is working on 2 things.", you: false });
+  assert.deepEqual(verdictOf({ asks: 0, working: 0, open: 0 }), { text: "All good. Nothing needs you.", short: "All good.", you: false });
+  assert.equal(verdictOf({ asks: 0, working: 0, open: 2 }).text, "Nothing is waiting for your yes. Seam can fix 2 things.");
 });
 
-test("the next look and the new problems: the line says when, and a problem first seen in the latest look leads", async () => {
+test("the next look: the line under the verdict says when Seam looked and when it looks next, and a new problem shows as a card", async () => {
   const w = await front();
   w.host.repositories[11] = picked(1);
   w.host.repo("ada/shop").sbom = ["wait", sbom([["npm", "lodash", "4.17.15"]])];
@@ -128,43 +143,47 @@ test("the next look and the new problems: the line says when, and a problem firs
   const url = done.back.headers.get("location");
   await runScans(w);
   const first = (await w.ada.get(url)).text;
-  assert.match(first, /Seam checks again (today|tomorrow) at \d\d:\d\d\./);
-  assert.ok(first.includes("Seam checks every day for new security problems.") && !first.includes("published since your last look"));
+  assert.match(first, /<p>Seam checked your software today at \d\d:\d\d\. It checks again (today|tomorrow)\.<\/p>/);
+  assert.ok(!first.includes("published since your last look") && !first.includes("Seam checks every day"), "one sentence says it, not three");
   w.host.repo("ada/shop").sbom = ["wait", sbom([["npm", "lodash", "4.17.11"]])];
   await w.ada.post(`${url}look-again`, {});
   await runScans(w);
   const again = (await w.ada.get(url)).text;
-  assert.match(again, /<h2 id="new-title">1 new security problem was published since your last look\.<\/h2>/);
-  assert.ok(again.indexOf('id="new-title"') < again.indexOf('<div id="problems">'));
-  assert.match(again, /<b>lodash<\/b><span class="note">Prototype Pollution in lodash\. Found \d+ \w+\.<\/span>/);
-  assert.ok(again.includes("CVE-2019-10744")); // the public id, beside the advisory id, behind Details
+  assert.ok(!again.includes("published since your last look") && again.includes('<h3 class="fx-t"'));
+  assert.ok(again.includes("Prototype Pollution in lodash"), "the problem is in the detail");
+  assert.ok(again.includes("CVE-2019-10744")); // the public id, beside the advisory id, in the detail
 });
 
-test("nextWords says today, tomorrow or the date, in UTC", () => {
+test("lookWords says when Seam looked and when it looks next: today, tomorrow, yesterday or the date, in UTC", () => {
   const now = Date.UTC(2026, 11, 9, 10, 0);
-  assert.equal(nextWords({ next_at: Date.UTC(2026, 11, 9, 20, 0) }, now), "Seam checks again today at 20:00.");
-  assert.equal(nextWords({ next_at: Date.UTC(2026, 11, 10, 5, 38) }, now), "Seam checks again tomorrow at 05:38.");
-  assert.equal(nextWords({ next_at: Date.UTC(2026, 11, 12, 5, 38) }, now), "Seam checks again on 12 Dec at 05:38.");
-  assert.equal(nextWords(null, now), "");
+  assert.equal(lookWords({ finished: Date.UTC(2026, 11, 9, 5, 38), next_at: Date.UTC(2026, 11, 10, 5, 38) }, now), "Seam checked your software today at 05:38. It checks again tomorrow.");
+  assert.equal(lookWords({ finished: Date.UTC(2026, 11, 9, 5, 38), next_at: Date.UTC(2026, 11, 9, 20, 0) }, now), "Seam checked your software today at 05:38. It checks again today.");
+  assert.equal(lookWords({ finished: Date.UTC(2026, 11, 8, 5, 38), next_at: Date.UTC(2026, 11, 12, 5, 38) }, now), "Seam checked your software yesterday at 05:38. It checks again on 12 Dec.");
+  assert.equal(lookWords({ finished: Date.UTC(2026, 11, 3, 5, 38), next_at: null }, now), "Seam checked your software on 3 Dec at 05:38.");
+  assert.equal(lookWords(null, now), "");
 });
 
-test("10: the how-it-works page lists the seven steps, and the first step makes no promise of its own", async () => {
+test("10: the how-it-works page lists the five steps, and the first step makes no promise of its own", async () => {
   const w = await front();
   const page = (await w.ada.get("/how-seam-works")).text;
-  assert.equal(page.split('<li class="sx-panel sx-stack-s">').length - 1, 7);
-  assert.ok(page.includes("Press Connect Seam to your repositories") && !page.includes("never changes your code by itself"));
+  assert.equal(page.split('<li class="fx-card">').length - 1, 5);
+  assert.ok(page.includes("The first line says if something waits for your yes.") && !page.includes("never changes your code by itself"));
 });
 
 test("11: the demo home lists three things to try and the door to your own repositories", async () => {
   const w = await front();
   const demo = (await w.nobody.get("/demo")).text;
-  for (const step of ["Read the first line: it says how many things need you.", "Press Details on a card to see the problems.", "Open Your system to see how Seam learned the application."]) assert.ok(demo.includes(`<li>${step}</li>`), step);
+  for (const step of ["Read the first line: it says if something waits for your yes.", "Press What exactly is this? on a card to see the detail.", "Open Your system to see the tools your system depends on."]) assert.ok(demo.includes(`<li>${step}</li>`), step);
   assert.ok(demo.includes('<a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a>'));
+  const tryBox = demo.slice(demo.indexOf('<section class="fx-card fx-try"'), demo.indexOf("</section>", demo.indexOf('<section class="fx-card fx-try"')));
+  assert.equal(tryBox.split("<li>").length - 1, 3, "at most three things to try");
+  assert.ok(demo.includes('<div class="fx-demo" role="note"><p>This is the demo, with made-up data.') && tryBox.includes('<h2 class="fx-q" id="try-title">What to try</h2>'), "the banner and the box are in Home's style");
+  assert.ok(!(await w.nobody.get("/demo/model")).text.includes('id="try-title"'), "what to try is on Home only");
 });
 
 test("14: the pages and texts of this change hold no em dash and no en dash", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const name of ["pages-app.js", "pages-fixes.js", "pages-landing.js", "pages-model.js", "views.js", "views-model.js", "understand.js", "scan.js"]) {
+  for (const name of ["pages-app.js", "pages-fixes.js", "pages-landing.js", "pages-model.js", "views.js", "views-model.js", "understand.js", "scan.js", "words.js", "fixes.js", "shell.js", "views-fixes.js"]) {
     assert.ok(!/[–—]/.test(readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")), name);
   }
   assert.ok(!/[–—]/.test(readFileSync(new URL("../../control/static/seam.css", import.meta.url), "utf8")), "seam.css");
