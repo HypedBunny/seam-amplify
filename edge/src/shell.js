@@ -1,4 +1,4 @@
-// The page shell of Seam's application: one light bar at the top (the brand, the three places of a system, the system's name with the
+// The page shell of Seam's application: one light bar at the top (the brand, the four places of a system, the system's name with the
 // switcher to the other systems, and the account), and the page below it. The four stages of the platform are a picture for the landing
 // page and the sign-in page (STAGES, stageMap) and no longer the navigation: Home holds the checking, the changes and the history.
 // pages.js `base` calls this when the frame has a shell (shell-data.js); every page's own body goes in the main column.
@@ -30,7 +30,7 @@ export const stageMap = (learn = false) =>
     (stage) => html`<li class="sh-stage is-${stage.state}"><p class="sh-stage-head"><span class="sh-stop" aria-hidden="true"></span><span class="sh-stage-name">${stage.name}</span>${STATE[stage.state] && html`<span class="sh-state">${STATE[stage.state]}</span>`}</p><ul class="sh-items">${stage.items.map((item) => html`<li><span class="sh-link ${stage.state === "live" ? "" : "is-off"}"><span class="sh-label">${item.label}</span></span></li>`)}</ul></li>`,
   )}</ol>`;
 
-// The three places of a system, in the bar: Home, Your system and Settings. A place that does not exist yet (Your system, with Learn off) is text.
+// The four places of a system, in the bar: Home, Ask Seam, Your system and Settings. A place that does not exist yet (Your system, with Learn off) is text.
 function places(f, c) {
   const system = f.system && f.role !== "invited" ? f.system : null;
   if (system === null) return "";
@@ -40,7 +40,8 @@ function places(f, c) {
   const need = shell.needing ? html`<span class="sh-count is-bad">${shell.needing}<span class="sx-vh"> need you</span></span>` : "";
   const inApp = shell.repositories.length > 0;
   const mine = inApp && shell.learn ? tab(`/systems/${system.id}/model`, "Your system", place === "model") : inApp ? html`<span class="sh-tab is-off">Your system<span class="sx-vh"> (being built)</span></span>` : "";
-  return html`<nav class="sh-nav" aria-label="Seam">${tab(`/systems/${system.id}/`, "Home", place === "home", need)}${mine}${tab(`/systems/${system.id}/settings`, "Settings", place === "settings")}</nav>`;
+  const ask = inApp ? tab(`/systems/${system.id}/change`, "Ask Seam", place === "change") : "";
+  return html`<nav class="sh-nav" aria-label="Seam">${tab(`/systems/${system.id}/`, "Home", place === "home", need)}${ask}${mine}${tab(`/systems/${system.id}/settings`, "Settings", place === "settings")}</nav>`;
 }
 
 // The system selector, top right: a menu that opens in place, without script.

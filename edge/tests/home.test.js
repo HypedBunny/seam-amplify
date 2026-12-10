@@ -120,15 +120,18 @@ test("Let Seam do it on a change opens the step of consent on the card: the text
   assert.ok(ALLOW);
 });
 
-test("the box of Ask Seam shows its consent and count in the page itself, so that it shows without scripts; the script only hides it until the box is used", async () => {
+test("the box of Ask Seam shows its consent and count in the page itself, so that it shows without scripts; the script only fills the box from an example", async () => {
   const r = await changeReady();
-  const page = unescape(await r.home());
-  assert.ok(page.includes('<div class="fx-consent">') && !page.includes("has-js") && !page.includes("is-open"), "no script: nothing hides it");
-  assert.ok(page.includes("I agree that Seam sends this repository's code and my request to") && page.includes('<p class="fx-count">0 of 20 this month</p>'));
+  const page = unescape(await r.ask());
+  assert.ok(page.includes('<label class="sx-consent">') && !page.includes("has-js") && !page.includes("is-open"), "no script: nothing hides it");
+  assert.ok(page.includes("I agree that Seam sends this repository's code and my request to") && page.includes('<span class="fx-count">0 of 20 this month</span>'));
+  assert.ok(page.includes('<li class="fx-chip">Add a page with our opening hours</li>') && !page.includes('role="button"'), "without scripts the examples are plain text");
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../../control/static/seam.css", import.meta.url), "utf8");
-  assert.ok(css.includes(".fx-ask.has-js:not(.is-open) .fx-consent { display: none; }")); // only the script adds has-js
-  assert.ok(readFileSync(new URL("../../control/static/seam.js", import.meta.url), "utf8").includes('ask.classList.add("has-js")'));
+  assert.ok(!css.includes("has-js") && !css.includes("fx-askbox"), "the one-line box and its script rule are gone");
+  const script = readFileSync(new URL("../../control/static/seam.js", import.meta.url), "utf8");
+  assert.ok(script.includes('".fx-chip"') && script.includes('chips[c].setAttribute("role", "button")') && script.includes("words.value = chip.textContent"), "only the script makes the examples press and fill the box");
+  assert.ok(script.includes('if (words && !words.matches(":disabled"))'), "while the box is off, the examples stay plain text");
 });
 
 test("no version, advisory id or pull request on the face of any card, in any group; the detail holds them", async () => {
@@ -165,17 +168,17 @@ test("a reviewer sees the questions and the progress with no button, in every gr
   assert.ok(!main(page).includes("<button") && !main(page).includes('class="fx-ask"'));
   await x.w.ada.post(`/systems/${x.system.id}/settings/role`, { person: String(x.w.p.storage.one("SELECT id FROM person WHERE login = 'ben'").id), role: "admin" });
   const asAdmin = await x.page(x.w.reviewer);
-  assert.ok(asAdmin.includes(YES) && !asAdmin.includes('class="fx-ask"')); // an admin says yes and starts fixes; asking for a change is the owner's
+  assert.ok(asAdmin.includes(YES) && !asAdmin.includes("fx-go")); // an admin says yes and starts fixes; asking for a change is the owner's: no row that leads to the box
 });
 
-test("the old addresses lead to Home: the screen of approval to its card, Ask for a change to the box, and a card's change to its step", async () => {
+test("the old addresses lead to Home: the screen of approval to its card, and a card's change to its step; Ask for a change is a page of its own", async () => {
   const x = await world();
   await x.approve("pyyaml");
   const [job] = x.jobs();
   assert.equal((await x.w.ada.get(`/systems/${x.system.id}/jobs/${job.id}/approve`)).headers.get("location"), `/systems/${x.system.id}/#card-${job.id}`);
   assert.equal((await x.w.ada.get(`/systems/${x.system.id}/jobs/9999/approve`)).status, 404);
   assert.equal((await x.w.reviewer.get(`/systems/${x.system.id}/jobs/${job.id}/approve`)).status, 403);
-  assert.equal((await x.w.ada.get(`/systems/${x.system.id}/change`)).headers.get("location"), `/systems/${x.system.id}/#ask`);
+  assert.equal((await x.w.ada.get(`/systems/${x.system.id}/change`)).status, 200);
   assert.equal((await x.w.ada.get(`/systems/${x.system.id}/change?finding=4`)).headers.get("location"), `/systems/${x.system.id}/?finding=4#finding-4`);
   assert.equal((await x.w.stranger.get(`/systems/${x.system.id}/change`)).status, 404);
 });

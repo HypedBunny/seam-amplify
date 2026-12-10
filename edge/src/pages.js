@@ -54,6 +54,7 @@ export const LIGHT = {
   gear: SIGN(html`<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>`),
   log: SIGN(html`<path d="M5 6h14M5 12h14M5 18h9"/>`),
   plus: SIGN(html`<path d="M12 5v14M5 12h14"/>`),
+  ask: SIGN(html`<path d="M5 5h14v10h-8l-4 4v-4H5z"/>`),
 };
 export const speak = (sign, title, line = "") => html`<div class="fx-state"><div class="fx-light${sign === "you" ? " you" : ""}">${LIGHT[sign]}</div><div><h1>${title}</h1>${line && html`<p>${line}</p>`}</div></div>`;
 const dmy = (when) => dateFormat(when, "j M Y");
@@ -61,7 +62,7 @@ const hm = (when) => dateFormat(when, "H:i");
 
 
 // The demo's banner on every page, and on Home what to try (the visitor presses nothing that writes): at most three things.
-const DEMO_STEPS = Object.freeze(["Read the first line: it says if something waits for your yes.", "Press What exactly is this? on a card to see the detail.", "Open Your system to see the tools your system depends on."]);
+const DEMO_STEPS = Object.freeze(["Press What exactly is this? on a card to see the detail.", "Open Ask Seam to see where you ask for a change.", "Open Your system to see the tools your system depends on."]);
 const demoNote = (f, c) => html`<div class="fx-notes"><div class="fx-demo" role="note"><p>${f.canReturn ? DEMO_SIGNED_IN : DEMO_WORDS}</p>${f.canReturn ? html`<form method="post" action="/demo/leave" class="sx-inline">${csrf(f)}<button class="sx-btn" type="submit">Back to your systems</button></form>` : html`<a class="sx-btn" href="/">Back to the home page</a>`}</div>
 ${c.place === "home" && html`<section class="fx-card fx-try" aria-labelledby="try-title"><h2 class="fx-q" id="try-title">What to try</h2><ol>${DEMO_STEPS.map((step) => html`<li>${step}</li>`)}</ol><div class="fx-acts"><a class="sx-btn sx-btn-primary" href="/try">Use your own repositories</a></div></section>
 `}</div>`;
@@ -128,7 +129,7 @@ ${person && person.hostId === DEMO_HOST_ID && demoNote(f, c)}${c.contactAsk === 
 export const TOUR = Object.freeze([
   { title: "Seam speaks first", places: ["home"], afterLook: true, target: ".fx-state h1", words: () => "The first line says if something waits for your yes. Seam looks again every day." },
   { title: "Seam asks you", places: ["home"], afterLook: true, target: "#asks", words: (host) => `Press Yes, put it live for a fix that is ready. Nothing goes live until an owner or admin says yes, or a person puts it live on ${host}.` },
-  { title: "The Ask box", places: ["home"], afterLook: true, target: "#ask", words: () => "Type a small change in your own words and press Ask Seam. Seam makes it, and you say yes before it goes live." },
+  { title: "Ask Seam", places: ["home"], afterLook: true, target: '.sh-nav a[href$="/change"]', words: () => "Open the Ask Seam tab to ask for a change in your own words. Seam makes it, checks it, and asks you before it goes live." },
   { title: "Seam suggests", places: ["home"], afterLook: true, target: "#suggests", words: () => "Press Let Seam do it on a suggestion. Seam makes the change, and it asks you again before it goes live." },
   { title: "Your system", places: ["home"], afterLook: true, target: '.sh-nav a[href$="/model"]', words: () => "Your system shows what you run and the tools it depends on. Settings holds the people, the limits and the full log." },
 ]);
@@ -158,7 +159,7 @@ ${here.map((step) => html`<div class="sx-tour-step" data-step="${step.n}" data-t
 export function howSeamWorks(f, c) {
   const s = c.system;
   const home = s ? [[`/systems/${s.id}/`, `Open ${s.name}`]] : [["/systems/", "Connect a repository first, on Your systems"]];
-  const links = [home, s ? [[`/systems/${s.id}/#asks`, "Open what Seam asks you"]] : home, s ? [[`/systems/${s.id}/#ask`, "Open the box to ask for a change"]] : home, s ? [[`/systems/${s.id}/#suggests`, "Open what Seam suggests"]] : home, s ? [[`/systems/${s.id}/model`, "Open Your system"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
+  const links = [home, s ? [[`/systems/${s.id}/#asks`, "Open what Seam asks you"]] : home, s ? [[`/systems/${s.id}/change`, "Open Ask Seam"]] : home, s ? [[`/systems/${s.id}/#suggests`, "Open what Seam suggests"]] : home, s ? [[`/systems/${s.id}/model`, "Open Your system"], [`/systems/${s.id}/settings`, "Open Settings"]] : home];
   return base(f, c, {
     title: "How Seam works · Seam",
     body: html`<main class="sx-body fx">

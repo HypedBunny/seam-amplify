@@ -32,10 +32,10 @@ const barOf = (page) => page.slice(page.indexOf('<header class="sh-top">'), page
 const placesOf = (page) => [...barOf(page).matchAll(/<a class="sh-tab" href="([^"]+)"(?: aria-current="page")?>([^<]+)/g)].map((one) => [one[2], one[1]]);
 const hrefs = (text) => [...text.matchAll(/href="([^"]+)"/g)].map((one) => one[1].replaceAll("&amp;", "&"));
 
-test("the bar of a system holds three places in order, Home, Your system and Settings; the four stages and the old places are not in it", async () => {
+test("the bar of a system holds four places in order, Home, Ask Seam, Your system and Settings; the four stages and the old places are not in it", async () => {
   const { w, system } = await app();
   const page = (await w.ada.get(`/systems/${system.id}/`)).text;
-  assert.deepEqual(placesOf(page), [["Home", `/systems/${system.id}/`], ["Your system", `/systems/${system.id}/model`], ["Settings", `/systems/${system.id}/settings`]]);
+  assert.deepEqual(placesOf(page), [["Home", `/systems/${system.id}/`], ["Ask Seam", `/systems/${system.id}/change`], ["Your system", `/systems/${system.id}/model`], ["Settings", `/systems/${system.id}/settings`]]);
   const bar = barOf(page);
   for (const gone of ["Check", "Fix and change", "Learn the application", "Look after it", "Security check", "Ask for a change", "History", "sh-stage", "sh-side", "sh-burger"]) assert.ok(!bar.includes(gone) && !page.includes('class="sh-side"') && !page.includes('id="sh-burger"'), gone);
   assert.match(bar, /<a class="sh-tab" href="\/systems\/\d+\/" aria-current="page">Home/); // you are here
@@ -43,6 +43,8 @@ test("the bar of a system holds three places in order, Home, Your system and Set
   const model = (await w.ada.get(`/systems/${system.id}/model`)).text;
   assert.match(barOf(model), /<a class="sh-tab" href="\/systems\/\d+\/model" aria-current="page">Your system/);
   assert.ok(model.includes('id="model-map"') || !model.includes("The map"), "the anchor of Graphs is on the page that the place opens");
+  // Ask Seam is the active place on its own page
+  assert.match(barOf((await w.ada.get(`/systems/${system.id}/change`)).text), /<a class="sh-tab" href="\/systems\/\d+\/change" aria-current="page">Ask Seam/);
   // the system's name and the other systems, and the account, are in the bar
   assert.ok(bar.includes('<details class="sh-pop sh-sel">') && bar.includes("All systems") && bar.includes('class="sh-pop sh-acct"'));
   // a place in the bar goes to a page that exists; the others are the selector's

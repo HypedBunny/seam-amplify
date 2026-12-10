@@ -4,13 +4,14 @@
 // (the advisory service, the host): it is shown as text, through html.js, and never in an address.
 
 import { html } from "./html.js";
-import { ACTIVE, homeOf } from "./fixes.js";
+import { ACTIVE, changeState, homeOf, mergedAt } from "./fixes.js";
 import { MODEL } from "./facts.js";
 import { base, csrf, firstSteps, icon, inviteLink, LIGHT, more, plural, speak } from "./pages.js";
 import { dateFormat } from "./py.js";
 import { outsideWords } from "./update.js";
-import { askCard, consentWords, doneList, group, suggestCard, suggestTitle, workingCard } from "./pages-fixes.js";
-import { urgencyOf } from "./words.js";
+import { askCard, consentWords, doneList, failWords, group, suggestCard, suggestTitle, track, workingCard } from "./pages-fixes.js";
+import { subStep, urgencyOf } from "./words.js";
+import { CHANGE_OFF } from "./jobs.js";
 
 // SEAM-AMPLIFY-1: how far a look is, as one of five stages of its real steps, for the bar on the page.
 const STAGE_OF = { start: 1, sbom: 1, locks: 1, pages: 1, support: 2, advisories: 3, details: 3, alerts: 4, finish: 5 };
@@ -62,20 +63,10 @@ export function verdictOf({ asks, working, open }) {
   return { text: "All good. Nothing needs you.", short: "All good.", you: false };
 }
 
-// The box of "Ask Seam": one input. The agreement (a legal text, in full) and the count sit under it: with scripts they show when the box
-// has focus or words; without scripts they always show. A press that Seam refused keeps the words.
-function askBox(f, c) {
-  const ch = c.change;
-  if (f.role !== "owner" || f.system.accessLost !== null) return "";
-  if (!ch.on) return html`<p class="sx-note" id="ask">This Seam has not switched on changes yet: its operator has not put in the AI key. Ask this Seam's operator to put it in.</p>`;
-  const busy = ch.jobs.length > 0 && ACTIVE.includes(ch.jobs[0].state);
-  if (busy) return html`<p class="sx-small sx-muted" id="ask" role="status">Seam is making a change now. You can ask for the next one when it ends.</p>`;
-  if (ch.used >= ch.limit) return html`<p class="sx-note" id="ask" role="status">${ch.usedWords}</p>`;
-  return html`<form method="post" action="/systems/${f.system.id}/change" class="fx-ask" id="ask">${csrf(f)}<div class="fx-askbox"><label for="ask-text" class="sx-vh">Ask Seam for a change</label><input id="ask-text" type="text" name="request" maxlength="${ch.most}" required autocomplete="off" placeholder="Need something changed? Tell Seam in your own words…" value="${c.keptText || ""}"><button class="sx-btn sx-btn-primary" type="submit">Ask Seam</button></div>
-<div class="fx-consent"><label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>${consentWords(ch.provider, ch.caps.keepDays)}</span></label><p class="fx-count">${ch.used} of ${ch.limit} this month</p></div></form>`;
-}
+// Home leads to the tab of Ask Seam with one quiet row (the box is on that tab). Only the owner asks for a change.
+const askRow = (f) => (f.role === "owner" ? html`<a class="fx-card fx-go" href="/systems/${f.system.id}/change"><span>Need something changed? <b>Ask Seam</b></span><span aria-hidden="true">&rarr;</span></a>` : "");
 
-// The home of a system of the application: one sentence (the verdict), what Seam asks, the box, what Seam makes, what it suggests, what is done.
+// The home of a system of the application: one sentence (the verdict), what Seam asks, the way to Ask Seam, what Seam makes, what it suggests, what is done.
 export function appHome(f, c) {
   const system = f.system;
   const host = f.host;
@@ -114,12 +105,64 @@ export function appHome(f, c) {
   ${head}
   ${scan?.error && system.accessLost === null && !looking && html`<p class="sx-note ls-note" role="status">${scan.error}</p>`}
   ${live && group("Seam asks you", "asks", askCards)}
-  ${live && askBox(f, c)}
+  ${live && askRow(f)}
   ${live && group("Seam is working on", "working", home.working.map((one) => workingCard(f, c, one)))}
   ${live && group("Seam suggests", "suggests", [...suggests.slice(0, SUGGEST_FIRST), suggests.length > SUGGEST_FIRST ? more(`Show ${suggests.length - SUGGEST_FIRST} more that Seam can do`, html`<div class="fx-grp">${suggests.slice(SUGGEST_FIRST)}</div>`) : "", watch.length ? more(`Seam is watching ${watch.length} more`, html`<ul class="ls-items">${watch.map((entry) => (entry.single ? html`<li><b>${entry.single.title}</b><span class="note">${urgencyOf(entry.single.severity)}</span></li>` : html`<li><b>${entry.name}</b><span class="note">${urgencyOf(entry.severity)}. ${entry.items.length} known problem${plural(entry.items.length)}.</span></li>`))}</ul>`, true) : ""])}
   ${live && doneList(f, c.merged ?? [])}
   ${(c.learning && looked && (c.model === "learning" || c.model === null)) || c.outside ? html`<ul class="ls-calm">${c.learning && looked && (c.model === "learning" || c.model === null) ? html`<li>${icon("wait")}<span>Seam is learning how your system fits together. <a href="${c.modelHref}">See how far it is</a></span></li>` : ""}${c.outside ? html`<li>${icon("wait")}<span>${syncLine(f, c)}</span></li>` : ""}</ul>` : ""}
   ${scan === null ? "" : more("What Seam checked", html`<dl class="ls-facts">${(c.repositories?.length ?? 0) > 1 ? c.repositories.map((one) => html`<dt>Repository</dt><dd><code>${one.repository}</code>, branch ${one.branch}. <a href="/systems/${system.id}/?repository=${one.id}">Show its problems only</a></dd>`) : html`<dt>Repository</dt><dd><code>${system.repository}</code>${system.branch && html`, branch ${system.branch}`}</dd>`}${said.length ? html`<dt>Read</dt><dd><ul>${said.map((line) => html`<li>${line}</li>`)}</ul></dd>` : ""}</dl>${owner && c.unfiledCritical > 0 ? html`<div><h3>Other ways</h3><form method="post" action="/systems/${system.id}/findings/critical/issues">${csrf(f)}<button class="sx-btn sx-btn-small" type="submit">File every critical problem as an issue (${Math.min(c.unfiledCritical, c.fileAllMost)})</button></form><p class="sx-small sx-muted">An issue can be read by everyone who can read this repository's issues on ${host}.</p></div>` : ""}`, true)}
+</main>`,
+  });
+}
+
+// --- Ask Seam: its own tab. A real text box that always shows for the owner; when Seam cannot take a request now, the box is off and one line says why.
+
+const EXAMPLES = ["Add a page with our opening hours", "Change the phone number in the footer", "Make the contact form send to a new address"];
+const DEMO_ASK = "This is the demo, with made-up data. You cannot ask Seam for a change here.";
+
+// Why the box is off now, or "" when it is on. The words of the month's limit and of the switch are the ones of jobs.js.
+function askReason(f, c) {
+  const ch = c.change;
+  if (c.demo) return DEMO_ASK;
+  if (f.system.accessLost !== null) return "Seam has lost access to this repository, so it cannot make a change. Home says how to start again.";
+  if (!ch.on) return `${CHANGE_OFF} Ask this Seam's operator to put it in.`;
+  if (ch.jobs.length > 0 && ACTIVE.includes(ch.jobs[0].state)) return "Seam is making a change now. You can ask for the next one when it is ready.";
+  if (ch.used >= ch.limit) return ch.usedWords;
+  return "";
+}
+
+// One request of the person: its words (they are dropped when a change ends), how far it is, and its state in plain words. A request that is ready is answered on Home.
+function requestRow(f, job) {
+  const d = JSON.parse(job.detail || "{}");
+  const state = changeState(job);
+  const words = typeof d.request === "string" && d.request !== "" ? (d.request.length > 140 ? `${d.request.slice(0, 139)}…` : d.request) : `The change asked on ${short(job.asked)}`;
+  const [at, line] =
+    state === "running" ? [1, html`Seam is working on it. ${subStep(job)}.`]
+    : state === "merged" ? [3, `Live since ${short(mergedAt(job))}.`]
+    : state === "failed" ? [1, html`Not done: ${failWords(job)}`]
+    : [2, html`Ready for you. <a href="/systems/${f.system.id}/#card-${job.id}">Answer it on Home</a>`];
+  return html`<li id="card-${job.id}"><p class="fx-t">${words}</p>${track(at)}<p class="fx-s">${line}</p></li>`;
+}
+
+const MOST_ROWS = 10;
+export function appAsk(f, c) {
+  const system = f.system;
+  const ch = c.change;
+  const mine = ch.jobs.filter((job) => job.asked_by === f.person.id && !(JSON.parse(job.detail || "{}").finding > 0)); // a change that came from a card is that card's, on Home
+  const why = f.role === "owner" ? askReason(f, c) : "Only the owner of this system can ask for a change.";
+  const form = html`<form method="post" action="/systems/${system.id}/change" class="fx-card fx-ask" id="ask">${csrf(f)}<fieldset${why && html` disabled`}>
+<label for="ask-text" class="fx-label">What do you need changed?</label>
+<textarea id="ask-text" name="request" rows="5" maxlength="${ch.most}" required>${c.keptText || ""}</textarea>
+<div class="fx-eg"><span>For example</span><ul class="fx-chips">${EXAMPLES.map((one) => html`<li class="fx-chip">${one}</li>`)}</ul></div>
+<label class="sx-consent"><input type="checkbox" name="consent" value="yes" required><span>${consentWords(ch.provider, ch.caps.keepDays)}</span></label>
+<div class="fx-acts"><button class="sx-btn sx-btn-primary" type="submit">Ask Seam</button><span class="fx-count">${ch.used} of ${ch.limit} this month</span></div></fieldset></form>`;
+  return base(f, c, {
+    title: html`Ask Seam · ${system.name} · Seam`,
+    body: html`<main class="sx-body fx">
+  ${speak("ask", "Ask Seam for a change.", "Say what you need in your own words. Seam makes it, checks it, and asks you before it goes live.")}
+  ${why && html`<p class="sx-note" role="status">${why}</p>`}
+  ${f.role === "owner" && form}
+  ${mine.length ? html`<section class="fx-grp" id="requests" aria-labelledby="requests-h"><h2 class="fx-h" id="requests-h">Your requests</h2><div class="fx-card"><ol class="fx-reqs">${mine.slice(0, MOST_ROWS).map((job) => requestRow(f, job))}</ol></div><p class="fx-see"><a href="/systems/${system.id}/history">See everything</a></p></section>` : ""}
 </main>`,
   });
 }

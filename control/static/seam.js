@@ -66,17 +66,18 @@
       if (menus.length > 0) { event.stopImmediatePropagation(); } // the tour's Esc (below) skips the tour: not when this closed a menu
     });
   }
-  // The box of "Ask Seam": its agreement and count show while the box has focus or words (or the agreement is ticked). Without this script they always show.
+  // The tab of Ask Seam: an example under the box fills the box when it is pressed. Without this script, or while the box is off, the examples are plain text.
   var ask = document.getElementById("ask");
-  if (ask && ask.tagName === "FORM") {
-    var field = ask.querySelector("input[type=text]");
-    var agree = ask.querySelector("input[type=checkbox]");
-    var sync = function () { ask.classList.toggle("is-open", ask.contains(document.activeElement) || field.value !== "" || agree.checked); };
-    ask.classList.add("has-js");
-    ask.addEventListener("focusin", sync);
-    ask.addEventListener("focusout", function () { window.setTimeout(sync, 0); });
-    ask.addEventListener("input", sync);
-    sync();
+  var words = ask && ask.querySelector("textarea");
+  if (words && !words.matches(":disabled")) {
+    var chips = ask.querySelectorAll(".fx-chip");
+    var fill = function (chip) { words.value = chip.textContent; words.focus(); };
+    for (var c = 0; c < chips.length; c++) {
+      chips[c].setAttribute("role", "button");
+      chips[c].setAttribute("tabindex", "0");
+      chips[c].addEventListener("click", function () { fill(this); });
+      chips[c].addEventListener("keydown", function (event) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); fill(this); } });
+    }
   }
   // The first-time tour (SEAM-ONBOARD-1). The page holds its steps; the first from the stored one whose
   // element is on this page shows, with a ring on that element and the focus on the step. Back, Next

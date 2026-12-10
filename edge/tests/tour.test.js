@@ -29,8 +29,8 @@ async function ready() {
 
 test("the five steps are the places of Home, each names a real element and says it in one or two plain sentences", () => {
   assert.equal(TOUR.length, 5);
-  assert.deepEqual(TOUR.map((step) => step.title), ["Seam speaks first", "Seam asks you", "The Ask box", "Seam suggests", "Your system"]);
-  assert.deepEqual(TOUR.map((step) => step.target), [".fx-state h1", "#asks", "#ask", "#suggests", '.sh-nav a[href$="/model"]']);
+  assert.deepEqual(TOUR.map((step) => step.title), ["Seam speaks first", "Seam asks you", "Ask Seam", "Seam suggests", "Your system"]);
+  assert.deepEqual(TOUR.map((step) => step.target), [".fx-state h1", "#asks", '.sh-nav a[href$="/change"]', "#suggests", '.sh-nav a[href$="/model"]']);
   assert.ok(TOUR.every((step) => step.places.join() === "home" && step.afterLook), "all on Home, after the first look");
   assert.ok(TOUR[1].words(HOST).includes("Yes, put it live") && TOUR[3].words(HOST).includes("Let Seam do it") && TOUR[2].words(HOST).includes("Ask Seam"), "each step names the button it is about");
   for (const step of TOUR) {
@@ -113,7 +113,7 @@ test("How Seam works says the same steps with links to the same places, for a si
   await connect(w);
   const system = w.p.storage.one("SELECT id FROM system WHERE via = 'app'").id;
   const one = (await w.ada.get("/how-seam-works")).text;
-  for (const path of [`/systems/${system}/`, `/systems/${system}/#asks`, `/systems/${system}/#ask`, `/systems/${system}/#suggests`, `/systems/${system}/model`, `/systems/${system}/settings`]) assert.ok(one.includes(`href="${path}"`), path);
+  for (const path of [`/systems/${system}/`, `/systems/${system}/#asks`, `/systems/${system}/change`, `/systems/${system}/#suggests`, `/systems/${system}/model`, `/systems/${system}/settings`]) assert.ok(one.includes(`href="${path}"`), path);
   // the tour starts again on the system's Home, where its steps are (seen live: it opened Your systems, with no tour card)
   assert.ok(one.includes(`name="back" value="/systems/${system}/"`));
   assert.equal((await w.nobody.get("/how-seam-works")).status, 302);
