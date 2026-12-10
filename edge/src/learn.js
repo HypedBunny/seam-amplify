@@ -33,6 +33,7 @@ import { AccessGone, jobToken, mayPush } from "./appauth.js";
 import { DEMO_DIGEST } from "./demo.js";
 import { HOST, MERGE_WORDS, REPOSITORY_APP } from "./facts.js";
 import { askHost, HostError } from "./hostapp.js";
+import { endClosed } from "./merge.js";
 import { blank, classify, extractFile } from "./extract.js";
 import { buildGraph, condense, GRAPH_MOST, readGraph } from "./graph.js";
 import { note, systemRepositories } from "./model.js";
@@ -479,6 +480,8 @@ async function stepWatch(ctx, { system, repo, row }) {
       return { ...merges, head, found: head === row.sha ? null : await compareOf(ctx, token, repo, row.sha, head) };
     });
     for (const one of asked.updates) ctx.storage.run("UPDATE job SET detail = ? WHERE id = ?", one.detail, one.id);
+    // a pull request that was closed without a merge (now, or recorded by an older version) ends its job as not done
+    for (const one of ctx.storage.all("SELECT id, detail FROM job WHERE system_id = ? AND pr_number IS NOT NULL AND state = 'done'", system.id)) if (JSON.parse(one.detail || "{}").merged === false) endClosed(ctx.storage, one.id, ctx.now);
     const { shas: seam, head, found } = asked;
     if (head === row.sha) return looked("");
     const code = found === null ? [] : found.files.map((one) => one.filename).filter((name) => !name.startsWith(SEAM_FILES));
