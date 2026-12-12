@@ -185,7 +185,9 @@ export const signIn = {
   begin(settings, state, back) {
     const id = settings[SIGNIN.clientId];
     if (!id) throw new SignInError("sign-in is not set up yet: the sign-in application is not registered");
-    return SIGNIN.authorize + "?" + urlencode([["client_id", id], ["redirect_uri", back], ["state", state], ["scope", SIGNIN.scope], ["allow_signup", "false"]]);
+    // prompt=select_account (AJ, 12 Dec 2026): Sign out ends only Seam's session, and the host still remembers its account,
+    // so the next sign-in went back to the same account. The host now asks which account, every time.
+    return SIGNIN.authorize + "?" + urlencode([["client_id", id], ["redirect_uri", back], ["state", state], ["scope", SIGNIN.scope], ["allow_signup", "false"], ["prompt", "select_account"]]);
   },
   async finish(settings, fetcher, code, back) {
     const id = settings[SIGNIN.clientId];
