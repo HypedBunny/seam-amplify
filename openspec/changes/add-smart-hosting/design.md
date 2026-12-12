@@ -56,3 +56,18 @@ records" with type, name and value, each with a copy button. The role `seam-cont
 `hosted_app`: `place`, `answers`, `domain`, `domain_step`, `domain_records` (each TEXT, default ''). New table
 `support_request` (id, system_id, person_id, repository, said, sent, issue_number, made). Additive only. The way back
 is the previous release: the new columns and the table are not read.
+
+## D8 The dashboard and the environments (AJ, 12 Dec 2026, after the first production test)
+
+AJ: "dashboard view with relevant information for a non tech person, like what Amplify has provisioned", and "auto
+deploy for merges into main, and develop or staging for staging; they should have separate links". The page shows one
+part at a time: a verdict with "Open your site"; Production and Staging, each with its branch and its own address; four
+figures (visits, cost against the limit, the limit, where it runs); one card for each thing Seam set up (website, app
+server, database) and for what the code uses elsewhere (scheduled jobs, AI, other services, from Learn's graph); the
+controls and "Details for your developer" last.
+
+Migration 15 gives `hosted_app` an `environment` and the commit it last put live (`sha`); a repository has a production
+row and, when its code has a develop, staging or dev branch (or the staging branch Learn found), a staging row in a
+custom Amplify environment of the same app. Each tick compares each row's branch head with its `sha` and puts a new
+commit live. This is also how a merged "Prepare this change" goes live. Usage is metered on the production row, for the
+whole app; a limit pauses both environments. A staging row for an app with a database waits for a later release.

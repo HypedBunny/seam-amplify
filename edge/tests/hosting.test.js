@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { CAPS, estimate, hostingPlan, KEPT_TEXT, overLimit, runsOn, uploadFiles } from "../src/hosting.js";
+import { CAPS, estimate, hostingPlan, KEPT_TEXT, overLimit, runsOn, uploadFiles, usesOf } from "../src/hosting.js";
 import { KEPT_TEXT as ASK_KEPT_TEXT } from "../src/views.js";
 import { runHosting, zip } from "../src/hosting-run.js";
 import { plane, SETTINGS, signedIn, withSystem } from "./plane.mjs";
@@ -175,8 +175,12 @@ test("the tick starts it, follows the deploy, meters it and pauses it at its lim
   await runHosting(ctx);
   let app = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
   assert.deepEqual([app.step, app.address, app.kind, app.paused], ["live", "https://seam-hosted-1.amplify.app", "Node.js server", null]);
-  // the link reads as a link, not as a big number (seen live, 12 Dec 2026)
-  assert.match((await ada.get(at(id))).text, /<p>Your site: <a href="https:\/\/seam-hosted-1\.amplify\.app" rel="noopener"><b>seam-hosted-1\.amplify\.app<\/b><\/a><\/p>/);
+  // the dashboard (AJ, 12 Dec 2026): the verdict, "Open your site", and the production address at normal size
+  const board = (await ada.get(at(id))).text;
+  assert.match(board, /<b>shop is live and working\.<\/b>/);
+  assert.match(board, /<a class="sx-btn sx-btn-primary" href="https:\/\/seam-hosted-1\.amplify\.app" rel="noopener">Open your site<\/a>/);
+  assert.match(board, /<b>Production<\/b>.*From main\..*<a class="lk-addr" href="https:\/\/seam-hosted-1\.amplify\.app"/s);
+  assert.match(board, /What Seam set up for you/);
   cpu = 41.7 * 3600_000; // $5.00 of compute, read at the next hour's metering
   ctx.now += 3600_000;
   await runHosting(ctx);
@@ -257,7 +261,7 @@ test("Look after it: runs elsewhere, a question, a change to prepare, and suppor
   assert.equal((await ada.post(at(id), { do: "elsewhere", repository: "0", where: "cloudflare", address: "https://shop.example.com", who: "agency" })).status, 302);
   assert.deepEqual([row().step, JSON.parse(row().answers).where, JSON.parse(row().answers).address], ["elsewhere", "cloudflare", "https://shop.example.com"]);
   const page = await ada.get(at(id));
-  assert.match(page.text, /On Cloudflare at <a href="https:\/\/shop.example.com"/);
+  assert.match(page.text, /It runs on Cloudflare at <a href="https:\/\/shop.example.com"/);
   assert.match(page.text, /Host it with Seam instead/);
   // break: an address that is not a web address, or a place Seam does not know, is refused
   assert.equal((await ada.post(at(id), { do: "elsewhere", repository: "0", where: "cloudflare", address: "javascript:alert(1)", who: "me" })).status, 400);
@@ -291,4 +295,55 @@ test("Look after it: runs elsewhere, a question, a change to prepare, and suppor
   assert.match(details, /Nothing to build: Seam serves the folder <code>public<\/code> as it is\./);
   assert.doesNotMatch(details, /install <code>true<\/code>/);
   assert.notEqual(p.storage.one("SELECT done FROM support_request").done, null);
+});
+
+// SEAM-HOST-2 (AJ, 12 Dec 2026): every merge goes live by itself; develop goes to a staging environment with its own address.
+test("a merge into main goes live in production, and develop gets a staging site of its own; break: an unchanged branch deploys nothing", async () => {
+  const p = await plane({ settings: ON });
+  const { id } = await withSystem(p);
+  const ada = await signedIn(p);
+  await ada.post(at(id), HOST);
+  const calls = [];
+  let n = 0;
+  const aws = async (service, command, input) => {
+    calls.push([command, input?.EnvironmentName ?? ""]);
+    if ((command === "GetApp" && !calls.some(([c]) => c === "CreateApp")) || (command === "GetEnvironment" && !calls.some(([c]) => c === "CreateEnvironment"))) throw Object.assign(new Error("no"), { name: "ResourceNotFoundException" });
+    if (command === "CreateSourceUpload") return { SourceUploadId: "u", ZipUpload: { UploadUrl: "https://upload.example.com/x" } };
+    if (command === "CreateDeployment") return { DeploymentId: `d${++n}` };
+    if (command === "GetDeployment") return { Status: "SUCCEEDED", Aliases: [{ Type: "ENVIRONMENT", Url: input.EnvironmentName === "staging" ? "https://env-staging--seam-hosted-1.amplify.app" : "https://seam-hosted-1.amplify.app" }] };
+    if (command === "ListDeploymentsForEnvironment") return { Deployments: [] };
+    if (command === "GetMetricData") return { MetricDataResults: [] };
+    return {};
+  };
+  const heads = { main: "a".repeat(40), develop: "b".repeat(40) };
+  const code = async (ctx, app) => ({ sha: heads[app.branch], files: SHOP });
+  const head = async (ctx, app) => heads[app.branch];
+  const ctx = { storage: p.storage, settings: { hostingAccount: "123456789012" }, aws, now: p.state.now, fetch: async () => new Response(null, { status: 200 }) };
+  const tick = async () => ((ctx.now += 300_000), runHosting(ctx, { code, head, stagingOf: async () => "develop" }));
+  for (let i = 0; i < 4; i++) await tick();
+  const rows = () => p.storage.all("SELECT environment, branch, step, sha, address FROM hosted_app WHERE system_id = ? ORDER BY id", id);
+  assert.deepEqual(rows().map((one) => [one.environment, one.branch, one.step, one.address]), [["production", "main", "live", "https://seam-hosted-1.amplify.app"], ["staging", "develop", "live", "https://env-staging--seam-hosted-1.amplify.app"]]);
+  assert.ok(calls.some(([c, env]) => c === "CreateEnvironment" && env === "staging"));
+  assert.ok(calls.some(([c, env]) => c === "CreateDeployment" && env === "staging"));
+  const deploys = () => calls.filter(([c]) => c === "CreateDeployment").length;
+  const before = deploys();
+  await tick();
+  assert.equal(deploys(), before); // break: nothing merged, nothing deployed
+  heads.main = "c".repeat(40); // a merge into main
+  await tick();
+  await tick();
+  assert.equal(deploys(), before + 1);
+  assert.deepEqual(rows().map((one) => [one.environment, one.step, one.sha.slice(0, 1)]), [["production", "live", "c"], ["staging", "live", "b"]]);
+  // the dashboard shows both addresses; Pause acts on one environment only
+  const board = (await ada.get(at(id))).text;
+  assert.match(board, /<b>Staging<\/b>.*From develop\..*env-staging--seam-hosted-1\.amplify\.app/s);
+  await ada.post(at(id), { do: "pause", repository: "0", environment: "staging" });
+  assert.deepEqual(rows().map((one) => one.step), ["live", "pausing"]);
+  assert.equal((await ada.post(at(id), { do: "pause", repository: "0", environment: "mars" })).status, 400);
+});
+
+test("what the code uses, from Learn's graph: schedules, AI and services elsewhere", () => {
+  const graph = { nodes: [{ kind: "job", job: "cron", label: "cron 0 7 * * *" }, { kind: "service", label: "bedrock" }, { kind: "service", label: "postgres" }, { kind: "service", label: "stripe" }, { kind: "job", job: "command", label: "npm script build" }] };
+  assert.deepEqual(usesOf(graph), { schedules: ["0 7 * * *"], ai: ["bedrock"], database: ["Postgres"], other: ["Stripe"] });
+  assert.deepEqual(usesOf(null), { schedules: [], ai: [], database: [], other: [] });
 });

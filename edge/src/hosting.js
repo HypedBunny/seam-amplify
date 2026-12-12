@@ -11,6 +11,8 @@
 
 import { html } from "./html.js";
 import { base, csrf } from "./pages.js";
+import { MODEL } from "./facts.js";
+import { serviceKind } from "./link.js";
 import { systemRepositories } from "./model.js";
 import { ADMINS, NotFoundError, OPERATOR } from "./roles.js";
 import { notAllowed, redirect, text } from "./web.js";
@@ -289,39 +291,97 @@ function elsewhereForm(f, system, one, answers, label) {
 <p><button class="sx-btn sx-btn-small" type="submit" name="do" value="elsewhere">Save</button></p></form></details>`;
 }
 
+// SEAM-HOST-2 (AJ, 12 Dec 2026: "dashboard view with relevant information for a non tech person, like what Amplify has
+// provisioned"): one part of the system at a time, as a dashboard. How it is, in one sentence, with the link; its
+// environments, each with its own address; four figures; one card for each thing Seam set up (and what its code uses
+// elsewhere, from Learn's graph); the controls last and quiet; the developer's facts behind "Details".
+const AI = new RegExp(["bedrock", "openai", "gemini", "vertex", "mistral", "cohere", MODEL.agents.provider.toLowerCase()].join("|"), "i"); // the model layer names its own provider (runner/model/)
+export function usesOf(graph) {
+  const nodes = graph?.nodes ?? [];
+  const services = [...new Set(nodes.filter((one) => one.kind === "service").map((one) => one.label))].map((label) => ({ label, ...serviceKind(label) }));
+  return {
+    schedules: [...new Set(nodes.filter((one) => one.kind === "job" && ["cron", "schedule"].includes(one.job)).map((one) => one.label.replace(/^(cron|schedule) /, "")))],
+    ai: services.filter((one) => AI.test(one.label)).map((one) => one.name),
+    database: services.filter((one) => one.kind === "database").map((one) => one.name),
+    other: services.filter((one) => !AI.test(one.label) && ["payments", "email", "files", "sign-in"].includes(one.kind)).map((one) => one.name),
+  };
+}
+
+const VERDICT = {
+  live: ["is live and working.", "good"], waiting: ["is on its way live.", "wait"], deploying: ["is on its way live.", "wait"], failed: ["did not go live.", "bad"],
+  "not-ready": ["is not live yet.", "idle"], question: ["needs one answer from you.", "warn"], pausing: ["is being paused.", "warn"], paused: ["is paused.", "warn"],
+};
+const ENV_WORDS = { live: ["Live", "sx-good"], waiting: ["Going live", "sx-wait"], deploying: ["Going live", "sx-wait"], failed: ["Did not go live", "sx-bad"], "not-ready": ["Not ready", "sx-idle"], pausing: ["Pausing", "sx-wait"], paused: ["Paused", "sx-warn"], question: ["Needs an answer", "sx-warn"] };
+const day = (at) => new Date(at).toISOString().slice(0, 10);
+
+function card(icon, name, job, [chip, cls], fact = "", off = false) {
+  return html`<article class="lk-svc${off ? " lk-off" : ""}"><div class="lk-svc-top"><span class="lk-svc-name"><span class="lk-ico" aria-hidden="true">${icon}</span>${name}</span><span class="sx-status ${cls}">${chip}</span></div><p>${job}</p>${fact ? html`<span class="lk-fact">${fact}</span>` : ""}</article>`;
+}
+const I = (d) => html`<svg viewBox="0 0 24 24">${d}</svg>`;
+const ICONS = {
+  web: I(html`<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>`),
+  server: I(html`<rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/>`),
+  db: I(html`<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>`),
+  clock: I(html`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`),
+  ai: I(html`<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>`),
+  plug: I(html`<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>`),
+  link: I(html`<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>`),
+};
+
 function lookAfterPage(f, c) {
   const system = f.system;
-  const row = (one) => {
-    const app = one.app;
-    const answers = answersOf(app);
-    const step = app?.step ?? "";
-    const [words, cls] = app ? STEP_WORDS[step] : ["Not live yet", "sx-idle"];
-    const action = (todo, label, kind = "") => html`<form method="post" action="/systems/${system.id}/look-after">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><button class="sx-btn sx-btn-small${kind}" type="submit" name="do" value="${todo}">${label}</button></form>`;
-    const support = action("support", "Request professional support", " sx-btn-quiet");
-    const where = step === "elsewhere" ? html`<p class="sx-small">On ${WHERE[answers.where] ?? WHERE["?"]}${answers.address ? html` at <a href="${answers.address}" rel="noopener">${answers.address.replace(/^https?:\/\//, "")}</a>` : ""}. Changes go live by: ${(WHO[answers.who] ?? WHO["?"]).toLowerCase()}.</p>` : "";
-    const question = step === "question" && Array.isArray(answers.ask) ? html`<form method="post" action="/systems/${system.id}/look-after" class="sx-form">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><fieldset><legend>Which part is the website people visit?</legend>${[...answers.ask, "?"].map((folder, at) => html`<p class="sx-choice"><input id="lw-f-${one.id}-${at}" type="radio" name="folder" value="${folder}"${at === 0 ? " checked" : ""}> <label for="lw-f-${one.id}-${at}">${folder === "?" ? "I don't know: Seam chooses" : folder}</label></p>`)}</fieldset><p><button class="sx-btn sx-btn-small sx-btn-primary" type="submit" name="do" value="answer">Answer</button></p></form>` : "";
-    const acts = !app || step === "elsewhere"
-      ? html`${action("host", step === "elsewhere" ? "Host it with Seam instead" : "Host it with Seam", step === "elsewhere" ? "" : " sx-btn-primary")}${elsewhereForm(f, system, one, answers, step === "elsewhere" ? "Change the answers" : "It already runs somewhere")}`
-      : html`${step === "not-ready" && answers.change ? action("prepare", "Prepare this change", " sx-btn-primary") : ""}${step === "paused" ? action("resume", "Resume") : ["live", "deploying"].includes(step) ? action("pause", "Pause", " sx-btn-danger") : ""}${["live", "failed", "not-ready"].includes(step) ? action("again", step === "live" ? "Deploy again" : "Try again") : ""}${["not-ready", "failed"].includes(step) ? elsewhereForm(f, system, one, answers, "It already runs somewhere") : ""}`;
+  const one = c.part;
+  const app = one.app;
+  const answers = answersOf(app);
+  const step = app?.step ?? "";
+  const name = repoName(one.repository);
+  const action = (todo, label, kind = "") => html`<form method="post" action="/systems/${system.id}/look-after">${csrf(f)}<input type="hidden" name="repository" value="${one.id}">${todo.startsWith("env:") ? html`<input type="hidden" name="environment" value="${todo.slice(4).split(":")[0]}">` : ""}<button class="sx-btn sx-btn-small${kind}" type="submit" name="do" value="${todo.startsWith("env:") ? todo.split(":")[2] : todo}">${label}</button></form>`;
+  const support = action("support", "Request professional support", " sx-btn-quiet");
+  const parts = c.repos.length > 1 ? html`<nav class="lk-parts" aria-label="Parts of this system">${c.repos.map((r) => html`<a class="lk-part" href="?part=${r.id}"${r.id === one.id ? html` aria-current="page"` : ""}>${repoName(r.repository)}</a>`)}</nav>` : "";
+  const head = html`<div class="lk-head"><h1>Look after it <span class="sx-tag">Beta</span></h1>${parts}</div>${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}`;
+  let body;
+  if (!app || step === "elsewhere") {
+    const where = step === "elsewhere" ? html`<p>It runs on ${WHERE[answers.where] ?? WHERE["?"]}${answers.address ? html` at <a href="${answers.address}" rel="noopener">${answers.address.replace(/^https?:\/\//, "")}</a>` : ""}. Changes go live by: ${(WHO[answers.who] ?? WHO["?"]).toLowerCase()}. Seam keeps looking after its code.</p>` : "";
+    body = html`<section class="lk-verdict"><span class="lk-dot lk-idle" aria-hidden="true"></span><div><b>${step === "elsewhere" ? `${name} runs elsewhere.` : `${name} is not live with Seam yet.`}</b>${where || html`<p>Seam works out how to put it live. Or tell Seam where it runs now.</p>`}</div></section>
+<div class="lk-ways"><section class="lk-way"><h2>Host it with Seam</h2><p>Seam checks the code, sets up what it needs on AWS and puts it live. Every merge into ${one.branch} goes live by itself. You need no hosting account. Free in the beta, up to $${CAPS.app} a month.</p><div>${action("host", step === "elsewhere" ? "Host it with Seam instead" : "Host it with Seam", " sx-btn-primary")}</div></section>
+<section class="lk-way"><h2>It already runs somewhere</h2><p>Three short questions${answers.guess ? ". Seam guessed from your code" : ""}.</p>${elsewhereForm(f, system, one, answers, step === "elsewhere" ? "Change the answers" : "Answer the questions")}</section></div>
+<div class="lk-foot"><div class="fx-acts">${support}</div></div>`;
+  } else {
+    const [verdict, tone] = VERDICT[step] ?? ["", "idle"];
     const use = one.use;
+    const envs = [app, ...one.others];
+    const u = c.uses;
     const s = answers.settings;
-    const details = app && step !== "elsewhere" ? html`<details class="sx-small sx-muted"><summary>Details</summary><p>Platform: AWS Amplify Gen 3, in Seam's AWS account (app ${app.app}). ${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""}.</p>${s ? html`<p>${s.build === "true" ? html`Nothing to build: Seam serves the folder ${s.output === "." ? "at the top" : html`<code>${s.output}</code>`} as it is.` : html`Folder ${s.folder || "the top"} · install <code>${s.install}</code> · build <code>${s.build}</code> · output <code>${s.output}</code>${s.fallback ? " · fallback page /index.html for the app's own routes" : ""}.`} Seam keeps these settings; the repository is not changed.</p>` : ""}${use ? html`<p>This month: ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours.</p>` : ""}</details>` : "";
-    return html`<li class="sx-panel sx-stack-s"><p><b>${repoName(one.repository)}</b> <span class="sx-status ${cls}">${words}</span></p>
-${app?.address && step !== "elsewhere" ? html`<p>Your site: <a href="${app.address}" rel="noopener"><b>${app.address.replace("https://", "")}</b></a></p>` : ""}
-${app?.said ? html`<p class="sx-small">${app.said}</p>` : ""}${where}${question}
-${use && step !== "elsewhere" ? html`<p class="sx-small">This month: ${use.requests} visits · about ${dollars(use.cost)}, not charged in the beta</p>` : ""}
-${step === "live" ? html`<p class="sx-small sx-muted">Your own domain: <span class="sx-tag">Coming soon</span></p>` : ""}
-<div class="fx-acts">${acts}${support}</div>
-${details}</li>`;
-  };
+    const server = ["Node.js server", "Next.js"].includes(app.kind);
+    const live = step === "live";
+    const question = step === "question" && Array.isArray(answers.ask) ? html`<form method="post" action="/systems/${system.id}/look-after" class="sx-form">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><fieldset><legend>Which part is the website people visit?</legend>${[...answers.ask, "?"].map((folder, at) => html`<p class="sx-choice"><input id="lw-f-${one.id}-${at}" type="radio" name="folder" value="${folder}"${at === 0 ? " checked" : ""}> <label for="lw-f-${one.id}-${at}">${folder === "?" ? "I don't know: Seam chooses" : folder}</label></p>`)}</fieldset><p><button class="sx-btn sx-btn-small sx-btn-primary" type="submit" name="do" value="answer">Answer</button></p></form>` : "";
+    body = html`<section class="lk-verdict"><span class="lk-dot lk-${tone}" aria-hidden="true"></span><div><b>${name} ${verdict}</b><p>${app.said || (live ? `Live since ${day(app.changed)}. Seam puts every merge live by itself.` : "Seam works on it. This page shows each step.")}</p>${question}</div>${app.address && step !== "paused" ? html`<a class="sx-btn sx-btn-primary" href="${app.address}" rel="noopener">Open your site</a>` : ""}</section>
+${step === "not-ready" && answers.change ? html`<div class="fx-acts">${action("prepare", "Prepare this change", " sx-btn-primary")}</div>` : ""}
+<section class="lk-envs" aria-label="Where it runs">${envs.map((env) => {
+      const [w, cls] = ENV_WORDS[env.step] ?? ["", "sx-idle"];
+      return html`<div class="lk-env"><div class="lk-env-top"><b>${env.environment === "production" ? "Production" : "Staging"}</b><span class="sx-status ${cls}">${w}</span></div><p class="sx-small sx-muted">From ${env.branch}. Every merge into it goes live here.</p>${env.address ? html`<a class="lk-addr" href="${env.address}" rel="noopener">${env.address.replace("https://", "")}</a>` : html`<span class="sx-small sx-muted">Its address shows when it is live.</span>`}</div>`;
+    })}${one.others.length === 0 ? html`<div class="lk-env lk-off"><div class="lk-env-top"><b>Staging</b><span class="sx-status sx-idle">Not set up</span></div><p class="sx-small sx-muted">Seam adds a staging site with its own address when the code has a develop or staging branch.</p></div>` : ""}</section>
+<section class="lk-figs"><div class="lk-fig"><span class="lk-k">Visits this month</span><span class="lk-v">${use ? use.requests.toLocaleString("en") : 0}</span><span class="sx-small sx-muted">Since the 1st</span></div>
+<div class="lk-fig"><span class="lk-k">Cost this month</span><span class="lk-v">${dollars(use?.cost ?? 0)}</span><span class="lk-meter" role="img" aria-label="${Math.round(((use?.cost ?? 0) / (CAPS.app * 1e6)) * 100)}% of the $${CAPS.app} limit"><i style="width:${Math.min(100, Math.max(1, Math.round(((use?.cost ?? 0) / (CAPS.app * 1e6)) * 100)))}%"></i></span><span class="sx-small sx-muted">Not charged in the beta</span></div>
+<div class="lk-fig"><span class="lk-k">Limit</span><span class="lk-v">$${CAPS.app}</span><span class="sx-small sx-muted">Seam pauses it there, so it never surprises you</span></div>
+<div class="lk-fig"><span class="lk-k">Runs on</span><span class="lk-v">AWS</span><span class="sx-small sx-muted">Amplify, in Ireland. You need no account.</span></div></section>
+<h2 class="lk-h2">What Seam set up for you</h2>
+<section class="lk-svcs">${card(ICONS.web, "Website", s?.build === "true" ? "Shows your pages to visitors. Nothing to build: the pages are ready." : "Shows your pages to visitors.", live ? ["Live", "sx-good"] : ENV_WORDS[step] ?? ["", "sx-idle"], use ? `${use.requests} visits · ${mb(use.bytes_out)} sent` : "")}
+${server ? card(ICONS.server, "App server", "Runs your app's code when someone visits.", live ? ["Live", "sx-good"] : ["Waiting", "sx-wait"], use ? `${(use.cpu_ms / 1000).toFixed(1)} seconds of work this month` : "") : card(ICONS.server, "App server", "Runs code when someone visits.", ["Not needed", "sx-idle"], "Your site is pages only", true)}
+${app.has_database ? card(ICONS.db, "Database", "Keeps your app's data. AWS backs it up.", live ? ["Live", "sx-good"] : ["Waiting", "sx-wait"], use ? `${(use.bcu_milli / 1000).toFixed(2)} hours in use this month` : "") : u.database.length ? card(ICONS.db, "Database", `Your code uses ${u.database.join(", ")}. It keeps running where it is now.`, ["Elsewhere", "sx-idle"]) : card(ICONS.db, "Database", "Keeps data such as orders and customers.", ["Not used", "sx-idle"], "", true)}
+${u.schedules.length ? card(ICONS.clock, "Scheduled jobs", "Your code runs tasks on a timetable. Seam does not run them here yet: ask for professional support.", ["Not set up yet", "sx-warn"], u.schedules.slice(0, 3).join(" · ")) : card(ICONS.clock, "Scheduled jobs", "Runs tasks on a timetable, such as a nightly report.", ["Not used", "sx-idle"], "", true)}
+${u.ai.length ? card(ICONS.ai, "AI", `Your code uses ${u.ai.join(", ")}. It keeps running at that provider.`, ["Elsewhere", "sx-idle"]) : card(ICONS.ai, "AI", "Writes or answers with AI.", ["Not used", "sx-idle"], "", true)}
+${u.other.length ? card(ICONS.plug, "Other services", `Your code also uses ${u.other.join(", ")}. They keep running where they are.`, ["Elsewhere", "sx-idle"]) : ""}
+${card(ICONS.link, "Your own address", "Shows your site at a name you own, such as shop.co.za.", ["Coming soon", "sx-wait"], "", true)}</section>
+<div class="lk-foot"><div class="fx-acts">${envs.map((env) => {
+      const label = envs.length > 1 ? (env.environment === "production" ? " production" : " staging") : "";
+      return html`${env.step === "paused" ? action(`env:${env.environment}:resume`, `Resume${label}`) : ["live", "deploying"].includes(env.step) ? action(`env:${env.environment}:pause`, `Pause${label}`, " sx-btn-danger") : ""}${["live", "failed", "not-ready"].includes(env.step) ? action(`env:${env.environment}:again`, `Put the newest code live${label}`) : ""}`;
+    })}${["not-ready", "failed"].includes(step) ? elsewhereForm(f, system, one, answers, "It already runs somewhere") : ""}${support}</div>
+<details class="sx-small sx-muted"><summary>Details for your developer</summary><p>Platform: AWS Amplify Gen 3, in Seam's AWS account (app ${app.app}). ${one.repository}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""}. ${envs.map((env) => `${env.environment} from ${env.branch}${env.sha ? ` at ${env.sha.slice(0, 7)}` : ""}`).join("; ")}.</p>${s ? html`<p>${s.build === "true" ? html`Nothing to build: Seam serves the folder ${s.output === "." ? "at the top" : html`<code>${s.output}</code>`} as it is.` : html`Folder ${s.folder || "the top"} · install <code>${s.install}</code> · build <code>${s.build}</code> · output <code>${s.output}</code>${s.fallback ? " · fallback page /index.html for the app's own routes" : ""}.`} Seam keeps these settings; the repository is not changed.</p>` : ""}${use ? html`<p>This month: ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours.</p>` : ""}</details></div>`;
+  }
   return base(f, c, {
     title: `Look after it · ${system.name} · Seam`,
-    body: html`<main class="sx-body">
-  <div class="sx-head"><h1>Look after it <span class="sx-tag">Beta</span></h1><p class="sx-lead">Seam works out how to put each part live, and looks after it. You need no hosting account.</p></div>
-  ${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}
-  <ul class="sx-stack-s">${c.repos.map(row)}</ul>
-  <p class="sx-small sx-muted">This month: about ${dollars(c.total)} for this system, not charged in the beta. Seam pauses a part at $${CAPS.app} a month, and all hosted parts at $${CAPS.all}.</p>
-</main>`,
+    body: html`<main class="sx-body lk">${head}${body}<p class="sx-small sx-muted">This month: about ${dollars(c.total)} for this system, not charged in the beta. Seam pauses a part at $${CAPS.app} a month, and all hosted parts at $${CAPS.all}.</p></main>`,
   });
 }
 
@@ -337,15 +397,16 @@ export const lookAfter = {
     if (!hostingOn(req)) throw new NotFoundError(); // hosting is off on this Seam
     const system = req.system;
     const repos = systemRepositories(req.storage, system);
-    const appOf = (repo) => req.storage.one("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ?", system.id, repo.repository);
+    const appOf = (repo, environment = "production") => req.storage.one("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ? AND environment = ?", system.id, repo.repository, environment);
     if (req.method === "GET" || req.method === "HEAD") {
       const month = monthOf(req.now);
-      const rows = repos.map((repo) => {
-        const app = appOf(repo);
-        return { ...repo, app, use: app && req.storage.one("SELECT * FROM hosting_usage WHERE hosted_app_id = ? AND month = ?", app.id, month) };
-      });
+      const chosen = repos.find((one) => String(one.id) === req.query().get("part", "")) ?? repos[0];
+      const app = appOf(chosen);
+      const others = req.storage.all("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ? AND environment != 'production' ORDER BY id", system.id, chosen.repository);
+      const graph = req.storage.one("SELECT repo_graph.graph FROM repo_graph JOIN system_repository ON system_repository.id = repo_graph.system_repository_id WHERE system_repository.system_id = ? AND system_repository.repository = ? AND system_repository.removed IS NULL AND repo_graph.step = 'done' ORDER BY repo_graph.id DESC LIMIT 1", system.id, chosen.repository);
+      const part = { ...chosen, app, others, use: app && req.storage.one("SELECT * FROM hosting_usage WHERE hosted_app_id = ? AND month = ?", app.id, month) };
       const total = req.storage.one("SELECT COALESCE(SUM(hosting_usage.cost), 0) AS cost FROM hosting_usage JOIN hosted_app ON hosted_app.id = hosting_usage.hosted_app_id WHERE hosted_app.system_id = ? AND hosting_usage.month = ?", system.id, month).cost;
-      return req.page(lookAfterPage, { place: "look-after", repos: rows, total: Number(total), said: req.session.pop(SAID, "") });
+      return req.page(lookAfterPage, { place: "look-after", repos, part, uses: usesOf(graph ? parsed(graph.graph) : null), total: Number(total), said: req.session.pop(SAID, "") });
     }
     if (req.method !== "POST") return notAllowed(["GET", "POST"]);
     const form = req.form();
@@ -353,14 +414,17 @@ export const lookAfter = {
     const repo = repos.find((one) => String(one.id) === form.get("repository", ""));
     if (!repo) return text(404, "This repository is not in this system.");
     const app = appOf(repo);
-    const back = `/systems/${system.id}/look-after`;
+    const environment = form.get("environment", "production");
+    if (!["production", "staging"].includes(environment)) return text(400, "This environment does not exist.");
+    const row = environment === "production" ? app : appOf(repo, environment); // Pause, Resume and Deploy again act on one environment
+    const back = `/systems/${system.id}/look-after?part=${repo.id}`;
     const say = (words) => (req.session.set(SAID, words), redirect(back));
     const owner = () => req.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner' ORDER BY id LIMIT 1", system.id).person_id; // the use is the owner's, whoever pressed
     const answers = answersOf(app);
     const keep = (more) => JSON.stringify({ ...answers, ...more });
     if (todo === "host" && (app === null || app.step === "elsewhere")) {
       const person = owner();
-      if (!isOperator(req, person) && req.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE person_id = ? AND step != 'elsewhere'", person).n >= ONE_EACH) return say(`During the beta, Seam hosts ${ONE_EACH} app for each owner, and this owner has one. Pause that one, or ask for professional support.`);
+      if (!isOperator(req, person) && req.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE person_id = ? AND step != 'elsewhere' AND environment = 'production'", person).n >= ONE_EACH) return say(`During the beta, Seam hosts ${ONE_EACH} app for each owner, and this owner has one. Pause that one, or ask for professional support.`);
       if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, person, appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
       else req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
       return say("Seam starts within 5 minutes. It works out how to host it, then puts it live.");
@@ -389,16 +453,16 @@ export const lookAfter = {
       req.storage.run("INSERT INTO support_request (system_id, person_id, repository, said, made) VALUES (?, ?, ?, ?, ?)", system.id, req.person.id, repo.repository, supportSaid(app), req.now);
       return say("Seam told the operator. They will get in touch with you.");
     }
-    if (todo === "again" && app && ["live", "failed", "not-ready"].includes(app.step)) {
-      req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
+    if (todo === "again" && row && ["live", "failed", "not-ready"].includes(row.step)) {
+      req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", environment === "production" ? repo.branch : row.branch, req.now, row.id);
       return say("Seam puts the newest code live within 5 minutes.");
     }
-    if (todo === "pause" && app && ["live", "deploying"].includes(app.step)) {
-      req.storage.run("UPDATE hosted_app SET step = 'pausing', paused = ?, said = ?, changed = ? WHERE id = ?", req.now, `Paused by ${req.person.login}.`, req.now, app.id);
+    if (todo === "pause" && row && ["live", "deploying"].includes(row.step)) {
+      req.storage.run("UPDATE hosted_app SET step = 'pausing', paused = ?, said = ?, changed = ? WHERE id = ?", req.now, `Paused by ${req.person.login}.`, req.now, row.id);
       return say("Seam puts a paused page in its place within 5 minutes.");
     }
-    if (todo === "resume" && app && app.step === "paused") {
-      req.storage.run("UPDATE hosted_app SET step = 'waiting', paused = NULL, said = '', changed = ? WHERE id = ?", req.now, app.id);
+    if (todo === "resume" && row && row.step === "paused") {
+      req.storage.run("UPDATE hosted_app SET step = 'waiting', paused = NULL, said = '', changed = ? WHERE id = ?", req.now, row.id);
       return say("Seam puts it live again within 5 minutes.");
     }
     return text(400, "This action does not apply to this repository now.");
