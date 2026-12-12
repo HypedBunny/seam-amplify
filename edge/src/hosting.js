@@ -29,7 +29,10 @@ export const CAPS = Object.freeze({ app: 5, all: 10 });
 // "Pricing and spend limits" and "Quotas for AWS Amplify Gen 3", read 10 Dec 2026.
 export const ALLOWANCES = Object.freeze({ cpuHours: 5, memoryGbHours: 400, requests: 1_000_000, bytesOut: 100 * 1024 ** 3 });
 export const GUARD = 0.8;
-export const MOST_APPS = 2; // live or on the way, at one time
+// SEAM-HOST-2 (AJ, 12 Dec 2026): open to every owner, one app each (the operator excepted). ponytail: the account's
+// Basic plan is the real ceiling; the money caps and GUARD pause apps before it runs out.
+export const MOST_APPS = 5; // live or on the way, at one time
+export const ONE_EACH = 1; // the apps that one owner may host with Seam during the beta
 export const MOST_DATABASES = 1; // Basic allows 2 backends in an account; Seam has one
 // The overage rates of the Pro plan, the price this usage would have (USD). Data out and requests have no rate.
 // ponytail: builds are not in the metrics; they are priced as BUILD_VCPU vCPU and BUILD_GB GB for their length, an
@@ -273,7 +276,8 @@ export const answersOf = (app) => {
 // The app's name for one repository of a system: the first keeps seam-hosted-<system>, as the beta's first app has.
 export const appFor = (systemId, repo) => (repo.suffix ? `${appName(systemId)}-r${repo.id}` : appName(systemId));
 
-export const hostingOn = (req) => req.settings.hostingAccount !== "" && req.settings.operator !== null && req.person?.hostId === req.settings.operator;
+export const hostingOn = (req) => req.settings.hostingAccount !== ""; // every owner and admin (the rule ADMINS)
+const isOperator = (req, personId) => req.settings.operator !== null && req.storage.one("SELECT host_id FROM person WHERE id = ?", personId)?.host_id === req.settings.operator;
 
 // SEAM-HOST-2: the questions of "It already runs somewhere", with Seam's guess chosen.
 function elsewhereForm(f, system, one, answers, label) {
@@ -330,7 +334,7 @@ const supportSaid = (app) => (app ? `${STEP_WORDS[app.step]?.[0] ?? app.step}${a
 export const lookAfter = {
   rule: ADMINS,
   run: (req) => {
-    if (!hostingOn(req)) throw new NotFoundError(); // the beta: the operator only
+    if (!hostingOn(req)) throw new NotFoundError(); // hosting is off on this Seam
     const system = req.system;
     const repos = systemRepositories(req.storage, system);
     const appOf = (repo) => req.storage.one("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ?", system.id, repo.repository);
@@ -355,7 +359,9 @@ export const lookAfter = {
     const answers = answersOf(app);
     const keep = (more) => JSON.stringify({ ...answers, ...more });
     if (todo === "host" && (app === null || app.step === "elsewhere")) {
-      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, owner(), appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
+      const person = owner();
+      if (!isOperator(req, person) && req.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE person_id = ? AND step != 'elsewhere'", person).n >= ONE_EACH) return say(`During the beta, Seam hosts ${ONE_EACH} app for each owner, and this owner has one. Pause that one, or ask for professional support.`);
+      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, person, appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
       else req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
       return say("Seam starts within 5 minutes. It works out how to host it, then puts it live.");
     }

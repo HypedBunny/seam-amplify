@@ -112,29 +112,35 @@ test("the estimate and the limits; break: just under each limit nothing pauses",
   assert.match(overLimit(0, 0, { ...quiet, cpu_ms: 4 * hour }), /free compute/);
 });
 
-test("Look after it: the operator as owner or admin of the system; break: an owner who is not the operator, a system the operator is not in, the setting off", async () => {
+test("Look after it: every owner and admin, one app each in the beta (the operator excepted); break: a system that is not theirs, the setting off", async () => {
   const p = await plane({ settings: ON });
   const { id } = await withSystem(p); // ada, the first account on the list, is the operator and owns it
   const ben = await signedIn(p, "code-of-ben");
-  const bens = Number((await ben.post("/systems/add", { name: "Site", repository: "ben/site", branch: "main" })).headers.get("location").split("/")[2]);
-  assert.equal((await ben.get(at(bens))).status, 404); // the beta: ben owns it, but is not the operator
-  assert.equal((await ben.post(at(bens), HOST)).status, 404);
+  const add = async (name, repository) => Number((await ben.post("/systems/add", { name, repository, branch: "main" })).headers.get("location").split("/")[2]);
+  const bens = await add("Site", "ben/site");
   assert.equal((await ben.get(at(id))).status, 404); // not his system
+  assert.equal((await ben.post(at(id), HOST)).status, 404);
   const ada = await signedIn(p);
   assert.equal((await ada.get(at(bens))).status, 404); // the operator cannot host a system that is not hers
   assert.equal((await ada.post(at(bens), HOST)).status, 404);
   assert.equal(p.storage.one("SELECT COUNT(*) AS n FROM hosted_app").n, 0);
-  const page = await ada.get(at(id));
-  assert.equal(page.status, 200);
+  const page = await ben.get(at(bens));
+  assert.equal(page.status, 200); // ben owns it: the stage is his too now
   assert.match(page.text, /Look after it <span class="sx-tag">Beta<\/span>/);
   assert.match(page.text, /Host it with Seam/);
   assert.match(page.text, /It already runs somewhere/);
-  assert.equal((await ada.post(at(id), HOST)).status, 302);
-  const row = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
-  assert.deepEqual([row.step, row.repository, row.app], ["waiting", "acme/shop", `seam-hosted-${id}`]);
-  assert.equal(row.person_id, p.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner'", id).person_id);
-  assert.equal((await ada.post(at(id), HOST)).status, 400); // once
-  assert.equal((await ada.post(at(id), { do: "host", repository: "999" })).status, 404); // a repository of no system of hers
+  assert.equal((await ben.post(at(bens), HOST)).status, 302);
+  const row = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", bens);
+  assert.deepEqual([row.step, row.repository, row.app], ["waiting", "ben/site", `seam-hosted-${bens}`]);
+  assert.equal((await ben.post(at(bens), HOST)).status, 400); // once
+  assert.equal((await ben.post(at(bens), { do: "host", repository: "999" })).status, 404); // a repository of no system of his
+  // break: a second app of the same owner is refused, in words; the operator may host more
+  const second = await add("Blog", "ben/blog");
+  await ben.post(at(second), HOST);
+  assert.equal(p.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE person_id = ?", row.person_id).n, 1);
+  assert.match((await ben.get(at(second))).text, /Seam hosts 1 app for each owner/);
+  await ada.post(at(id), HOST);
+  assert.equal(p.storage.one("SELECT step FROM hosted_app WHERE system_id = ?", id).step, "waiting");
   const off = await plane();
   const o = await withSystem(off);
   assert.equal((await o.owner.get(at(o.id))).status, 404); // without SEAM_HOSTING_ROLE the stage does not exist
