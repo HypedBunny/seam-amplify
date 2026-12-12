@@ -80,6 +80,9 @@ async function codeOf(ctx, app) {
 // staging goes live in a staging environment of the same app, with its own address. The staging branch is the one
 // Learn found (system_repository.staging), else the first of these that the repository has.
 const STAGING_BRANCHES = ["develop", "staging", "dev"];
+// Seam's staging is the app's own preview environment, which every app Seam makes already has (CreateApp's
+// DefaultEnvironmentsConfiguration). Seen live, 12 Dec 2026: the plan allows no third environment for an app.
+export const AMPLIFY_ENV = Object.freeze({ production: "production", staging: "preview" });
 async function headOfApp(ctx, app, branch = app.branch) {
   const system = ctx.storage.one("SELECT * FROM system WHERE id = ?", app.system_id);
   const token = await jobToken(ctx, { installation: system.installation_id, repository: app.repository, permissions: REPOSITORY_APP.changeRead });
@@ -126,16 +129,8 @@ async function start(ctx, app, code = codeOf, stagingOf = stagingBranchOf) {
       Tags: { seam: "hosting-beta", "seam-system": String(app.system_id), "seam-owner": String(app.person_id) },
     });
   }
-  if (app.environment !== "production") {
-    try {
-      await ctx.aws("amplify", "GetEnvironment", { AppName: app.app, EnvironmentName: app.environment });
-    } catch (error) {
-      if (!missing(error)) throw error;
-      await ctx.aws("amplify", "CreateEnvironment", { AppName: app.app, EnvironmentName: app.environment, EnvironmentRoleArn: `arn:aws:iam::${account}:role/${HOSTED_ROLE}`, EnvironmentRolePermissionMode: "SCOPED", Tags: { seam: "hosting-beta", "seam-system": String(app.system_id) } });
-    }
-  }
   const source = await upload(ctx, uploadFiles(files, plan, app.app));
-  const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: app.environment, SourceConfig: source, Description: `Seam: ${app.repository} ${app.branch} at ${String(sha).slice(0, 7)}` });
+  const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: AMPLIFY_ENV[app.environment], SourceConfig: source, Description: `Seam: ${app.repository} ${app.branch} at ${String(sha).slice(0, 7)}` });
   set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "", answers: keep(), sha }, "deploying");
   // the first deploy of production: a staging row too, when the repository has a staging branch and the app no database
   if (app.environment === "production" && !plan.database && !ctx.storage.one("SELECT id FROM hosted_app WHERE system_id = ? AND repository = ? AND environment = 'staging'", app.system_id, app.repository)) {
@@ -157,7 +152,7 @@ async function follow(ctx, app) {
     if (app.changed < ctx.now - 30 * 60_000) set(ctx, app, { step: "failed", said: "Seam stopped while it started this app. Press Deploy again." }, "deploying");
     return; // a start under way, in another tick
   }
-  const got = await ctx.aws("amplify", "GetDeployment", { AppName: app.app, EnvironmentName: app.environment, DeploymentId: app.deployment });
+  const got = await ctx.aws("amplify", "GetDeployment", { AppName: app.app, EnvironmentName: AMPLIFY_ENV[app.environment], DeploymentId: app.deployment });
   if (got.Status === "SUCCEEDED") set(ctx, app, { step: "live", address: (got.Aliases ?? []).find((one) => one.Type === "ENVIRONMENT")?.Url ?? app.address, said: "" }, "deploying");
   else if (["FAILED", "CANCELLED", "EXPIRED"].includes(got.Status)) set(ctx, app, { step: "failed", said: `Amplify could not put it live: ${String(got.StatusReason ?? got.Status).slice(0, 300)}` }, "deploying");
 }
@@ -188,7 +183,7 @@ async function metrics(ctx, app, from) {
 async function meter(ctx, app, from, month) {
   const use = await metrics(ctx, app.app, from);
   const environments = ["production", ...ctx.storage.all("SELECT environment FROM hosted_app WHERE app = ? AND environment != 'production'", app.app).map((one) => one.environment)];
-  const listed = { Deployments: (await Promise.all(environments.map((name) => ctx.aws("amplify", "ListDeploymentsForEnvironment", { AppName: app.app, EnvironmentName: name })))).flatMap((one) => one.Deployments ?? []) };
+  const listed = { Deployments: (await Promise.all(environments.map((name) => ctx.aws("amplify", "ListDeploymentsForEnvironment", { AppName: app.app, EnvironmentName: AMPLIFY_ENV[name] ?? name })))).flatMap((one) => one.Deployments ?? []) };
   use.build_ms = (listed.Deployments ?? []).filter((one) => one.StartedAt && one.EndedAt && new Date(one.StartedAt).getTime() >= from).reduce((all, one) => all + (new Date(one.EndedAt) - new Date(one.StartedAt)), 0);
   use.bcu_milli = app.has_database ? Math.round(1000 * ((await ctx.aws("amplify", "GetApp", { AppName: app.app })).Backend?.DatabaseUsage?.MonthlyBackendCapacityUnitHours ?? 0)) : 0;
   const cost = estimate(use);
@@ -217,7 +212,7 @@ export async function pause(ctx, app, why) {
   try {
     await ctx.aws("amplify", "UpdateApp", { AppName: app.app, Web: { BuildConfig: { InstallCommand: "true", BuildCommand: "true", OutputDirectory: "." } } });
     const source = await upload(ctx, [{ path: "index.html", data: PAUSED_PAGE }]);
-    await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: app.environment, SourceConfig: source, Description: "Seam: paused" });
+    await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: AMPLIFY_ENV[app.environment], SourceConfig: source, Description: "Seam: paused" });
   } catch (error) {
     set(ctx, app, { step: "pausing" }, "paused"); // the next tick tries again
     throw error;

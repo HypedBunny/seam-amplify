@@ -309,10 +309,10 @@ test("a merge into main goes live in production, and develop gets a staging site
   let n = 0;
   const aws = async (service, command, input) => {
     calls.push([command, input?.EnvironmentName ?? ""]);
-    if ((command === "GetApp" && !calls.some(([c]) => c === "CreateApp")) || (command === "GetEnvironment" && !calls.some(([c]) => c === "CreateEnvironment"))) throw Object.assign(new Error("no"), { name: "ResourceNotFoundException" });
+    if (command === "GetApp" && !calls.some(([c]) => c === "CreateApp")) throw Object.assign(new Error("no"), { name: "ResourceNotFoundException" });
     if (command === "CreateSourceUpload") return { SourceUploadId: "u", ZipUpload: { UploadUrl: "https://upload.example.com/x" } };
     if (command === "CreateDeployment") return { DeploymentId: `d${++n}` };
-    if (command === "GetDeployment") return { Status: "SUCCEEDED", Aliases: [{ Type: "ENVIRONMENT", Url: input.EnvironmentName === "staging" ? "https://env-staging--seam-hosted-1.amplify.app" : "https://seam-hosted-1.amplify.app" }] };
+    if (command === "GetDeployment") return { Status: "SUCCEEDED", Aliases: [{ Type: "ENVIRONMENT", Url: input.EnvironmentName === "preview" ? "https://preview-abc--seam-hosted-1.amplify.app" : "https://seam-hosted-1.amplify.app" }] };
     if (command === "ListDeploymentsForEnvironment") return { Deployments: [] };
     if (command === "GetMetricData") return { MetricDataResults: [] };
     return {};
@@ -324,9 +324,10 @@ test("a merge into main goes live in production, and develop gets a staging site
   const tick = async () => ((ctx.now += 300_000), runHosting(ctx, { code, head, stagingOf: async () => "develop" }));
   for (let i = 0; i < 4; i++) await tick();
   const rows = () => p.storage.all("SELECT environment, branch, step, sha, address FROM hosted_app WHERE system_id = ? ORDER BY id", id);
-  assert.deepEqual(rows().map((one) => [one.environment, one.branch, one.step, one.address]), [["production", "main", "live", "https://seam-hosted-1.amplify.app"], ["staging", "develop", "live", "https://env-staging--seam-hosted-1.amplify.app"]]);
-  assert.ok(calls.some(([c, env]) => c === "CreateEnvironment" && env === "staging"));
-  assert.ok(calls.some(([c, env]) => c === "CreateDeployment" && env === "staging"));
+  assert.deepEqual(rows().map((one) => [one.environment, one.branch, one.step, one.address]), [["production", "main", "live", "https://seam-hosted-1.amplify.app"], ["staging", "develop", "live", "https://preview-abc--seam-hosted-1.amplify.app"]]);
+  // staging is the app's own preview environment: break: a third environment, which the plan refuses (seen live)
+  assert.ok(calls.some(([c, env]) => c === "CreateDeployment" && env === "preview"));
+  assert.ok(!calls.some(([c]) => c === "CreateEnvironment"));
   const deploys = () => calls.filter(([c]) => c === "CreateDeployment").length;
   const before = deploys();
   await tick();
@@ -338,7 +339,7 @@ test("a merge into main goes live in production, and develop gets a staging site
   assert.deepEqual(rows().map((one) => [one.environment, one.step, one.sha.slice(0, 1)]), [["production", "live", "c"], ["staging", "live", "b"]]);
   // the dashboard shows both addresses; Pause acts on one environment only
   const board = (await ada.get(at(id))).text;
-  assert.match(board, /<b>Staging<\/b>.*From develop\..*env-staging--seam-hosted-1\.amplify\.app/s);
+  assert.match(board, /<b>Staging<\/b>.*From develop\..*preview-abc--seam-hosted-1\.amplify\.app/s);
   // a staging site that did not go live says why on its own card (seen live, 12 Dec 2026: only "Did not go live")
   p.storage.run("UPDATE hosted_app SET said = 'Amplify could not put it live: the build failed.' WHERE environment = 'staging'");
   assert.match((await ada.get(at(id))).text, /<b>Staging<\/b>.*Amplify could not put it live: the build failed\./s);
