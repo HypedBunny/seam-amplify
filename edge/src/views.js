@@ -1322,7 +1322,7 @@ export const fixPackage = {
 // SEAM-RECOMMEND-1: the card of this system that needs a person and has this id (recommend.cardOf), or null. The id is read again at every
 // step, never trusted from the form.
 const personCard = (req, system, id) => cardOf(cardsOf(appContext(req, system)).cards, id);
-const KEPT_TEXT = "change_text"; // the session key of the words of a refused press
+export const KEPT_TEXT = "change_text"; // the session key of the words of a refused press
 export const NO_RECOMMENDATION = "Seam has no recommended change for this problem now. Look at the list again.";
 
 // SEAM-RECOMMEND-1: "Prepare this change", by the owner, from a card that Seam cannot fix by itself. The press, never a page view, is
