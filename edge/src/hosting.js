@@ -29,7 +29,10 @@ export const CAPS = Object.freeze({ app: 5, all: 10 });
 // "Pricing and spend limits" and "Quotas for AWS Amplify Gen 3", read 10 Dec 2026.
 export const ALLOWANCES = Object.freeze({ cpuHours: 5, memoryGbHours: 400, requests: 1_000_000, bytesOut: 100 * 1024 ** 3 });
 export const GUARD = 0.8;
-export const MOST_APPS = 2; // live or on the way, at one time
+// SEAM-HOST-2 (AJ, 12 Dec 2026): open to every owner, one app each (the operator excepted). ponytail: the account's
+// Basic plan is the real ceiling; the money caps and GUARD pause apps before it runs out.
+export const MOST_APPS = 5; // live or on the way, at one time
+export const ONE_EACH = 1; // the apps that one owner may host with Seam during the beta
 export const MOST_DATABASES = 1; // Basic allows 2 backends in an account; Seam has one
 // The overage rates of the Pro plan, the price this usage would have (USD). Data out and requests have no rate.
 // ponytail: builds are not in the metrics; they are priced as BUILD_VCPU vCPU and BUILD_GB GB for their length, an
@@ -273,7 +276,8 @@ export const answersOf = (app) => {
 // The app's name for one repository of a system: the first keeps seam-hosted-<system>, as the beta's first app has.
 export const appFor = (systemId, repo) => (repo.suffix ? `${appName(systemId)}-r${repo.id}` : appName(systemId));
 
-export const hostingOn = (req) => req.settings.hostingAccount !== "" && req.settings.operator !== null && req.person?.hostId === req.settings.operator;
+export const hostingOn = (req) => req.settings.hostingAccount !== ""; // every owner and admin (the rule ADMINS)
+const isOperator = (req, personId) => req.settings.operator !== null && req.storage.one("SELECT host_id FROM person WHERE id = ?", personId)?.host_id === req.settings.operator;
 
 // SEAM-HOST-2: the questions of "It already runs somewhere", with Seam's guess chosen.
 function elsewhereForm(f, system, one, answers, label) {
@@ -301,9 +305,9 @@ function lookAfterPage(f, c) {
       : html`${step === "not-ready" && answers.change ? action("prepare", "Prepare this change", " sx-btn-primary") : ""}${step === "paused" ? action("resume", "Resume") : ["live", "deploying"].includes(step) ? action("pause", "Pause", " sx-btn-danger") : ""}${["live", "failed", "not-ready"].includes(step) ? action("again", step === "live" ? "Deploy again" : "Try again") : ""}${["not-ready", "failed"].includes(step) ? elsewhereForm(f, system, one, answers, "It already runs somewhere") : ""}`;
     const use = one.use;
     const s = answers.settings;
-    const details = app && step !== "elsewhere" ? html`<details class="sx-small sx-muted"><summary>Details</summary><p>Platform: AWS Amplify Gen 3, in Seam's AWS account (app ${app.app}). ${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""}.</p>${s ? html`<p>Folder ${s.folder || "the top"} · install <code>${s.install}</code> · build <code>${s.build}</code> · output <code>${s.output}</code>${s.fallback ? " · fallback page /index.html for the app's own routes" : ""}. Seam keeps these settings; the repository is not changed.</p>` : ""}${use ? html`<p>This month: ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours.</p>` : ""}</details>` : "";
+    const details = app && step !== "elsewhere" ? html`<details class="sx-small sx-muted"><summary>Details</summary><p>Platform: AWS Amplify Gen 3, in Seam's AWS account (app ${app.app}). ${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""}.</p>${s ? html`<p>${s.build === "true" ? html`Nothing to build: Seam serves the folder ${s.output === "." ? "at the top" : html`<code>${s.output}</code>`} as it is.` : html`Folder ${s.folder || "the top"} · install <code>${s.install}</code> · build <code>${s.build}</code> · output <code>${s.output}</code>${s.fallback ? " · fallback page /index.html for the app's own routes" : ""}.`} Seam keeps these settings; the repository is not changed.</p>` : ""}${use ? html`<p>This month: ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours.</p>` : ""}</details>` : "";
     return html`<li class="sx-panel sx-stack-s"><p><b>${repoName(one.repository)}</b> <span class="sx-status ${cls}">${words}</span></p>
-${app?.address && step !== "elsewhere" ? html`<p class="sx-big"><a href="${app.address}" rel="noopener">${app.address.replace("https://", "")}</a></p>` : ""}
+${app?.address && step !== "elsewhere" ? html`<p>Your site: <a href="${app.address}" rel="noopener"><b>${app.address.replace("https://", "")}</b></a></p>` : ""}
 ${app?.said ? html`<p class="sx-small">${app.said}</p>` : ""}${where}${question}
 ${use && step !== "elsewhere" ? html`<p class="sx-small">This month: ${use.requests} visits · about ${dollars(use.cost)}, not charged in the beta</p>` : ""}
 ${step === "live" ? html`<p class="sx-small sx-muted">Your own domain: <span class="sx-tag">Coming soon</span></p>` : ""}
@@ -330,7 +334,7 @@ const supportSaid = (app) => (app ? `${STEP_WORDS[app.step]?.[0] ?? app.step}${a
 export const lookAfter = {
   rule: ADMINS,
   run: (req) => {
-    if (!hostingOn(req)) throw new NotFoundError(); // the beta: the operator only
+    if (!hostingOn(req)) throw new NotFoundError(); // hosting is off on this Seam
     const system = req.system;
     const repos = systemRepositories(req.storage, system);
     const appOf = (repo) => req.storage.one("SELECT * FROM hosted_app WHERE system_id = ? AND repository = ?", system.id, repo.repository);
@@ -355,7 +359,9 @@ export const lookAfter = {
     const answers = answersOf(app);
     const keep = (more) => JSON.stringify({ ...answers, ...more });
     if (todo === "host" && (app === null || app.step === "elsewhere")) {
-      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, owner(), appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
+      const person = owner();
+      if (!isOperator(req, person) && req.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE person_id = ? AND step != 'elsewhere'", person).n >= ONE_EACH) return say(`During the beta, Seam hosts ${ONE_EACH} app for each owner, and this owner has one. Pause that one, or ask for professional support.`);
+      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, person, appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
       else req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
       return say("Seam starts within 5 minutes. It works out how to host it, then puts it live.");
     }
@@ -406,7 +412,7 @@ function supportPage(f, c) {
     title: "Support requests · Seam",
     body: html`<main class="sx-body"><div class="sx-head"><h1>Support requests</h1><p class="sx-lead">${c.open.length === 0 ? "Nobody is waiting for you." : `${c.open.length} waiting for you.`}</p></div>
 ${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}
-<ul class="sx-stack-s">${c.open.map((one) => html`<li class="sx-panel"><p><b>${one.login}</b> · ${one.name} · ${repoName(one.repository)} · ${when(one.made)} UTC</p><p class="sx-small">${one.said}</p><div class="fx-acts"><a class="sx-btn sx-btn-small" href="/systems/${one.system_id}/look-after">Open</a><form method="post" action="/operator/support">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" name="done" value="${one.id}">Mark as done</button></form></div></li>`)}</ul></main>`,
+<ul class="sx-stack-s">${c.open.map((one) => html`<li class="sx-panel"><p><b>${one.login}</b> · ${one.name}${repoName(one.repository) === one.name ? "" : ` · ${repoName(one.repository)}`} · ${when(one.made)} UTC</p><p class="sx-small">${one.said}</p><div class="fx-acts"><a class="sx-btn sx-btn-small" href="/systems/${one.system_id}/look-after">Open</a><form method="post" action="/operator/support">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" name="done" value="${one.id}">Mark as done</button></form></div></li>`)}</ul></main>`,
   });
 }
 
