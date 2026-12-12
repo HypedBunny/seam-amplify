@@ -416,3 +416,9 @@ test("a publish past the free plan's bound is refused in words and nothing is st
     assert.equal(p.storage.one("SELECT count(*) AS n FROM document WHERE system_id = ?", id).n, 1);
   }
 });
+
+// AJ, 12 Dec 2026: after Sign out, the next sign-in must let a person choose another account on the host.
+test("the sign-in asks the host to show its account picker; break: without it the host signs the same account in again", async () => {
+  const { signIn, SIGNIN } = await import("../src/facts.js");
+  assert.match(signIn.begin({ [SIGNIN.clientId]: "id-1" }, "s1", "https://seam.example.com/sign-in/back"), /[?&]prompt=select_account(&|$)/);
+});
