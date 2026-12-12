@@ -181,6 +181,8 @@ test("the tick starts it, follows the deploy, meters it and pauses it at its lim
   assert.match(board, /<a class="sx-btn sx-btn-primary" href="https:\/\/seam-hosted-1\.amplify\.app" rel="noopener">Open your site<\/a>/);
   assert.match(board, /<b>Production<\/b>.*From main\..*<a class="lk-addr" href="https:\/\/seam-hosted-1\.amplify\.app"/s);
   assert.match(board, /What Seam set up for you/);
+  assert.doesNotMatch(board, / style="/); // the page's CSP allows no style attribute: seen live, the cost bar showed full at $0.00
+  assert.match(board, /<progress class="lk-meter" max="5000000" value="0"/);
   cpu = 41.7 * 3600_000; // $5.00 of compute, read at the next hour's metering
   ctx.now += 3600_000;
   await runHosting(ctx);
