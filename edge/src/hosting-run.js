@@ -12,7 +12,7 @@ import { crc32, deflateRawSync } from "node:zlib";
 import { jobToken } from "./appauth.js";
 import { REPOSITORY_APP } from "./facts.js";
 import { answersOf, appName, APP_PREFIX, estimate, hostingPlan, MOST_APPS, MOST_DATABASES, monthOf, overLimit, runsOn, uploadFiles } from "./hosting.js";
-import { archive, headOf } from "./learn.js";
+import { archive, headOf, LearnLimit } from "./learn.js";
 
 export const HOSTED_ROLE = "seam-hosted-apps";
 const METER_EVERY = 3600_000;
@@ -76,17 +76,40 @@ async function codeOf(ctx, app) {
   return { sha, files: await archive(ctx, token, repo, sha) };
 }
 
-async function start(ctx, app, code = codeOf) {
-  const busy = ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE step IN ('deploying', 'live') AND id != ?", app.id).n;
-  if (!app.address && busy >= MOST_APPS) return set(ctx, app, { step: "not-ready", said: `The beta hosts at most ${MOST_APPS} apps at a time.` }, "deploying");
+// SEAM-HOST-2 (AJ, 12 Dec 2026): a merge into the production branch goes live in production, and one into develop or
+// staging goes live in a staging environment of the same app, with its own address. The staging branch is the one
+// Learn found (system_repository.staging), else the first of these that the repository has.
+const STAGING_BRANCHES = ["develop", "staging", "dev"];
+async function headOfApp(ctx, app, branch = app.branch) {
+  const system = ctx.storage.one("SELECT * FROM system WHERE id = ?", app.system_id);
+  const token = await jobToken(ctx, { installation: system.installation_id, repository: app.repository, permissions: REPOSITORY_APP.changeRead });
+  return headOf(ctx, token, { repository: app.repository, branch });
+}
+async function stagingBranchOf(ctx, app) {
+  const learned = ctx.storage.one("SELECT staging FROM system_repository WHERE system_id = ? AND repository = ? AND removed IS NULL", app.system_id, app.repository)?.staging ?? "";
+  for (const branch of [learned, ...STAGING_BRANCHES].filter((one, at, all) => one && one !== app.branch && all.indexOf(one) === at)) {
+    try {
+      await headOfApp(ctx, app, branch);
+      return branch;
+    } catch (error) {
+      if (!(error instanceof LearnLimit)) throw error; // the branch is not there: the next one
+    }
+  }
+  return "";
+}
+
+async function start(ctx, app, code = codeOf, stagingOf = stagingBranchOf) {
+  const busy = ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE step IN ('deploying', 'live') AND environment = 'production' AND id != ?", app.id).n;
+  if (!app.address && app.environment === "production" && busy >= MOST_APPS) return set(ctx, app, { step: "not-ready", said: `The beta hosts at most ${MOST_APPS} apps at a time.` }, "deploying");
   const { sha, files } = await code(ctx, app);
   const answers = answersOf(app);
   const plan = hostingPlan(files, answers);
   // SEAM-HOST-2: what Seam learned is kept with the owner's answers: its guess of where the site runs now, a question
   // (which website people visit), a change in the code to prepare, and the settings Seam chose (for "Details")
   const keep = () => JSON.stringify({ ...answers, guess: runsOn(files), ask: plan.ask ?? null, change: plan.change ?? "", settings: plan.ok ? { folder: plan.folder ?? "", ...plan.build, fallback: Boolean(plan.spa) } : null });
-  if (!plan.ok) return set(ctx, app, { step: plan.ask ? "question" : "not-ready", said: plan.why, answers: keep() }, "deploying");
-  if (plan.database && ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE has_database = 1 AND id != ?", app.id).n >= MOST_DATABASES) return set(ctx, app, { step: "not-ready", said: `The free plan allows one hosted app with a database, and one is in use.` }, "deploying");
+  if (!plan.ok) return set(ctx, app, { step: plan.ask ? "question" : "not-ready", said: plan.why, answers: keep(), sha }, "deploying");
+  if (plan.database && app.environment !== "production") return set(ctx, app, { step: "not-ready", said: "Staging for an app with a database comes later in the beta.", sha }, "deploying");
+  if (plan.database && ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE has_database = 1 AND environment = 'production' AND id != ?", app.id).n >= MOST_DATABASES) return set(ctx, app, { step: "not-ready", said: `The free plan allows one hosted app with a database, and one is in use.`, sha }, "deploying");
   const account = ctx.settings.hostingAccount;
   const build = { InstallCommand: plan.build.install, BuildCommand: plan.build.build, OutputDirectory: plan.build.output };
   try {
@@ -103,9 +126,30 @@ async function start(ctx, app, code = codeOf) {
       Tags: { seam: "hosting-beta", "seam-system": String(app.system_id), "seam-owner": String(app.person_id) },
     });
   }
+  if (app.environment !== "production") {
+    try {
+      await ctx.aws("amplify", "GetEnvironment", { AppName: app.app, EnvironmentName: app.environment });
+    } catch (error) {
+      if (!missing(error)) throw error;
+      await ctx.aws("amplify", "CreateEnvironment", { AppName: app.app, EnvironmentName: app.environment, EnvironmentRoleArn: `arn:aws:iam::${account}:role/${HOSTED_ROLE}`, EnvironmentRolePermissionMode: "SCOPED", Tags: { seam: "hosting-beta", "seam-system": String(app.system_id) } });
+    }
+  }
   const source = await upload(ctx, uploadFiles(files, plan, app.app));
-  const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: `Seam: ${app.repository} at ${String(sha).slice(0, 7)}` });
-  set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "", answers: keep() }, "deploying");
+  const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: app.environment, SourceConfig: source, Description: `Seam: ${app.repository} ${app.branch} at ${String(sha).slice(0, 7)}` });
+  set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "", answers: keep(), sha }, "deploying");
+  // the first deploy of production: a staging row too, when the repository has a staging branch and the app no database
+  if (app.environment === "production" && !plan.database && !ctx.storage.one("SELECT id FROM hosted_app WHERE system_id = ? AND repository = ? AND environment = 'staging'", app.system_id, app.repository)) {
+    const branch = await stagingOf(ctx, app).catch((error) => (console.error(`Seam: hosting could not look for a staging branch: ${error?.name}`), "")); // production is on its way: staging can wait
+    if (branch) ctx.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, environment, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', 'staging', ?, ?) ON CONFLICT DO NOTHING", app.system_id, app.person_id, app.app, app.repository, branch, ctx.now, ctx.now);
+  }
+}
+
+// A merge watched: a row whose branch moved past the commit it put live goes live again. ponytail: one call to the host
+// for each watched row at each tick (5 minutes); a webhook would be the upgrade when there are many.
+async function watch(ctx, app, head = headOfApp) {
+  const now = await head(ctx, app);
+  if (!app.sha) return set(ctx, app, { sha: now }, app.step); // a row from before migration 15: what is live now is its start
+  if (now !== app.sha) set(ctx, app, { step: "waiting", deployment: "", said: `New code on ${app.branch}. Seam puts it live.` }, app.step);
 }
 
 async function follow(ctx, app) {
@@ -113,7 +157,7 @@ async function follow(ctx, app) {
     if (app.changed < ctx.now - 30 * 60_000) set(ctx, app, { step: "failed", said: "Seam stopped while it started this app. Press Deploy again." }, "deploying");
     return; // a start under way, in another tick
   }
-  const got = await ctx.aws("amplify", "GetDeployment", { AppName: app.app, EnvironmentName: "production", DeploymentId: app.deployment });
+  const got = await ctx.aws("amplify", "GetDeployment", { AppName: app.app, EnvironmentName: app.environment, DeploymentId: app.deployment });
   if (got.Status === "SUCCEEDED") set(ctx, app, { step: "live", address: (got.Aliases ?? []).find((one) => one.Type === "ENVIRONMENT")?.Url ?? app.address, said: "" }, "deploying");
   else if (["FAILED", "CANCELLED", "EXPIRED"].includes(got.Status)) set(ctx, app, { step: "failed", said: `Amplify could not put it live: ${String(got.StatusReason ?? got.Status).slice(0, 300)}` }, "deploying");
 }
@@ -143,7 +187,8 @@ async function metrics(ctx, app, from) {
 
 async function meter(ctx, app, from, month) {
   const use = await metrics(ctx, app.app, from);
-  const listed = await ctx.aws("amplify", "ListDeploymentsForEnvironment", { AppName: app.app, EnvironmentName: "production" });
+  const environments = ["production", ...ctx.storage.all("SELECT environment FROM hosted_app WHERE app = ? AND environment != 'production'", app.app).map((one) => one.environment)];
+  const listed = { Deployments: (await Promise.all(environments.map((name) => ctx.aws("amplify", "ListDeploymentsForEnvironment", { AppName: app.app, EnvironmentName: name })))).flatMap((one) => one.Deployments ?? []) };
   use.build_ms = (listed.Deployments ?? []).filter((one) => one.StartedAt && one.EndedAt && new Date(one.StartedAt).getTime() >= from).reduce((all, one) => all + (new Date(one.EndedAt) - new Date(one.StartedAt)), 0);
   use.bcu_milli = app.has_database ? Math.round(1000 * ((await ctx.aws("amplify", "GetApp", { AppName: app.app })).Backend?.DatabaseUsage?.MonthlyBackendCapacityUnitHours ?? 0)) : 0;
   const cost = estimate(use);
@@ -172,7 +217,7 @@ export async function pause(ctx, app, why) {
   try {
     await ctx.aws("amplify", "UpdateApp", { AppName: app.app, Web: { BuildConfig: { InstallCommand: "true", BuildCommand: "true", OutputDirectory: "." } } });
     const source = await upload(ctx, [{ path: "index.html", data: PAUSED_PAGE }]);
-    await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: "Seam: paused" });
+    await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: app.environment, SourceConfig: source, Description: "Seam: paused" });
   } catch (error) {
     set(ctx, app, { step: "pausing" }, "paused"); // the next tick tries again
     throw error;
@@ -180,7 +225,7 @@ export async function pause(ctx, app, why) {
 }
 
 // The tick's step. Each part catches its own failure, so one app never stops the others.
-export async function runHosting(ctx, { code = codeOf } = {}) {
+export async function runHosting(ctx, { code = codeOf, head = headOfApp, stagingOf = stagingBranchOf } = {}) {
   if (typeof ctx.aws !== "function" || !ctx.settings.hostingAccount) return;
   for (const app of ctx.storage.all("SELECT * FROM hosted_app WHERE step = 'pausing'")) {
     try {
@@ -195,7 +240,7 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
     const claimed = ctx.storage.one("SELECT * FROM hosted_app WHERE id = ? AND step = 'deploying' AND deployment = ''", one.id);
     if (claimed) {
       try {
-        await start(ctx, claimed, code);
+        await start(ctx, claimed, code, stagingOf);
       } catch (error) {
         set(ctx, claimed, { step: "failed", said: `Seam could not start it: ${String(error?.message ?? error).slice(0, 300)}` }, "deploying");
       }
@@ -208,7 +253,15 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
       console.error(`Seam: hosting could not read a deployment: ${error?.name}`);
     }
   }
-  const due = ctx.storage.all("SELECT * FROM hosted_app WHERE step IN ('live', 'deploying', 'failed', 'paused') AND (metered IS NULL OR metered <= ?)", ctx.now - METER_EVERY);
+  for (const app of ctx.storage.all("SELECT * FROM hosted_app WHERE step IN ('live', 'failed', 'not-ready') AND paused IS NULL")) {
+    try {
+      await watch(ctx, app, head);
+    } catch (error) {
+      console.error(`Seam: hosting could not read a branch: ${error?.name}`);
+    }
+  }
+  // the use is the app's, metered on its production row (Amplify's metrics are for the whole app, staging included)
+  const due = ctx.storage.all("SELECT * FROM hosted_app WHERE environment = 'production' AND step IN ('live', 'deploying', 'failed', 'paused') AND (metered IS NULL OR metered <= ?)", ctx.now - METER_EVERY);
   if (due.length === 0) return;
   const month = monthOf(ctx.now);
   const from = Date.parse(`${month}-01T00:00:00Z`);
@@ -218,9 +271,12 @@ export async function runHosting(ctx, { code = codeOf } = {}) {
     ctx.storage.run("UPDATE hosted_app SET said = '' WHERE said LIKE ?", `${failed}%`);
     const account = await metrics(ctx, null, from);
     const all = Number(ctx.storage.one("SELECT COALESCE(SUM(cost), 0) AS cost FROM hosting_usage WHERE month = ?", month).cost);
-    for (const app of ctx.storage.all("SELECT hosted_app.*, COALESCE(hosting_usage.cost, 0) AS cost FROM hosted_app LEFT JOIN hosting_usage ON hosting_usage.hosted_app_id = hosted_app.id AND hosting_usage.month = ? WHERE hosted_app.paused IS NULL AND hosted_app.step IN ('live', 'deploying')", month)) {
+    for (const app of ctx.storage.all("SELECT hosted_app.*, COALESCE(hosting_usage.cost, 0) AS cost FROM hosted_app LEFT JOIN hosting_usage ON hosting_usage.hosted_app_id = hosted_app.id AND hosting_usage.month = ? WHERE hosted_app.paused IS NULL AND hosted_app.environment = 'production' AND hosted_app.step IN ('live', 'deploying')", month)) {
       const why = overLimit(Number(app.cost), all, account);
-      if (why) await pause(ctx, app, `${why} Paused: a paused page is in its place, and Seam deploys nothing until you press Resume.`);
+      if (!why) continue;
+      const words = `${why} Paused: a paused page is in its place, and Seam deploys nothing until you press Resume.`;
+      await pause(ctx, app, words);
+      ctx.storage.run("UPDATE hosted_app SET step = 'pausing', paused = ?, said = ?, changed = ? WHERE app = ? AND environment != 'production' AND paused IS NULL AND step IN ('live', 'deploying')", ctx.now, words, ctx.now, app.app); // its staging too, at the next tick
     }
   } catch (error) {
     // shown on the page: the limits depend on it

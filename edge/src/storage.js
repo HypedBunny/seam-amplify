@@ -375,6 +375,16 @@ export const MIGRATIONS = [
         done INTEGER)`,
     ],
   },
+  {
+    number: 15,
+    about: "hosting environments: production and staging rows for one repository, each with the commit it last put live (SEAM-HOST-2, JavaScript only)",
+    statements: [
+      `ALTER TABLE hosted_app ADD COLUMN environment TEXT NOT NULL DEFAULT 'production'`,
+      `ALTER TABLE hosted_app ADD COLUMN sha TEXT NOT NULL DEFAULT ''`,
+      `DROP INDEX hosted_app_repository`,
+      `CREATE UNIQUE INDEX hosted_app_repository ON hosted_app (system_id, repository, environment)`,
+    ],
+  },
 ];
 
 // Apply the migrations that this database has not had, in order. Returns the numbers applied.

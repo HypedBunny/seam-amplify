@@ -19,3 +19,45 @@ body.sh-body { padding: 0; }
 .seam-ui details > summary.sx-btn::-webkit-details-marker { display: none; }
 @media (max-width: 900px), (pointer: coarse) { .seam-ui .sx-form input[type="text"], .seam-ui .sx-form select { min-height: 44px; } }
 @media print { .seam-ui .sx-nav, .seam-ui .sx-actions, .seam-ui .sx-top-end { display: none; } .seam-ui details > div { display: block; } }
+/* SEAM-HOST-2: Look after it as a dashboard (AJ, 12 Dec 2026): how it is, where it runs, four figures, what Seam set up. */
+.seam-ui .lk { display: grid; gap: 20px; }
+.seam-ui .lk-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
+.seam-ui .lk-head h1 { margin: 0; }
+.seam-ui .lk-parts { display: flex; gap: 6px; flex-wrap: wrap; }
+.seam-ui .lk-part { padding: 6px 12px; border: 1.5px solid var(--sx-rule); border-radius: 8px; background: var(--sx-panel); color: var(--sx-text); font-size: 13px; font-weight: 600; text-decoration: none; }
+.seam-ui .lk-part[aria-current="page"] { border-color: var(--sx-accent); color: var(--sx-accent); }
+.seam-ui .lk-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px 18px; align-items: center; padding: 20px 22px; border: 1.5px solid var(--sx-rule); border-radius: 14px; background: var(--sx-panel); }
+.seam-ui .lk-verdict b { display: block; color: var(--sx-head); font-size: 20px; letter-spacing: -0.015em; }
+.seam-ui .lk-verdict p { margin: 2px 0 0; color: var(--sx-muted); }
+.seam-ui .lk-dot { width: 14px; height: 14px; border-radius: 50%; }
+.seam-ui .lk-good { background: var(--sx-good); box-shadow: 0 0 0 6px var(--sx-good-soft); }
+.seam-ui .lk-wait { background: var(--sx-wait); box-shadow: 0 0 0 6px var(--sx-wait-soft); }
+.seam-ui .lk-warn { background: var(--sx-warn); box-shadow: 0 0 0 6px var(--sx-warn-soft); }
+.seam-ui .lk-bad { background: var(--sx-bad); box-shadow: 0 0 0 6px var(--sx-bad-soft); }
+.seam-ui .lk-idle { background: var(--sx-muted); box-shadow: 0 0 0 6px var(--sx-sunken); }
+.seam-ui .lk-envs, .seam-ui .lk-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.seam-ui .lk-env, .seam-ui .lk-way { display: grid; gap: 6px; align-content: start; padding: 16px; border: 1.5px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); min-width: 0; }
+.seam-ui .lk-way h2 { margin: 0; font-size: 17px; }
+.seam-ui .lk-way p, .seam-ui .lk-env p { margin: 0; }
+.seam-ui .lk-env-top, .seam-ui .lk-svc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.seam-ui .lk-env-top b { color: var(--sx-head); }
+.seam-ui .lk-addr { font-weight: 600; overflow-wrap: anywhere; }
+.seam-ui .lk-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.seam-ui .lk-fig { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border: 1.5px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); }
+.seam-ui .lk-k { color: var(--sx-muted); font-size: 12px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; }
+.seam-ui .lk-v { color: var(--sx-head); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.seam-ui .lk-meter { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--sx-sunken); }
+.seam-ui .lk-meter i { display: block; height: 100%; border-radius: 99px; background: var(--sx-accent); }
+.seam-ui .lk-h2 { margin: 4px 0 0; font-size: 17px; }
+.seam-ui .lk-svcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.seam-ui .lk-svc { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1.5px solid var(--sx-rule); border-radius: 12px; background: var(--sx-panel); min-width: 0; }
+.seam-ui .lk-off { border-style: dashed; background: transparent; }
+.seam-ui .lk-svc p { margin: 0; color: var(--sx-muted); font-size: 14px; }
+.seam-ui .lk-svc-name { display: flex; align-items: center; gap: 10px; color: var(--sx-head); font-weight: 700; }
+.seam-ui .lk-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--sx-accent-soft); color: var(--sx-accent); }
+.seam-ui .lk-off .lk-ico { background: var(--sx-sunken); color: var(--sx-muted); }
+.seam-ui .lk-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.seam-ui .lk-fact { color: var(--sx-text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.seam-ui .lk-foot { display: grid; gap: 8px; padding-top: 10px; border-top: 1.5px solid var(--sx-rule); }
+@media (max-width: 820px) { .seam-ui .lk-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .seam-ui .lk-svcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .seam-ui .lk-svcs, .seam-ui .lk-envs, .seam-ui .lk-ways { grid-template-columns: 1fr; } .seam-ui .lk-verdict { grid-template-columns: auto minmax(0, 1fr); } .seam-ui .lk-verdict > .sx-btn { grid-column: 1 / -1; justify-self: start; } }
