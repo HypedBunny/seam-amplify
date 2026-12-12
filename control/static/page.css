@@ -8,6 +8,8 @@ body.sh-body { padding: 0; }
 .seam-ui .sx-actions form { margin: 0; display: contents; }
 .seam-ui .sx-form { display: grid; gap: 8px; max-width: 560px; }
 .seam-ui .sx-form label { font-size: 13px; font-weight: 600; color: var(--sx-head); margin-top: 8px; }
+.seam-ui .sx-form select { display: block; min-height: 40px; padding: 8px 12px; border: 1.5px solid var(--sx-line); border-radius: 6px; background: var(--sx-panel); color: var(--sx-text); font: inherit; } /* SEAM-HOST-2 */
+.seam-ui .sx-form select:focus-visible { outline: 2px solid var(--sx-focus); outline-offset: 1px; }
 .seam-ui .sx-form input[type="text"] { min-height: 40px; padding: 8px 12px; border: 1.5px solid var(--sx-line); border-radius: 6px; background: var(--sx-panel); color: var(--sx-text); font: inherit; }
 .seam-ui .sx-form input[type="text"]:focus-visible { outline: 2px solid var(--sx-focus); outline-offset: 1px; }
 .seam-ui a.sx-st-name { text-decoration: none; }
@@ -15,5 +17,5 @@ body.sh-body { padding: 0; }
 .seam-ui pre { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .seam-ui details > summary.sx-btn { list-style: none; cursor: pointer; }
 .seam-ui details > summary.sx-btn::-webkit-details-marker { display: none; }
-@media (max-width: 900px), (pointer: coarse) { .seam-ui .sx-form input[type="text"] { min-height: 44px; } }
+@media (max-width: 900px), (pointer: coarse) { .seam-ui .sx-form input[type="text"], .seam-ui .sx-form select { min-height: 44px; } }
 @media print { .seam-ui .sx-nav, .seam-ui .sx-actions, .seam-ui .sx-top-end { display: none; } .seam-ui details > div { display: block; } }

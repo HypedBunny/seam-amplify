@@ -175,6 +175,8 @@ test("the tick starts it, follows the deploy, meters it and pauses it at its lim
   await runHosting(ctx);
   let app = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
   assert.deepEqual([app.step, app.address, app.kind, app.paused], ["live", "https://seam-hosted-1.amplify.app", "Node.js server", null]);
+  // the link reads as a link, not as a big number (seen live, 12 Dec 2026)
+  assert.match((await ada.get(at(id))).text, /<p>Your site: <a href="https:\/\/seam-hosted-1\.amplify\.app" rel="noopener"><b>seam-hosted-1\.amplify\.app<\/b><\/a><\/p>/);
   cpu = 41.7 * 3600_000; // $5.00 of compute, read at the next hour's metering
   ctx.now += 3600_000;
   await runHosting(ctx);
@@ -283,5 +285,10 @@ test("Look after it: runs elsewhere, a question, a change to prepare, and suppor
   assert.match(asked.said, /Not ready yet: This Astro app needs one small change/);
   assert.match((await ada.get("/operator/support")).text, /1 waiting for you/);
   await ada.post("/operator/support", { done: String(asked.id) });
+  // a site with nothing to build says so in Details, not "install true, build true" (seen live, 12 Dec 2026)
+  p.storage.run("UPDATE hosted_app SET step = 'live', answers = ? WHERE system_id = ?", JSON.stringify({ settings: { folder: "public", install: "true", build: "true", output: "public", fallback: false } }), id);
+  const details = (await ada.get(at(id))).text;
+  assert.match(details, /Nothing to build: Seam serves the folder <code>public<\/code> as it is\./);
+  assert.doesNotMatch(details, /install <code>true<\/code>/);
   assert.notEqual(p.storage.one("SELECT done FROM support_request").done, null);
 });
