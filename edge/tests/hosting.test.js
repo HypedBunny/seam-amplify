@@ -339,6 +339,9 @@ test("a merge into main goes live in production, and develop gets a staging site
   // the dashboard shows both addresses; Pause acts on one environment only
   const board = (await ada.get(at(id))).text;
   assert.match(board, /<b>Staging<\/b>.*From develop\..*env-staging--seam-hosted-1\.amplify\.app/s);
+  // a staging site that did not go live says why on its own card (seen live, 12 Dec 2026: only "Did not go live")
+  p.storage.run("UPDATE hosted_app SET said = 'Amplify could not put it live: the build failed.' WHERE environment = 'staging'");
+  assert.match((await ada.get(at(id))).text, /<b>Staging<\/b>.*Amplify could not put it live: the build failed\./s);
   await ada.post(at(id), { do: "pause", repository: "0", environment: "staging" });
   assert.deepEqual(rows().map((one) => one.step), ["live", "pausing"]);
   assert.equal((await ada.post(at(id), { do: "pause", repository: "0", environment: "mars" })).status, 400);
