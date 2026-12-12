@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inflateRawSync } from "node:zlib";
-import { CAPS, estimate, hostingPlan, overLimit } from "../src/hosting.js";
+import { CAPS, estimate, hostingPlan, KEPT_TEXT, overLimit, runsOn, uploadFiles } from "../src/hosting.js";
+import { KEPT_TEXT as ASK_KEPT_TEXT } from "../src/views.js";
 import { runHosting, zip } from "../src/hosting-run.js";
 import { plane, SETTINGS, signedIn, withSystem } from "./plane.mjs";
 
@@ -25,11 +26,60 @@ test("what Seam can host, from the repository's own files", () => {
   const own = hostingPlan(files({ "amplify.jsonc": '{\n // the app\n "deploy": {"build": "npm run build", "output_directory": "out",},\n "backend": {"migrationsDir": "db"}\n}' }));
   assert.deepEqual([own.kind, own.database, own.migrations, own.build.output], ["Amplify app", true, "db", "out"]);
   // break: what Seam cannot host says why, and is never a plan
-  assert.match(hostingPlan(files({ "package.json": '{"dependencies":{"nuxt":"4"}}' })).why, /Nuxt needs Amplify's adapter/);
+  const nuxt = hostingPlan(files({ "package.json": '{"dependencies":{"nuxt":"4"}}' }));
+  assert.match(nuxt.why, /This Nuxt app needs one small change in its code/);
+  assert.match(nuxt.change, /@aws-amplifygen3\/adapter-nuxt/);
   assert.match(hostingPlan(files({ "package.json": '{"dependencies":{"express":"4"}}' })).why, /which file starts its server/);
   // break: a server with no public/ keeps the whole server
   assert.equal(hostingPlan(SHOP.filter((one) => !one.path.startsWith("public/"))).build.build, "npx @aws-amplifygen3/adapter-nodejs@1.0.0 build --entrypoint server.js");
   assert.equal(hostingPlan(files({ "README.md": "x" })).ok, false);
+});
+
+// SEAM-HOST-2: AJ's two React apps were "not ready" (12 Dec 2026): a built site served from public/, and a monorepo
+// whose website is one package. Seam looked only at the top of the repository.
+test("Seam finds the website where it is, not only at the top", () => {
+  const built = hostingPlan(files({ "wrangler.jsonc": '{\n // the deploy root\n "pages_build_output_dir": "public"\n}', "README.md": "x", "public/index.html": "<h1>Hi</h1>", "public/assets/a.js": "" }));
+  assert.deepEqual([built.ok, built.kind, built.build.output], [true, "Static site", "public"]);
+  assert.equal(hostingPlan(files({ "site/index.html": "<h1>Hi</h1>" })).build.output, "site");
+  const mono = files({
+    "package.json": JSON.stringify({ workspaces: ["packages/*"], scripts: { build: "npm run build --workspaces" } }),
+    "package-lock.json": "{}",
+    "packages/frontend/package.json": JSON.stringify({ scripts: { build: "tsc && vite build" }, dependencies: { react: "18", "react-router-dom": "6" }, devDependencies: { vite: "5" } }),
+    "packages/backend/package.json": JSON.stringify({ dependencies: { "aws-sdk": "2" } }),
+    "packages/frontend/index.html": "<div id=root>",
+  });
+  const web = hostingPlan(mono);
+  assert.deepEqual([web.ok, web.kind, web.spa], [true, "Static site (Vite)", true]);
+  assert.deepEqual(web.build, { install: "npm ci", build: "npm run build --workspace=packages/frontend", output: "packages/frontend/dist" });
+  // not a workspace: Seam works in the app's own folder
+  const sub = hostingPlan(files({ "web/package.json": JSON.stringify({ scripts: { build: "react-scripts build" }, dependencies: { "react-scripts": "5" } }) }));
+  assert.deepEqual(sub.build, { install: "cd web && npm install", build: "cd web && npm run build", output: "web/build" });
+  // a Vite app with no build script still builds
+  assert.equal(hostingPlan(files({ "package.json": '{"devDependencies":{"vite":"7"}}' })).build.build, "npx vite build");
+  // break: two website packages, neither named like one, is a question, never a guess; the answer, or "I don't know", decides
+  const two = files({ "b/package.json": '{"devDependencies":{"vite":"7"}}', "a/package.json": '{"devDependencies":{"vite":"7"}}' });
+  assert.deepEqual(hostingPlan(two).ask, ["a", "b"]);
+  assert.equal(hostingPlan(two, { folder: "b" }).folder, "b");
+  assert.equal(hostingPlan(two, { folder: "?" }).folder, "a");
+  assert.match(hostingPlan(files({ "README.md": "x" })).why, /found no website/);
+});
+
+test("what Seam cannot host is one plain sentence, and where a site runs now is guessed from its files", () => {
+  assert.equal(hostingPlan(files({ "composer.json": "{}", "index.php": "" })).why, "Seam cannot host this on Amplify: it is a PHP app, and Amplify runs JavaScript websites.");
+  // break: a PHP app with a package.json for its styles is still a PHP app, not a Vite site
+  assert.match(hostingPlan(files({ "composer.json": "{}", "package.json": '{"devDependencies":{"vite":"7"}}' })).why, /a PHP app/);
+  assert.match(hostingPlan(files({ "Dockerfile": "FROM x" })).why, /runs in a container/);
+  assert.equal(runsOn(files({ "wrangler.jsonc": "{}" })), "cloudflare");
+  assert.equal(runsOn(files({ "infra/cdk.json": "{}" })), "aws");
+  assert.equal(runsOn(files({ "README.md": "" })), "");
+});
+
+test("an app with its own routes gets the fallback page in the upload, and the repository's own amplify.jsonc wins", () => {
+  const plan = { spa: true, build: { install: "npm ci", build: "npm run build", output: "dist" } };
+  const out = uploadFiles(files({ "package.json": "{}" }), plan, "seam-hosted-9");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(out.at(-1).data)), { name: "seam-hosted-9", deploy: { install: "npm ci", build: "npm run build", output_directory: "dist" }, spa_fallback: "/index.html" });
+  assert.equal(uploadFiles(files({ "amplify.jsonc": "{}" }), plan, "x").length, 1);
+  assert.equal(uploadFiles(files({ "package.json": "{}" }), { ...plan, spa: false }, "x").length, 1);
 });
 
 test("the zip holds every file as it was", () => {
@@ -77,7 +127,8 @@ test("Look after it: the operator as owner or admin of the system; break: an own
   const page = await ada.get(at(id));
   assert.equal(page.status, 200);
   assert.match(page.text, /Look after it <span class="sx-tag">Beta<\/span>/);
-  assert.match(page.text, /Put it live/);
+  assert.match(page.text, /Host it with Seam/);
+  assert.match(page.text, /It already runs somewhere/);
   assert.equal((await ada.post(at(id), HOST)).status, 302);
   const row = p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
   assert.deepEqual([row.step, row.repository, row.app], ["waiting", "acme/shop", `seam-hosted-${id}`]);
@@ -186,4 +237,45 @@ test("a metering that fails shows on the page, and clears when it works again", 
   ctx.now += 2 * 3600_000;
   await runHosting(ctx);
   assert.doesNotMatch((await ada.get(at(id))).text, /could not measure/);
+});
+
+// SEAM-HOST-2: the two ways in, the question, the prepared change, and the request for support.
+test("Look after it: runs elsewhere, a question, a change to prepare, and support; break: a forged answer changes nothing", async () => {
+  const p = await plane({ settings: ON });
+  const { id } = await withSystem(p);
+  const ada = await signedIn(p);
+  const row = () => p.storage.one("SELECT * FROM hosted_app WHERE system_id = ?", id);
+  // It already runs somewhere: three answers, kept; no Amplify app
+  assert.equal((await ada.post(at(id), { do: "elsewhere", repository: "0", where: "cloudflare", address: "https://shop.example.com", who: "agency" })).status, 302);
+  assert.deepEqual([row().step, JSON.parse(row().answers).where, JSON.parse(row().answers).address], ["elsewhere", "cloudflare", "https://shop.example.com"]);
+  const page = await ada.get(at(id));
+  assert.match(page.text, /On Cloudflare at <a href="https:\/\/shop.example.com"/);
+  assert.match(page.text, /Host it with Seam instead/);
+  // break: an address that is not a web address, or a place Seam does not know, is refused
+  assert.equal((await ada.post(at(id), { do: "elsewhere", repository: "0", where: "cloudflare", address: "javascript:alert(1)", who: "me" })).status, 400);
+  assert.equal((await ada.post(at(id), { do: "elsewhere", repository: "0", where: "mars", address: "", who: "me" })).status, 400);
+  // the tick finds two websites: a question, then the answer starts it again
+  await ada.post(at(id), HOST);
+  const two = files({ "b/package.json": '{"devDependencies":{"vite":"7"}}', "a/package.json": '{"devDependencies":{"vite":"7"}}' });
+  const ctx = { storage: p.storage, settings: { hostingAccount: "123456789012" }, aws: async () => ({}), now: p.state.now, fetch: async () => new Response(null, { status: 200 }) };
+  await runHosting(ctx, { code: async () => ({ sha: "abc1234", files: two }) });
+  assert.equal(row().step, "question");
+  assert.match((await ada.get(at(id))).text, /Which part is the website people visit\?/);
+  assert.equal((await ada.post(at(id), { do: "answer", repository: "0", folder: "c" })).status, 400); // break: not one of the parts
+  assert.equal((await ada.post(at(id), { do: "answer", repository: "0", folder: "b" })).status, 302);
+  assert.deepEqual([row().step, JSON.parse(row().answers).folder], ["waiting", "b"]);
+  // a change in the code: Seam prepares the words of Ask for a change
+  await runHosting(ctx, { code: async () => ({ sha: "abc1234", files: files({ "package.json": '{"dependencies":{"astro":"5"}}' }) }) });
+  assert.equal(row().step, "not-ready");
+  assert.match((await ada.get(at(id))).text, /Prepare this change/);
+  const prepared = await ada.post(at(id), { do: "prepare", repository: "0" });
+  assert.equal(prepared.headers.get("location"), `/systems/${id}/change#ask`);
+  assert.equal(KEPT_TEXT, ASK_KEPT_TEXT); // views.js opens the Ask for a change box with the words kept under this key
+  // professional support: kept for the operator, on the operator's list, and done once
+  assert.equal((await ada.post(at(id), { do: "support", repository: "0" })).status, 302);
+  const asked = p.storage.one("SELECT * FROM support_request");
+  assert.match(asked.said, /Not ready yet: This Astro app needs one small change/);
+  assert.match((await ada.get("/operator/support")).text, /1 waiting for you/);
+  await ada.post("/operator/support", { done: String(asked.id) });
+  assert.notEqual(p.storage.one("SELECT done FROM support_request").done, null);
 });

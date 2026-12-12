@@ -6,7 +6,7 @@ import { PATHS } from "./api.js";
 import { FIX_PATHS } from "./jobs.js";
 import * as repos from "./repos.js";
 import * as models from "./views-model.js";
-import { lookAfter } from "./hosting.js";
+import { lookAfter, supportRequests } from "./hosting.js";
 import * as fixes from "./views-fixes.js";
 
 const route = (name, pattern, view) => ({ name, pattern, view, regex: compile(pattern) });
@@ -78,6 +78,7 @@ export const ROUTES = [
   route("operator-forget", "operator/repository-app/forget", views.operatorForget),
   route("operator-legal", "operator/legal", views.operatorLegal),
   route("people", "operator/people", views.people),
+  route("operator-support", "operator/support", supportRequests), // SEAM-HOST-2: requests for professional support, inside Seam only
   route("tour", "tour", views.tour),
   route("how-seam-works", "how-seam-works", views.howSeamWorks),
   route("demo", "demo", views.demo), // SEAM-AMPLIFY-1: the public demo
@@ -97,7 +98,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "look-after", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "look-after", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "operator-support", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {

@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { crc32, deflateRawSync } from "node:zlib";
 import { jobToken } from "./appauth.js";
 import { REPOSITORY_APP } from "./facts.js";
-import { appName, APP_PREFIX, estimate, hostingPlan, MOST_APPS, MOST_DATABASES, monthOf, overLimit } from "./hosting.js";
+import { answersOf, appName, APP_PREFIX, estimate, hostingPlan, MOST_APPS, MOST_DATABASES, monthOf, overLimit, runsOn, uploadFiles } from "./hosting.js";
 import { archive, headOf } from "./learn.js";
 
 export const HOSTED_ROLE = "seam-hosted-apps";
@@ -80,8 +80,12 @@ async function start(ctx, app, code = codeOf) {
   const busy = ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE step IN ('deploying', 'live') AND id != ?", app.id).n;
   if (!app.address && busy >= MOST_APPS) return set(ctx, app, { step: "not-ready", said: `The beta hosts at most ${MOST_APPS} apps at a time.` }, "deploying");
   const { sha, files } = await code(ctx, app);
-  const plan = hostingPlan(files);
-  if (!plan.ok) return set(ctx, app, { step: "not-ready", said: plan.why }, "deploying");
+  const answers = answersOf(app);
+  const plan = hostingPlan(files, answers);
+  // SEAM-HOST-2: what Seam learned is kept with the owner's answers: its guess of where the site runs now, a question
+  // (which website people visit), a change in the code to prepare, and the settings Seam chose (for "Details")
+  const keep = () => JSON.stringify({ ...answers, guess: runsOn(files), ask: plan.ask ?? null, change: plan.change ?? "", settings: plan.ok ? { folder: plan.folder ?? "", ...plan.build, fallback: Boolean(plan.spa) } : null });
+  if (!plan.ok) return set(ctx, app, { step: plan.ask ? "question" : "not-ready", said: plan.why, answers: keep() }, "deploying");
   if (plan.database && ctx.storage.one("SELECT COUNT(*) AS n FROM hosted_app WHERE has_database = 1 AND id != ?", app.id).n >= MOST_DATABASES) return set(ctx, app, { step: "not-ready", said: `The free plan allows one hosted app with a database, and one is in use.` }, "deploying");
   const account = ctx.settings.hostingAccount;
   const build = { InstallCommand: plan.build.install, BuildCommand: plan.build.build, OutputDirectory: plan.build.output };
@@ -99,9 +103,9 @@ async function start(ctx, app, code = codeOf) {
       Tags: { seam: "hosting-beta", "seam-system": String(app.system_id), "seam-owner": String(app.person_id) },
     });
   }
-  const source = await upload(ctx, files);
+  const source = await upload(ctx, uploadFiles(files, plan, app.app));
   const made = await ctx.aws("amplify", "CreateDeployment", { AppName: app.app, EnvironmentName: "production", SourceConfig: source, Description: `Seam: ${app.repository} at ${String(sha).slice(0, 7)}` });
-  set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "" }, "deploying");
+  set(ctx, app, { kind: plan.kind, has_database: plan.database ? 1 : 0, deployment: made.DeploymentId, said: "", answers: keep() }, "deploying");
 }
 
 async function follow(ctx, app) {

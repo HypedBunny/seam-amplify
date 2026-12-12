@@ -360,6 +360,21 @@ export const MIGRATIONS = [
     about: "hosting in each system's Look after it: one hosted app for each repository of a system, not one for each system (SEAM-HOST-1, JavaScript only)",
     statements: [`DROP INDEX hosted_app_system`, `CREATE UNIQUE INDEX hosted_app_repository ON hosted_app (system_id, repository)`],
   },
+  {
+    number: 14,
+    about: "smart hosting: the owner's answers for each hosted repository, and the requests for professional support (SEAM-HOST-2, JavaScript only)",
+    statements: [
+      `ALTER TABLE hosted_app ADD COLUMN answers TEXT NOT NULL DEFAULT ''`,
+      `CREATE TABLE support_request (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system_id INTEGER NOT NULL REFERENCES system (id),
+        person_id INTEGER NOT NULL REFERENCES person (id),
+        repository TEXT NOT NULL,
+        said TEXT NOT NULL,
+        made INTEGER NOT NULL,
+        done INTEGER)`,
+    ],
+  },
 ];
 
 // Apply the migrations that this database has not had, in order. Returns the numbers applied.

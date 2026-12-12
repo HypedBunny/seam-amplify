@@ -12,7 +12,7 @@
 import { html } from "./html.js";
 import { base, csrf } from "./pages.js";
 import { systemRepositories } from "./model.js";
-import { ADMINS, NotFoundError } from "./roles.js";
+import { ADMINS, NotFoundError, OPERATOR } from "./roles.js";
 import { notAllowed, redirect, text } from "./web.js";
 
 export const APP_PREFIX = "seam-hosted-"; // the control role may act on apps of this name only (hosting/amplify/hosting-roles.sh)
@@ -43,7 +43,6 @@ const HOUR = 3600_000;
 // check reads the files that the deploy uploads). The answer: { ok, kind, build, database } or { ok: false, why }.
 
 const SERVERS = ["express", "fastify", "koa", "hono", "@hono/node-server"];
-const NEEDS_ADAPTER = { nuxt: "Nuxt", astro: "Astro", "@sveltejs/kit": "SvelteKit" };
 
 export function stripJsonc(source) {
   let out = "";
@@ -65,11 +64,112 @@ export function stripJsonc(source) {
   return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
-export function hostingPlan(files) {
-  const read = (path) => {
-    const one = files.find((file) => file.path === path);
-    return one ? new TextDecoder().decode(one.data) : null;
-  };
+// SEAM-HOST-2 (AJ, 12 Dec 2026): a website is often not at the top. A built site sits in a folder that its host serves
+// (public/, named by wrangler.jsonc or netlify.toml), and in a monorepo the website is one package of several. Seam
+// looks there too, before it says it found nothing.
+const SITE_FOLDERS = ["public", "dist", "build", "site", "www", "docs"];
+const WEBSITE = /^(?:frontend|web|client|app|site|www|ui)$/;
+const SPA_ROUTERS = ["react-router-dom", "react-router", "@tanstack/react-router", "vue-router", "wouter"];
+const readOf = (files) => (path) => {
+  const one = files.find((file) => file.path === path);
+  return one ? new TextDecoder().decode(one.data) : null;
+};
+const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+// A website built by a bundler, in `dir` ("" for the top): its build and its output, or null.
+function bundled(pkg, dir, files, member) {
+  const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  const scripts = pkg.scripts ?? {};
+  const tool = deps.vite ? ["Vite", "dist", "npx vite build"] : deps["react-scripts"] ? ["Create React App", "build", "npx react-scripts build"] : null;
+  if (!tool) return null;
+  const [name, out, fallback] = tool;
+  const at = dir ? `${dir}/` : "";
+  const lock = files.some((file) => file.path === `${at}package-lock.json` || (member && file.path === "package-lock.json"));
+  const install = lock ? "npm ci" : "npm install";
+  const run = scripts.build ? "npm run build" : fallback;
+  const build = !dir ? { install, build: run, output: out } : member ? { install, build: scripts.build ? `npm run build --workspace=${dir}` : `cd ${dir} && ${fallback}`, output: `${at}${out}` } : { install: `cd ${dir} && ${install}`, build: `cd ${dir} && ${run}`, output: `${at}${out}` };
+  return { ok: true, kind: `Static site (${name})`, build, database: false, spa: SPA_ROUTERS.some((one) => deps[one]), folder: dir };
+}
+
+// The workspace folders of a top package.json ("packages/*" and "apps/web" forms), as a test of one folder.
+function inWorkspace(pkg, dir) {
+  const globs = Array.isArray(pkg?.workspaces) ? pkg.workspaces : Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : [];
+  return globs.some((glob) => typeof glob === "string" && (glob === dir || (glob.endsWith("/*") && dir.startsWith(glob.slice(0, -1)) && !dir.slice(glob.length - 1).includes("/"))));
+}
+
+// The one website package below the top, or null: a package.json at most three folders down whose packages build a
+// site. Several: the one the owner chose (`answers.folder`; "?" is "I don't know": the first in path order), else the
+// one whose folder is named like a website (frontend, web, client), else a question.
+function websitePackage(files, top, answers) {
+  const read = readOf(files);
+  const found = [];
+  for (const file of files) {
+    const m = /^((?:[^/]+\/){0,2}[^/]+)\/package\.json$/.exec(file.path);
+    if (!m || m[1].split("/").includes("node_modules")) continue;
+    const pkg = parsed(read(file.path));
+    const plan = pkg && bundled(pkg, m[1], files, inWorkspace(top, m[1]));
+    if (plan) found.push(plan);
+  }
+  if (found.length <= 1) return found[0] ?? null;
+  found.sort((a, b) => (a.folder < b.folder ? -1 : 1));
+  const chosen = answers.folder === "?" ? found[0] : found.find((one) => one.folder === answers.folder);
+  if (chosen) return chosen;
+  const named = found.filter((one) => WEBSITE.test(one.folder.split("/").at(-1)));
+  return named.length === 1 ? named[0] : { ok: false, why: "Seam found more than one website in it.", ask: found.map((one) => one.folder) };
+}
+
+// What a repository with no website is, in one plain sentence (AJ: "say so plainly, with no jargon").
+const LANGUAGES = [
+  [/(^|\/)composer\.json$|\.php$/, "a PHP app"],
+  [/(^|\/)(requirements[^/]*\.txt|pyproject\.toml|manage\.py)$/, "a Python app"],
+  [/(^|\/)Gemfile$/, "a Ruby app"],
+  [/(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/, "a Java app"],
+  [/(^|\/)go\.mod$/, "a Go app"],
+  [/(^|\/)(Dockerfile|compose\.ya?ml|docker-compose\.ya?ml)$/, "an app that runs in a container"],
+];
+export function notSupported(files) {
+  const what = LANGUAGES.find(([test]) => files.some((file) => test.test(file.path)))?.[1];
+  return what ? `Seam cannot host this on Amplify: it is ${what}, and Amplify runs JavaScript websites.` : NOTHING;
+}
+
+// Where a site runs now, guessed from its files, for "It already runs somewhere" (one of WHERE's keys, or "").
+export function runsOn(files) {
+  const has = (test) => files.some((file) => test.test(file.path));
+  if (has(/^wrangler\.jsonc?$|^wrangler\.toml$/)) return "cloudflare";
+  if (has(/^vercel\.json$/)) return "vercel";
+  if (has(/^netlify\.toml$/)) return "netlify";
+  if (has(/(^|\/)cdk\.json$|\.tf$|(^|\/)template\.ya?ml$|(^|\/)amplify\.yml$/)) return "aws";
+  return "";
+}
+export const WHERE = Object.freeze({ aws: "Amazon Web Services", cloudflare: "Cloudflare", vercel: "Vercel", netlify: "Netlify", server: "Its own server", other: "Somewhere else", "?": "I don't know" });
+export const WHO = Object.freeze({ developer: "A developer", agency: "An agency", me: "Me", "?": "I don't know" });
+
+// A site with nothing to build: index.html at the top, or in the folder that its host serves.
+function builtSite(files) {
+  const read = readOf(files);
+  const has = (dir) => files.some((file) => file.path === (dir ? `${dir}/index.html` : "index.html"));
+  if (has("")) return ".";
+  const wrangler = read("wrangler.jsonc") ?? read("wrangler.json");
+  const named = [
+    wrangler !== null ? parsed(stripJsonc(wrangler))?.pages_build_output_dir : null,
+    /^\s*publish\s*=\s*["']([^"']+)["']/m.exec(read("netlify.toml") ?? "")?.[1],
+  ].map((one) => (typeof one === "string" ? one.replace(/^\.\//, "").replace(/\/$/, "") : ""));
+  return [...named, ...SITE_FOLDERS].find((dir) => dir && !dir.split("/").includes("..") && has(dir)) ?? null;
+}
+
+const NOTHING = "Seam found no website in it: no package.json and no index.html.";
+const ADAPTERS = { nuxt: ["Nuxt", "@aws-amplifygen3/adapter-nuxt", "nuxt.config"], astro: ["Astro", "@aws-amplifygen3/adapter-astro", "astro.config"], "@sveltejs/kit": ["SvelteKit", "@aws-amplifygen3/adapter-sveltekit", "svelte.config or vite.config"] };
+
+// The plan: { ok, kind, build, database, spa, folder }, or { ok: false, why } with `ask` (the website folders to choose
+// from) or `change` (the request Seam prepares for "Ask for a change"). `answers` are the owner's (hosted_app.answers).
+export function hostingPlan(files, answers = {}) {
+  const read = readOf(files);
   const install = files.some((file) => file.path === "package-lock.json") ? "npm ci" : "npm install";
   const config = read("amplify.jsonc");
   if (config !== null) {
@@ -83,21 +183,23 @@ export function hostingPlan(files) {
     if (typeof d.build !== "string" || typeof d.output_directory !== "string") return { ok: false, why: "Its amplify.jsonc has no deploy block with a build and an output folder." };
     return { ok: true, kind: "Amplify app", build: { install: typeof d.install === "string" ? d.install : install, build: d.build, output: d.output_directory }, database: value.backend !== undefined && value.backend !== null, migrations: value.backend?.migrationsDir ?? "" };
   }
+  // A server app in another language, even one with a package.json for its styles (Laravel, Django): not a website to build here
+  const top = LANGUAGES.slice(0, 5).find(([test]) => files.some((file) => !file.path.includes("/") && test.test(file.path)));
+  if (top) return { ok: false, why: notSupported(files.filter((file) => !file.path.includes("/"))) };
   const manifest = read("package.json");
-  if (manifest === null) {
-    if (files.some((file) => file.path === "index.html")) return { ok: true, kind: "Static site", build: { install: "true", build: "true", output: "." }, database: false };
-    return { ok: false, why: "It has no package.json and no index.html at the top." };
-  }
-  let pkg;
-  try {
-    pkg = JSON.parse(manifest);
-  } catch {
-    return { ok: false, why: "Its package.json could not be read." };
-  }
+  const site = () => {
+    const dir = builtSite(files);
+    return dir === null ? null : { ok: true, kind: "Static site", build: { install: "true", build: "true", output: dir }, database: false, spa: false, folder: dir === "." ? "" : dir };
+  };
+  if (manifest === null) return websitePackage(files, null, answers) ?? site() ?? { ok: false, why: notSupported(files) };
+  const pkg = parsed(manifest);
+  if (pkg === null) return { ok: false, why: "Its package.json could not be read." };
   const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
   const scripts = pkg.scripts ?? {};
   if (deps.next) return { ok: true, kind: "Next.js", build: { install, build: "npx @aws-amplifygen3/adapter-nextjs@1.1.0", output: ".amplify" }, database: false };
-  for (const [dep, name] of Object.entries(NEEDS_ADAPTER)) if (deps[dep]) return { ok: false, why: `${name} needs Amplify's adapter in its code first. Seam can add it as a change later.` };
+  for (const [dep, [name, adapter, config]] of Object.entries(ADAPTERS)) {
+    if (deps[dep]) return { ok: false, why: `This ${name} app needs one small change in its code before it can go live.`, change: `Add Amplify Gen 3's ${name} adapter so that this app can be hosted on AWS Amplify: install the package ${adapter} as its documentation says, and set it as the adapter in ${config}. Change nothing else, and keep the app working as it does now.` };
+  }
   const server = SERVERS.find((dep) => deps[dep]);
   if (server) {
     const entry = /^node\s+([\w./-]+\.(?:m?js|cjs))\s*$/.exec(scripts.start ?? "")?.[1] ?? (typeof pkg.main === "string" ? pkg.main : null);
@@ -111,8 +213,16 @@ export function hostingPlan(files) {
     const split = files.some((file) => file.path.startsWith("public/")) && prefixes.length > 0 ? ` ${prefixes.map((one) => `--route ${one}`).join(" ")} --static-dir public` : "";
     return { ok: true, kind: "Node.js server", build: { install, build: `npx @aws-amplifygen3/adapter-nodejs@1.0.0 build --entrypoint ${start}${split}`, output: ".amplify" }, database: false };
   }
-  if (deps.vite && scripts.build) return { ok: true, kind: "Static site (Vite)", build: { install, build: "npm run build", output: "dist" }, database: false };
-  return { ok: false, why: "Seam does not know how to build it yet." };
+  return bundled(pkg, "", files, false) ?? websitePackage(files, pkg, answers) ?? site() ?? { ok: false, why: "Seam does not know how to build this website yet." };
+}
+
+// The files Seam uploads: the repository's own, and, for an app with its own routes and no amplify.jsonc, one that Seam
+// writes into the upload only (the repository is not changed) with the plan's build and the fallback page, so a reload
+// on /menu shows the app and not "Not Found".
+export function uploadFiles(files, plan, name) {
+  if (!plan.spa || files.some((file) => file.path === "amplify.jsonc")) return files;
+  const value = { name, deploy: { install: plan.build.install, build: plan.build.build, output_directory: plan.build.output }, spa_fallback: "/index.html" };
+  return [...files, { path: "amplify.jsonc", data: new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`) }];
 }
 
 // --- The month's estimated cost (USD) of one app's usage row, and which limit, if any, stops it.
@@ -147,36 +257,63 @@ export const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
 // system act on it (ADMINS, checked by roles.js on the server). While it is a beta, the page exists only for the
 // operator of this Seam: anyone else gets "not found", and the bar shows the tab to the operator only (shell.js).
 
-const STEP_WORDS = { waiting: ["Starting", "sx-wait"], deploying: ["Going live", "sx-wait"], live: ["Live", "sx-good"], failed: ["Did not go live", "sx-bad"], "not-ready": ["Not ready for hosting yet", "sx-idle"], pausing: ["Pausing", "sx-wait"], paused: ["Paused", "sx-warn"] };
+const STEP_WORDS = { waiting: ["Starting", "sx-wait"], deploying: ["Going live", "sx-wait"], live: ["Live", "sx-good"], failed: ["Did not go live", "sx-bad"], "not-ready": ["Not ready yet", "sx-idle"], question: ["Seam needs one answer", "sx-warn"], elsewhere: ["Runs elsewhere", "sx-idle"], pausing: ["Pausing", "sx-wait"], paused: ["Paused", "sx-warn"] };
 const dollars = (micro) => `$${(micro / 1_000_000).toFixed(2)}`;
 const mb = (bytes) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 const repoName = (repository) => repository.split("/").at(-1);
+const ADDRESS_MOST = 200;
+
+// The owner's answers and what Seam learned (hosting-run.js keeps them): where it runs now, the web address, who puts
+// changes live, the website folder, Seam's guess, a question, a change to prepare, the settings Seam chose.
+export const answersOf = (app) => {
+  const value = app?.answers ? parsed(app.answers) : null;
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+};
 
 // The app's name for one repository of a system: the first keeps seam-hosted-<system>, as the beta's first app has.
 export const appFor = (systemId, repo) => (repo.suffix ? `${appName(systemId)}-r${repo.id}` : appName(systemId));
 
 export const hostingOn = (req) => req.settings.hostingAccount !== "" && req.settings.operator !== null && req.person?.hostId === req.settings.operator;
 
+// SEAM-HOST-2: the questions of "It already runs somewhere", with Seam's guess chosen.
+function elsewhereForm(f, system, one, answers, label) {
+  const pick = (name, words, chosen) => html`<select id="lw-${name}-${one.id}" name="${name}">${Object.entries(words).map(([key, word]) => html`<option value="${key}"${key === chosen ? " selected" : ""}>${word}</option>`)}</select>`;
+  return html`<details class="fx-more"><summary>${label}</summary><form method="post" action="/systems/${system.id}/look-after" class="sx-form">${csrf(f)}<input type="hidden" name="repository" value="${one.id}">
+<label for="lw-where-${one.id}">Where does it run now?</label>${pick("where", WHERE, answers.where ?? answers.guess ?? "?")}
+<label for="lw-address-${one.id}">Its web address (if you know it)</label><input id="lw-address-${one.id}" type="text" name="address" inputmode="url" maxlength="${ADDRESS_MOST}" value="${answers.address ?? ""}" placeholder="https://">
+<label for="lw-who-${one.id}">Who puts changes live?</label>${pick("who", WHO, answers.who ?? "?")}
+<p><button class="sx-btn sx-btn-small" type="submit" name="do" value="elsewhere">Save</button></p></form></details>`;
+}
+
 function lookAfterPage(f, c) {
   const system = f.system;
   const row = (one) => {
     const app = one.app;
-    const [words, cls] = app ? STEP_WORDS[app.step] : ["Not hosted yet", "sx-idle"];
-    const action = (todo, label, danger = false) => html`<form method="post" action="/systems/${system.id}/look-after">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><button class="sx-btn sx-btn-small${danger ? " sx-btn-danger" : ""}" type="submit" name="do" value="${todo}">${label}</button></form>`;
-    const acts = !app
-      ? action("host", "Put it live")
-      : html`${app.step === "paused" ? action("resume", "Resume") : ["live", "deploying"].includes(app.step) ? action("pause", "Pause", true) : ""}${["live", "failed", "not-ready"].includes(app.step) ? action("again", "Deploy again") : ""}`;
+    const answers = answersOf(app);
+    const step = app?.step ?? "";
+    const [words, cls] = app ? STEP_WORDS[step] : ["Not live yet", "sx-idle"];
+    const action = (todo, label, kind = "") => html`<form method="post" action="/systems/${system.id}/look-after">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><button class="sx-btn sx-btn-small${kind}" type="submit" name="do" value="${todo}">${label}</button></form>`;
+    const support = action("support", "Request professional support", " sx-btn-quiet");
+    const where = step === "elsewhere" ? html`<p class="sx-small">On ${WHERE[answers.where] ?? WHERE["?"]}${answers.address ? html` at <a href="${answers.address}" rel="noopener">${answers.address.replace(/^https?:\/\//, "")}</a>` : ""}. Changes go live by: ${(WHO[answers.who] ?? WHO["?"]).toLowerCase()}.</p>` : "";
+    const question = step === "question" && Array.isArray(answers.ask) ? html`<form method="post" action="/systems/${system.id}/look-after" class="sx-form">${csrf(f)}<input type="hidden" name="repository" value="${one.id}"><fieldset><legend>Which part is the website people visit?</legend>${[...answers.ask, "?"].map((folder, at) => html`<p class="sx-choice"><input id="lw-f-${one.id}-${at}" type="radio" name="folder" value="${folder}"${at === 0 ? " checked" : ""}> <label for="lw-f-${one.id}-${at}">${folder === "?" ? "I don't know: Seam chooses" : folder}</label></p>`)}</fieldset><p><button class="sx-btn sx-btn-small sx-btn-primary" type="submit" name="do" value="answer">Answer</button></p></form>` : "";
+    const acts = !app || step === "elsewhere"
+      ? html`${action("host", step === "elsewhere" ? "Host it with Seam instead" : "Host it with Seam", step === "elsewhere" ? "" : " sx-btn-primary")}${elsewhereForm(f, system, one, answers, step === "elsewhere" ? "Change the answers" : "It already runs somewhere")}`
+      : html`${step === "not-ready" && answers.change ? action("prepare", "Prepare this change", " sx-btn-primary") : ""}${step === "paused" ? action("resume", "Resume") : ["live", "deploying"].includes(step) ? action("pause", "Pause", " sx-btn-danger") : ""}${["live", "failed", "not-ready"].includes(step) ? action("again", step === "live" ? "Deploy again" : "Try again") : ""}${["not-ready", "failed"].includes(step) ? elsewhereForm(f, system, one, answers, "It already runs somewhere") : ""}`;
     const use = one.use;
-    return html`<li class="sx-host"><p><b>${repoName(one.repository)}</b> <span class="sx-status ${cls}">${words}</span>${app?.address ? html` <a href="${app.address}" rel="noopener">${app.address.replace("https://", "")}</a>` : ""}</p>
-${app?.said ? html`<p class="sx-small">${app.said}</p>` : ""}
-${use ? html`<p class="sx-small sx-muted">This month: ${use.requests} visits · about ${dollars(use.cost)}, not charged in the beta</p>` : ""}
-<div class="fx-acts">${acts}</div>
-${app ? html`<details class="sx-small sx-muted"><summary>For your developer</summary><p>${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""} · AWS Amplify app ${app.app} in Seam's account${use ? html` · ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours` : ""}</p></details>` : ""}</li>`;
+    const s = answers.settings;
+    const details = app && step !== "elsewhere" ? html`<details class="sx-small sx-muted"><summary>Details</summary><p>Platform: AWS Amplify Gen 3, in Seam's AWS account (app ${app.app}). ${one.repository}, branch ${one.branch}${app.kind ? html` · ${app.kind}${app.has_database ? " with a database" : ""}` : ""}.</p>${s ? html`<p>Folder ${s.folder || "the top"} · install <code>${s.install}</code> · build <code>${s.build}</code> · output <code>${s.output}</code>${s.fallback ? " · fallback page /index.html for the app's own routes" : ""}. Seam keeps these settings; the repository is not changed.</p>` : ""}${use ? html`<p>This month: ${mb(use.bytes_out)} sent, ${(use.build_ms / 60000).toFixed(1)} build minutes, ${(use.cpu_ms / 1000).toFixed(1)} CPU seconds, ${(use.bcu_milli / 1000).toFixed(2)} database hours.</p>` : ""}</details>` : "";
+    return html`<li class="sx-panel sx-stack-s"><p><b>${repoName(one.repository)}</b> <span class="sx-status ${cls}">${words}</span></p>
+${app?.address && step !== "elsewhere" ? html`<p class="sx-big"><a href="${app.address}" rel="noopener">${app.address.replace("https://", "")}</a></p>` : ""}
+${app?.said ? html`<p class="sx-small">${app.said}</p>` : ""}${where}${question}
+${use && step !== "elsewhere" ? html`<p class="sx-small">This month: ${use.requests} visits · about ${dollars(use.cost)}, not charged in the beta</p>` : ""}
+${step === "live" ? html`<p class="sx-small sx-muted">Your own domain: <span class="sx-tag">Coming soon</span></p>` : ""}
+<div class="fx-acts">${acts}${support}</div>
+${details}</li>`;
   };
   return base(f, c, {
     title: `Look after it · ${system.name} · Seam`,
     body: html`<main class="sx-body">
-  <div class="sx-head"><h1>Look after it <span class="sx-tag">Beta</span></h1><p class="sx-lead">Seam puts each part of your system live and looks after where it runs. You need no hosting account of your own.</p></div>
+  <div class="sx-head"><h1>Look after it <span class="sx-tag">Beta</span></h1><p class="sx-lead">Seam works out how to put each part live, and looks after it. You need no hosting account.</p></div>
   ${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}
   <ul class="sx-stack-s">${c.repos.map(row)}</ul>
   <p class="sx-small sx-muted">This month: about ${dollars(c.total)} for this system, not charged in the beta. Seam pauses a part at $${CAPS.app} a month, and all hosted parts at $${CAPS.all}.</p>
@@ -185,6 +322,10 @@ ${app ? html`<details class="sx-small sx-muted"><summary>For your developer</sum
 }
 
 const SAID = "hosting_said";
+export const KEPT_TEXT = "change_text"; // views.js's session key of the Ask for a change box: the box opens with these words
+
+// What the operator reads about a request for support: the row's state, in Seam's words.
+const supportSaid = (app) => (app ? `${STEP_WORDS[app.step]?.[0] ?? app.step}${app.said ? `: ${app.said}` : ""}` : "Not live yet").slice(0, 600);
 
 export const lookAfter = {
   rule: ADMINS,
@@ -210,10 +351,37 @@ export const lookAfter = {
     const app = appOf(repo);
     const back = `/systems/${system.id}/look-after`;
     const say = (words) => (req.session.set(SAID, words), redirect(back));
-    if (todo === "host" && app === null) {
-      const owner = req.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner' ORDER BY id LIMIT 1", system.id).person_id; // the use is the owner's, whoever pressed
-      req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, owner, appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
-      return say("Seam starts within 5 minutes. It checks the code, then puts it live.");
+    const owner = () => req.storage.one("SELECT person_id FROM membership WHERE system_id = ? AND role = 'owner' ORDER BY id LIMIT 1", system.id).person_id; // the use is the owner's, whoever pressed
+    const answers = answersOf(app);
+    const keep = (more) => JSON.stringify({ ...answers, ...more });
+    if (todo === "host" && (app === null || app.step === "elsewhere")) {
+      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, made, changed) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?)", system.id, owner(), appFor(system.id, repo), repo.repository, repo.branch, req.now, req.now);
+      else req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
+      return say("Seam starts within 5 minutes. It works out how to host it, then puts it live.");
+    }
+    if (todo === "elsewhere" && (app === null || ["elsewhere", "not-ready", "failed"].includes(app.step))) {
+      const where = form.get("where", "?");
+      const who = form.get("who", "?");
+      const address = form.get("address", "").trim();
+      if (!(where in WHERE) || !(who in WHO) || address.length > ADDRESS_MOST || (address !== "" && !/^https?:\/\/[^\s"'<>]+$/.test(address))) return text(400, "Seam could not read these answers. A web address starts with https://.");
+      const value = keep({ where, who, address });
+      if (app === null) req.storage.run("INSERT INTO hosted_app (system_id, person_id, app, repository, branch, step, answers, made, changed) VALUES (?, ?, ?, ?, ?, 'elsewhere', ?, ?, ?)", system.id, owner(), appFor(system.id, repo), repo.repository, repo.branch, value, req.now, req.now);
+      else req.storage.run("UPDATE hosted_app SET step = 'elsewhere', said = '', answers = ?, changed = ? WHERE id = ?", value, req.now, app.id);
+      return say("Saved. Seam keeps looking after the code, and knows where it runs.");
+    }
+    if (todo === "answer" && app?.step === "question") {
+      const folder = form.get("folder", "");
+      if (folder !== "?" && !(Array.isArray(answers.ask) && answers.ask.includes(folder))) return text(400, "Choose one of the parts on the page.");
+      req.storage.run("UPDATE hosted_app SET step = 'waiting', said = '', answers = ?, changed = ? WHERE id = ?", keep({ folder, ask: null }), req.now, app.id);
+      return say("Thank you. Seam puts it live within 5 minutes.");
+    }
+    if (todo === "prepare" && app?.step === "not-ready" && answers.change) {
+      req.session.set(KEPT_TEXT, answers.change);
+      return redirect(`/systems/${system.id}/change#ask`);
+    }
+    if (todo === "support") {
+      req.storage.run("INSERT INTO support_request (system_id, person_id, repository, said, made) VALUES (?, ?, ?, ?, ?)", system.id, req.person.id, repo.repository, supportSaid(app), req.now);
+      return say("Seam told the operator. They will get in touch with you.");
     }
     if (todo === "again" && app && ["live", "failed", "not-ready"].includes(app.step)) {
       req.storage.run("UPDATE hosted_app SET step = 'waiting', branch = ?, said = '', changed = ? WHERE id = ?", repo.branch, req.now, app.id);
@@ -228,5 +396,30 @@ export const lookAfter = {
       return say("Seam puts it live again within 5 minutes.");
     }
     return text(400, "This action does not apply to this repository now.");
+  },
+};
+
+// SEAM-HOST-2 (AJ, 12 Dec 2026: "only inside Seam"): the operator's list of requests for professional support.
+function supportPage(f, c) {
+  const when = (at) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
+  return base(f, c, {
+    title: "Support requests · Seam",
+    body: html`<main class="sx-body"><div class="sx-head"><h1>Support requests</h1><p class="sx-lead">${c.open.length === 0 ? "Nobody is waiting for you." : `${c.open.length} waiting for you.`}</p></div>
+${c.said ? html`<p class="sx-small" role="status">${c.said}</p>` : ""}
+<ul class="sx-stack-s">${c.open.map((one) => html`<li class="sx-panel"><p><b>${one.login}</b> · ${one.name} · ${repoName(one.repository)} · ${when(one.made)} UTC</p><p class="sx-small">${one.said}</p><div class="fx-acts"><a class="sx-btn sx-btn-small" href="/systems/${one.system_id}/look-after">Open</a><form method="post" action="/operator/support">${csrf(f)}<button class="sx-btn sx-btn-small sx-btn-quiet" type="submit" name="done" value="${one.id}">Mark as done</button></form></div></li>`)}</ul></main>`,
+  });
+}
+
+export const supportRequests = {
+  rule: OPERATOR,
+  run: (req) => {
+    if (req.method === "POST") {
+      req.storage.run("UPDATE support_request SET done = ? WHERE id = ? AND done IS NULL", req.now, Number(req.form().get("done", "0")));
+      req.session.set(SAID, "Marked as done.");
+      return redirect("/operator/support");
+    }
+    if (req.method !== "GET" && req.method !== "HEAD") return notAllowed(["GET", "POST"]);
+    const open = req.storage.all("SELECT support_request.*, person.login, system.name FROM support_request JOIN person ON person.id = support_request.person_id JOIN system ON system.id = support_request.system_id WHERE support_request.done IS NULL ORDER BY support_request.made DESC LIMIT 100");
+    return req.page(supportPage, { place: "", open, said: req.session.pop(SAID, "") });
   },
 };
