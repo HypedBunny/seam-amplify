@@ -12,7 +12,7 @@ import { resolve, ROUTES } from "../src/routes.js";
 import { CLAIM_RULES } from "../src/tokens.js";
 import * as record from "../src/record.js";
 import { SETUP_PATH } from "../src/facts.js";
-import { browser, call, claims, ORIGIN, plane, sign, signedIn, withSystem } from "./plane.mjs";
+import { browser, call, claims, ORIGIN, plane, SETTINGS, sign, signedIn, withSystem } from "./plane.mjs";
 
 const strict = (headers) =>
   headers.get("content-security-policy") === CONTENT_POLICY &&
@@ -421,4 +421,21 @@ test("a publish past the free plan's bound is refused in words and nothing is st
 test("the sign-in asks the host to show its account picker; break: without it the host signs the same account in again", async () => {
   const { signIn, SIGNIN } = await import("../src/facts.js");
   assert.match(signIn.begin({ [SIGNIN.clientId]: "id-1" }, "s1", "https://seam.example.com/sign-in/back"), /[?&]prompt=select_account(&|$)/);
+});
+
+// AJ, 13 Dec 2026: AI agents may read and score the site. robots.txt allows every agent; llms.txt names the pages an agent can try.
+test("robots.txt lets every agent in, and llms.txt points to the demo; break: a robots.txt that disallows anything", async () => {
+  const nobody = browser(await plane({ settings: { ...SETTINGS, SEAM_DEMO: "1", SEAM_LEARN: "1" } }));
+  const robots = await nobody.get("/robots.txt");
+  assert.equal(robots.status, 200);
+  assert.match(robots.text, /^User-agent: \*$/m);
+  assert.match(robots.text, /^Allow: \/$/m);
+  assert.doesNotMatch(robots.text, /Disallow/);
+  const llms = await nobody.get("/llms.txt");
+  assert.equal(llms.status, 200);
+  assert.match(llms.text, /^# Seam$/m);
+  assert.match(llms.text, /\[The demo\]\(\/demo\)/);
+  for (const path of [...llms.text.matchAll(/\]\((\/[^)]*)\)/g)].map((one) => one[1])) assert.notEqual((await nobody.get(path)).status, 404, path); // every page it names exists
+  // break: with the demo off, llms.txt names no demo page
+  assert.doesNotMatch((await browser(await plane()).get("/llms.txt")).text, /\/demo/);
 });
