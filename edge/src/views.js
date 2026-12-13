@@ -103,6 +103,37 @@ const BOTH = ["GET", "POST"];
 
 // --- The health URL and the static files: OPEN, no session read.
 
+// AJ, 13 Dec 2026: AI agents may read and score the site (the competition's judges may use them). Every agent may read
+// every public page; the signed-in pages answer a sign-in to any visitor, person or agent. llms.txt says what Seam is and
+// where an agent can try it without signing in.
+export const ROBOTS_TXT = "# Every agent, AI agents included, may read Seam's public pages.\nUser-agent: *\nAllow: /\n";
+export const llmsTxt = (demo) => `# Seam
+
+> Seam looks after the software a business runs on. It checks the code every day, prepares the fix, and waits for the owner's yes. It is an entry in the AWS Amplify your Ideas Competition, built on AWS Amplify Gen 3 with Amazon Bedrock (Amazon Nova).
+
+${demo ? `## Try it without signing in
+
+- [The demo](/demo): a demo system (a bakery) with Home, Ask Seam and Your system, as an owner sees them.
+- [The demo's system picture](/demo/model): the parts of the system, the tools it uses, and what uses what.
+
+` : ""}## What Seam does
+
+- Checks a connected repository for known security problems and for versions that no longer get fixes, every day.
+- Says how things are in one sentence, asks one question, and puts a fix live only when the owner says yes.
+- Learns the system first: a graph of the code, and a plain description of what each part is for.
+- Takes a change in plain words ("Ask Seam"); an AI agent makes it in a sandbox, behind guardrails and a money cap, and the owner approves it.
+- Hosts a part of the system on AWS Amplify ("Look after it", a beta): it works out how to build it, gives production and staging their own addresses, and puts every merge live.
+
+## More
+
+- [How Seam works](/how-seam-works)
+- [Terms of use](/terms)
+- [Privacy policy](/privacy)
+- [Source code (AGPL-3.0)](${HOST_WEB}/HypedBunny/seam-amplify)
+`;
+export const robots = { rule: OPEN, run: methods(SAFE, () => text(200, ROBOTS_TXT)) };
+export const llms = { rule: OPEN, run: methods(SAFE, (req) => text(200, llmsTxt(req.settings.demo))) };
+
 export const health = {
   rule: OPEN,
   run: methods(SAFE, (req) => {

@@ -20,6 +20,8 @@ function compile(pattern) {
 export const ROUTES = [
   route("landing", "", views.landing),
   route("health", "health", views.health),
+  route("robots", "robots.txt", views.robots), // AJ, 13 Dec 2026: AI agents may read and score the site
+  route("llms", "llms.txt", views.llms),
   route("terms", "terms", views.terms),
   route("privacy", "privacy", views.privacy),
   route("static", "static/<str:name>", views.staticFile),
@@ -98,7 +100,7 @@ export const ROUTES = [
 // The addresses that only the JavaScript control plane has: the repository application, its list,
 // and since SEAM-APP connecting through it, the scan and the issues (Django stays the reference for
 // what existed, frozen). The comparison with Django names them.
-export const JAVASCRIPT_ONLY = Object.freeze(["terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "look-after", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "operator-support", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
+export const JAVASCRIPT_ONLY = Object.freeze(["robots", "llms", "terms", "privacy", "choose", "chosen", "connected", "connected-back", "connected-where", "look-again", "file-issue", "file-critical", "fix-package", "fix-group", "approve-pull", "merge-pull", "later-pull", "explain-finding", "ask-change", "prepare-change", "repository-add", "repository-remove", "repository-branch", "look-after", "model", "model-confirm", "model-correct", "model-save", "model-sync", "set-role", "operator", "operator-back", "operator-forget", "operator-legal", "operator-support", "people", "tour", "how-seam-works", "demo", "demo-leave", "demo-model", "try", "contact", "runner-fix-begin", "runner-fix-end"]);
 
 // The route of a path (Django's path_info, without its first "/"), with its parts: the first that matches.
 export function resolve(routes, path) {
